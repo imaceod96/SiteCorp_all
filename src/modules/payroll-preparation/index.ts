@@ -39,6 +39,7 @@ export {
   validateNightInput,
   validateClaMinutes,
   deletedNightIds,
+  isEntryExcludedByExpiredContract,
 } from "./domain/rules"
 
 export {
@@ -60,6 +61,7 @@ export type {
   ClaPreviewInput,
   ClaPreview,
   EntryPreview,
+  ExpiredContractAlertRef,
 } from "./domain/rules"
 
 export type {

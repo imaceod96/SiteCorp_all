@@ -466,7 +466,7 @@ export const RolesManager = ({
                         <SiteCorpButton
                           size="sm"
                           variant="outline"
-                          disabled={saving}
+                          disabled={saving || !permissionsReadable}
                           onClick={() => toggleActive(role)}
                         >
                           <Power className="mr-1 h-3.5 w-3.5" />
@@ -475,7 +475,7 @@ export const RolesManager = ({
                         <SiteCorpButton
                           size="sm"
                           variant="outline"
-                          disabled={saving}
+                          disabled={saving || !permissionsReadable}
                           onClick={() => {
                             if (
                               window.confirm(

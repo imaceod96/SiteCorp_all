@@ -109,15 +109,39 @@ export async function rpcMigrationCreateSingleWorker(
   return data as WorkerMigrationCreatedWorker
 }
 
-/** Vinculación a plantilla: crea únicamente el Assignment del puesto vacante. */
+/** Vinculación a plantilla: crea únicamente el Assignment del puesto vacante usando la fecha de incorporación. */
 export async function rpcLinkWorkerToPosition(
   workerId: string,
-  positionId: string
+  positionId: string,
+  startDate?: string | null
 ): Promise<WorkerMigrationLinkedWorker> {
+  let resolvedStartDate = startDate?.slice(0, 10) || null
+
+  if (!resolvedStartDate) {
+    try {
+      const { data: workerRow } = await supabase
+        .from("workers")
+        .select("hire_date, employment_start_date")
+        .eq("id", workerId)
+        .maybeSingle()
+
+      const hireDate =
+        typeof workerRow?.hire_date === "string" ? workerRow.hire_date.slice(0, 10) : null
+      const employmentStartDate =
+        typeof workerRow?.employment_start_date === "string"
+          ? workerRow.employment_start_date.slice(0, 10)
+          : null
+
+      resolvedStartDate = hireDate || employmentStartDate || null
+    } catch {
+      resolvedStartDate = null
+    }
+  }
+
   const { data, error } = await supabase.rpc("link_worker_to_position", {
     p_worker_id: workerId,
     p_position_id: positionId,
-    p_start_date: null,
+    p_start_date: resolvedStartDate,
   })
   if (error) throw error
   return data as WorkerMigrationLinkedWorker

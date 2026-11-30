@@ -97,6 +97,15 @@ export {
   membershipLabel,
 } from "./domain/access.rules"
 
+/* Reglas puras de capacidades de plataforma */
+export {
+  ALL_PLATFORM_PERMISSION_CODES,
+  canOpenEditClientModal,
+  canToggleClientActiveStatus,
+  resolvePlatformCapabilities,
+} from "./domain/platform-access.rules"
+export type { PlatformCapabilities, PlatformPermissionCode } from "./domain/platform-access.rules"
+
 /* Consultas */
 export {
   canViewEntity,

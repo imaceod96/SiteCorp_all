@@ -808,6 +808,7 @@ const EntityStaffing = () => {
               onCancel={() => setLinkWorkerId(null)}
               onSuccess={async () => {
                 await loadData()
+                queryClient.invalidateQueries()
                 setLinkWorkerId(null)
                 showNotice("success", "Trabajador vinculado a la plantilla. Fecha de incorporación preservada.")
               }}

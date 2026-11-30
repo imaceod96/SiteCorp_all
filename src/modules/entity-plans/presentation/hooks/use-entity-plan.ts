@@ -6,6 +6,7 @@ import { SITECORP_PLAN_CHANGED_EVENT } from "../../infrastructure/entity-plans.r
 
 export interface UseEntityPlanResult {
   plan: EntityPlan | null
+  hasPlan: boolean
   loading: boolean
   refresh: () => Promise<void>
   isModuleEnabled: (moduleKey: string) => boolean
@@ -15,7 +16,7 @@ export interface UseEntityPlanResult {
 
 export function useEntityPlan(entityId: string | null | undefined): UseEntityPlanResult {
   const [plan, setPlan] = React.useState<EntityPlan | null>(null)
-  const [loading, setLoading] = React.useState(true)
+  const [loading, setLoading] = React.useState(Boolean(entityId))
 
   const refresh = React.useCallback(async () => {
     if (!entityId) {
@@ -30,14 +31,21 @@ export function useEntityPlan(entityId: string | null | undefined): UseEntityPla
       setPlan(data)
     } catch (err) {
       console.warn(`[useEntityPlan] Error cargando plan para entidad ${entityId}:`, err)
+      setPlan(null)
     } finally {
       setLoading(false)
     }
   }, [entityId])
 
   React.useEffect(() => {
+    setPlan(null)
+    if (!entityId) {
+      setLoading(false)
+      return
+    }
+    setLoading(true)
     void refresh()
-  }, [refresh])
+  }, [entityId, refresh])
 
   // Escuchar cambios de plan en tiempo real (cuando se guardan modificaciones desde Gestión → Plan)
   React.useEffect(() => {
@@ -63,11 +71,13 @@ export function useEntityPlan(entityId: string | null | undefined): UseEntityPla
     [plan]
   )
 
-  const canAccessPrenomina = plan ? plan.packagePrenomina === true : true
-  const canAccessTrainingSst = plan ? plan.packageTrainingSst === true : true
+  const hasPlan = Boolean(plan)
+  const canAccessPrenomina = plan?.packagePrenomina === true
+  const canAccessTrainingSst = plan?.packageTrainingSst === true
 
   return {
     plan,
+    hasPlan,
     loading,
     refresh,
     isModuleEnabled,

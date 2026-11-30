@@ -3,6 +3,9 @@ import {
   calculatePlanCombination,
   canEntityHavePlan,
   diffPlanPackages,
+  getEntityRoutePlanBlock,
+  hasAssignedEntityPlan,
+  isEntityPermissionEnabledInPlan,
   isModuleEnabledInPlan,
   validateEntityForPlanAssignment,
   PLAN_COMBINATION_LABELS,
@@ -99,8 +102,31 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
   })
 
   describe("Visibilidad de módulos según plan (§7)", () => {
+    it("Entidad SIN plan asignado no habilita ningún módulo ni permiso y bloquea el ingreso", () => {
+      expect(hasAssignedEntityPlan(null)).toBe(false)
+      expect(hasAssignedEntityPlan(undefined)).toBe(false)
+
+      expect(isModuleEnabledInPlan("summary", null)).toBe(false)
+      expect(isModuleEnabledInPlan("workers", null)).toBe(false)
+      expect(isModuleEnabledInPlan("settings", null)).toBe(false)
+      expect(isModuleEnabledInPlan("prenomina", null)).toBe(false)
+      expect(isModuleEnabledInPlan("training", null)).toBe(false)
+      expect(isModuleEnabledInPlan("sst", null)).toBe(false)
+
+      expect(isEntityPermissionEnabledInPlan("workers.view", null)).toBe(false)
+      expect(isEntityPermissionEnabledInPlan("prenomina.view", null)).toBe(false)
+      expect(isEntityPermissionEnabledInPlan("training.manage", null)).toBe(false)
+
+      expect(getEntityRoutePlanBlock("/home", null)).toEqual({ kind: "missing_plan" })
+      expect(getEntityRoutePlanBlock("/workers", null)).toEqual({ kind: "missing_plan" })
+      expect(getEntityRoutePlanBlock("/payroll-preparation", null)).toEqual({
+        kind: "missing_plan",
+      })
+    })
+
     it("Entidad con plan Básico solo accede a módulos básicos", () => {
       const basicPlan = { packagePrenomina: false, packageTrainingSst: false }
+      expect(hasAssignedEntityPlan(basicPlan)).toBe(true)
 
       // Básico siempre permitido
       expect(isModuleEnabledInPlan("summary", basicPlan)).toBe(true)
@@ -110,11 +136,29 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
       expect(isModuleEnabledInPlan("staffing", basicPlan)).toBe(true)
       expect(isModuleEnabledInPlan("vacations", basicPlan)).toBe(true)
       expect(isModuleEnabledInPlan("settings", basicPlan)).toBe(true)
+      expect(isModuleEnabledInPlan("manual", basicPlan)).toBe(true)
 
       // Prenómina, Capacitación y SST bloqueados
       expect(isModuleEnabledInPlan("prenomina", basicPlan)).toBe(false)
       expect(isModuleEnabledInPlan("training", basicPlan)).toBe(false)
       expect(isModuleEnabledInPlan("sst", basicPlan)).toBe(false)
+
+      expect(getEntityRoutePlanBlock("/home", basicPlan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/payroll-preparation", basicPlan)).toEqual({
+        kind: "module_disabled",
+        moduleName: "El módulo de Prenómina",
+        packageName: "Prenómina",
+      })
+      expect(getEntityRoutePlanBlock("/training", basicPlan)).toEqual({
+        kind: "module_disabled",
+        moduleName: "El módulo de Capacitación",
+        packageName: "Capacitación y SST",
+      })
+      expect(getEntityRoutePlanBlock("/sst", basicPlan)).toEqual({
+        kind: "module_disabled",
+        moduleName: "El módulo de Seguridad y Salud en el Trabajo (SST)",
+        packageName: "Capacitación y SST",
+      })
     })
 
     it("Entidad con Básico + Prenómina accede a prenómina pero no a Capacitación/SST", () => {
@@ -122,6 +166,8 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
       expect(isModuleEnabledInPlan("prenomina", plan)).toBe(true)
       expect(isModuleEnabledInPlan("training", plan)).toBe(false)
       expect(isModuleEnabledInPlan("sst", plan)).toBe(false)
+      expect(getEntityRoutePlanBlock("/payroll-preparation", plan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/sst", plan)?.kind).toBe("module_disabled")
     })
 
     it("Entidad con Básico + Capacitación y SST accede conjuntamente a ambos pero no a prenómina", () => {
@@ -129,6 +175,9 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
       expect(isModuleEnabledInPlan("training", plan)).toBe(true)
       expect(isModuleEnabledInPlan("sst", plan)).toBe(true)
       expect(isModuleEnabledInPlan("prenomina", plan)).toBe(false)
+      expect(getEntityRoutePlanBlock("/training", plan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/sst", plan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/payroll-preparation", plan)?.kind).toBe("module_disabled")
     })
 
     it("Entidad con los 3 paquetes accede a todos los módulos", () => {
@@ -137,6 +186,9 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
       expect(isModuleEnabledInPlan("prenomina", fullPlan)).toBe(true)
       expect(isModuleEnabledInPlan("training", fullPlan)).toBe(true)
       expect(isModuleEnabledInPlan("sst", fullPlan)).toBe(true)
+      expect(getEntityRoutePlanBlock("/payroll-preparation", fullPlan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/training", fullPlan)).toBeNull()
+      expect(getEntityRoutePlanBlock("/sst", fullPlan)).toBeNull()
     })
   })
 })

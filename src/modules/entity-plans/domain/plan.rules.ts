@@ -151,37 +151,121 @@ export const PACKAGE_MODULE_MAP = {
     "contract-alerts",
     "pending-documents",
     "settings",
+    "manual",
   ],
   prenomina: ["prenomina"],
   training_sst: ["training", "sst"],
 } as const
 
+export type PlanPackageFlags = {
+  packageBasic?: boolean
+  packagePrenomina: boolean
+  packageTrainingSst: boolean
+}
+
+/**
+ * Determina si una entidad ya tiene un plan asignado explícitamente.
+ * Sin plan asignado no se puede ingresar a gestionar la entidad ni habilitar módulos.
+ */
+export function hasAssignedEntityPlan(
+  plan: PlanPackageFlags | null | undefined
+): plan is PlanPackageFlags {
+  return Boolean(plan)
+}
+
 /**
  * Evalúa si una clave de módulo de entidad está habilitada en base al plan activo.
+ * Regla estricta: si la entidad aún no tiene plan asignado (`null`), ningún módulo está habilitado.
  */
 export function isModuleEnabledInPlan(
   moduleKey: string,
-  plan: { packagePrenomina: boolean; packageTrainingSst: boolean } | null | undefined
+  plan: PlanPackageFlags | null | undefined
 ): boolean {
-  // Si no hay plan aún o si el módulo pertenece al paquete básico, siempre está habilitado
-  if (PACKAGE_MODULE_MAP.basic.includes(moduleKey as any)) {
-    return true
-  }
-
-  // Si no hay plan registrado, por compatibilidad segura se asume habilitado hasta que se configure
   if (!plan) {
-    return true
+    return false
   }
 
-  if (PACKAGE_MODULE_MAP.prenomina.includes(moduleKey as any)) {
+  if ((PACKAGE_MODULE_MAP.basic as readonly string[]).includes(moduleKey)) {
+    return plan.packageBasic !== false
+  }
+
+  if ((PACKAGE_MODULE_MAP.prenomina as readonly string[]).includes(moduleKey)) {
     return plan.packagePrenomina === true
   }
 
-  if (PACKAGE_MODULE_MAP.training_sst.includes(moduleKey as any)) {
+  if ((PACKAGE_MODULE_MAP.training_sst as readonly string[]).includes(moduleKey)) {
     return plan.packageTrainingSst === true
   }
 
-  return true
+  return false
+}
+
+/**
+ * Evalúa si un código de permiso interno de entidad está habilitado según el plan activo.
+ * Regla estricta: sin plan asignado no se habilita ningún permiso interno; con plan asignado,
+ * Prenómina y Capacitación/SST solo están disponibles cuando su paquete está activo.
+ */
+export function isEntityPermissionEnabledInPlan(
+  permissionCode: string,
+  plan: PlanPackageFlags | null | undefined
+): boolean {
+  if (!plan) {
+    return false
+  }
+
+  if (permissionCode === "prenomina.view" || permissionCode === "prenomina.manage") {
+    return isModuleEnabledInPlan("prenomina", plan)
+  }
+
+  if (permissionCode === "training.view" || permissionCode === "training.manage") {
+    return isModuleEnabledInPlan("training", plan)
+  }
+
+  if (permissionCode === "sst.view" || permissionCode === "sst.manage") {
+    return isModuleEnabledInPlan("sst", plan)
+  }
+
+  return plan.packageBasic !== false
+}
+
+export type EntityRoutePlanBlock =
+  | { kind: "missing_plan" }
+  | { kind: "module_disabled"; moduleName: string; packageName: string }
+
+/**
+ * Evalúa si una ruta interna de entidad debe bloquearse por ausencia de plan
+ * o por pertenecer a un paquete no contratado en el plan activo.
+ */
+export function getEntityRoutePlanBlock(
+  pathname: string,
+  plan: PlanPackageFlags | null | undefined
+): EntityRoutePlanBlock | null {
+  if (!plan) {
+    return { kind: "missing_plan" }
+  }
+
+  if (pathname.includes("/payroll-preparation") && plan.packagePrenomina !== true) {
+    return {
+      kind: "module_disabled",
+      moduleName: "El módulo de Prenómina",
+      packageName: "Prenómina",
+    }
+  }
+
+  if (
+    (pathname.includes("/training") || pathname.includes("/sst")) &&
+    plan.packageTrainingSst !== true
+  ) {
+    return {
+      kind: "module_disabled",
+      moduleName: pathname.includes("/sst")
+        ? "El módulo de Seguridad y Salud en el Trabajo (SST)"
+        : "El módulo de Capacitación",
+      packageName: "Capacitación y SST",
+    }
+  }
+
+  return null
 }
 
 /**

@@ -562,9 +562,15 @@ export async function uploadWorkerDocument(input: NewWorkerDocumentRecord): Prom
   }
 }
 
-/** Elimina el archivo y luego la fila del documento (en ese orden, como ya se hacía). */
+/** Elimina el archivo y luego la fila del documento (conservando el archivo original si fue transferido desde un candidato). */
 export async function deleteWorkerDocument(document: WorkerDocumentRow): Promise<void> {
-  await removeExpedienteFiles([document.storage_path])
+  const isSharedCandidateFile =
+    document.source === "TRANSFERRED_FROM_CANDIDATE" ||
+    document.storage_path.startsWith("candidates/")
+
+  if (!isSharedCandidateFile) {
+    await removeExpedienteFiles([document.storage_path])
+  }
 
   const { error } = await supabase.from("worker_documents").delete().eq("id", document.id)
   if (error) throw error

@@ -1,8 +1,12 @@
 import * as React from "react"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
+import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
 import RolesManager from "@/modules/access-control/presentation/components/roles-manager"
+import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
 import { Building2, Shield } from "lucide-react"
+
+const PLATFORM_ROLES_PERMISSION_CODES = ["platform_roles.view", "platform_roles.manage"] as const
 
 /**
  * Administración global → Roles y permisos.
@@ -15,6 +19,36 @@ import { Building2, Shield } from "lucide-react"
  * se administran dentro de cada entidad.
  */
 const RolesPermissions = () => {
+  const { capabilities, loading: capsLoading } = usePlatformCapabilities(
+    PLATFORM_ROLES_PERMISSION_CODES
+  )
+
+  if (capsLoading) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader
+          title="Roles y permisos de plataforma"
+          description="Gestión global de los roles y permisos de la plataforma SiteCorp"
+        />
+        <SiteCorpLoading rows={5} />
+      </div>
+    )
+  }
+
+  if (!capabilities.canViewRoles) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader
+          title="Roles y permisos de plataforma"
+          description="Gestión global de los roles y permisos de la plataforma SiteCorp"
+        />
+        <SiteCorpAlert type="warning" title="Acceso restringido">
+          No cuentas con permisos para consultar o gestionar los roles y permisos de la plataforma.
+        </SiteCorpAlert>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <SiteCorpPageHeader

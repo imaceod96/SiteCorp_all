@@ -237,6 +237,9 @@ export const WorkerDocumentsTab: React.FC<WorkerDocumentsTabProps> = ({ workerId
                       {doc.source === "GENERATED" && (
                         <SiteCorpStatusBadge status="info">Generado</SiteCorpStatusBadge>
                       )}
+                      {doc.source === "TRANSFERRED_FROM_CANDIDATE" && (
+                        <SiteCorpStatusBadge status="neutral">Desde candidato</SiteCorpStatusBadge>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>Tipo: {typeName(doc.document_type_id)}</span>

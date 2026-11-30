@@ -1,5 +1,4 @@
 import * as React from "react"
-import { useNavigate } from "react-router-dom"
 import { useSalary, type SalaryScale } from "@/contexts/SalaryContext"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
@@ -13,6 +12,9 @@ import ReviewSalaryChangeDialog from "@/modules/contracts/presentation/component
 import { showSuccess } from "@/utils/toast"
 import { formatIsoDateToDisplay, todayIsoInCuba } from "@/utils/cuba-date"
 import { Plus, Edit3, Clock, PlusCircle } from "lucide-react"
+import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
+
+const GLOBAL_SALARY_PERMISSION_CODES = ["salary.view", "salary.manage"] as const
 
 interface SalaryGroupRow {
   id: string
@@ -33,7 +35,9 @@ interface SalaryHistoryValue {
 }
 
 const AdminSettingsSalaryScale = () => {
-  const navigate = useNavigate()
+  const { capabilities, loading: capsLoading } = usePlatformCapabilities(
+    GLOBAL_SALARY_PERMISSION_CODES
+  )
   const { fetchGlobalPresupuestadaScale, fetchScaleWithGroups, addSalaryGroup, addSalaryValue, createGlobalPresupuestadaScale, canManageGlobalSalary, fetchSalaryHistory } = useSalary()
   const [scale, setScale] = React.useState<SalaryScale | null>(null)
   const [groups, setGroups] = React.useState<SalaryGroupRow[]>([])
@@ -89,9 +93,13 @@ const AdminSettingsSalaryScale = () => {
   }, [canManageGlobalSalary])
 
   React.useEffect(() => {
+    if (capsLoading || !capabilities.canViewGlobalSalary) {
+      if (!capsLoading) setLoading(false)
+      return
+    }
     loadScale()
     checkPermission()
-  }, [loadScale, checkPermission])
+  }, [capsLoading, capabilities.canViewGlobalSalary, loadScale, checkPermission])
 
   const handleAddGroup = async (salary: string, effectiveFrom: string) => {
       if (!scale) return
@@ -152,6 +160,26 @@ const AdminSettingsSalaryScale = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al crear la escala salarial")
     }
+  }
+
+  if (capsLoading) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader title="Escala salarial presupuestada" description="Gestión de la escala salarial global de SiteCorp" />
+        <SiteCorpLoading rows={5} />
+      </div>
+    )
+  }
+
+  if (!capabilities.canViewGlobalSalary) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader title="Escala salarial presupuestada" description="Gestión de la escala salarial global de SiteCorp" />
+        <SiteCorpAlert type="warning" title="Acceso restringido">
+          No cuentas con permisos para consultar o administrar la escala salarial presupuestada global.
+        </SiteCorpAlert>
+      </div>
+    )
   }
 
   if (!scale) {

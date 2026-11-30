@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useAuth } from "@/contexts/AuthContext"
+import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
 import {
   createPlatformDocumentFolder,
   countDocumentsInFolder,
@@ -83,7 +83,12 @@ const NO_FOLDER_VALUE = "__none__"
 type FolderFilter = "all" | "none" | string
 
 const AdminDocuments = () => {
-  const { isPlatformSuperAdmin } = useAuth()
+  const { capabilities, loading: capsLoading } = usePlatformCapabilities([
+    "platform_documents.view",
+    "platform_documents.manage",
+  ])
+  const canViewDocuments = capabilities.canViewDocuments
+  const canManageDocuments = capabilities.canManageDocuments
 
   const [folders, setFolders] = React.useState<PlatformDocumentFolder[]>([])
   const [documents, setDocuments] = React.useState<PlatformDocument[]>([])
@@ -149,12 +154,13 @@ const AdminDocuments = () => {
   }, [])
 
   React.useEffect(() => {
-    if (!isPlatformSuperAdmin) {
+    if (capsLoading) return
+    if (!canViewDocuments) {
       setLoading(false)
       return
     }
     void reload()
-  }, [isPlatformSuperAdmin, reload])
+  }, [capsLoading, canViewDocuments, reload])
 
   // Cuando se elimina la carpeta activa, la vista vuelve a "Todos".
   React.useEffect(() => {
@@ -441,7 +447,9 @@ const AdminDocuments = () => {
 
   /* ------------------------------ Vista --------------------------- */
 
-  if (!isPlatformSuperAdmin) {
+  if (capsLoading) return <SiteCorpLoading />
+
+  if (!canViewDocuments) {
     return (
       <div className="space-y-6 p-4 sm:p-6">
         <SiteCorpPageHeader
@@ -449,8 +457,7 @@ const AdminDocuments = () => {
           description="Documentos globales de SiteCorp"
         />
         <SiteCorpAlert type="warning" title="Acceso restringido">
-          Este módulo está reservado a los usuarios autorizados del Super Admin global de
-          SiteCorp.
+          No tienes permiso para consultar los documentos globales de SiteCorp.
         </SiteCorpAlert>
       </div>
     )
@@ -511,36 +518,40 @@ const AdminDocuments = () => {
         >
           <Download className="h-4 w-4" />
         </SiteCorpButton>
-        <SiteCorpButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={busyId === document.id}
-          onClick={() => openRenameDocument(document)}
-          aria-label={`Renombrar ${document.name}`}
-        >
-          <Pencil className="h-4 w-4" />
-        </SiteCorpButton>
-        <SiteCorpButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={busyId === document.id}
-          onClick={() => openMoveDocument(document)}
-          aria-label={`Mover ${document.name}`}
-        >
-          <FolderInput className="h-4 w-4" />
-        </SiteCorpButton>
-        <SiteCorpButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={busyId === document.id}
-          onClick={() => setDocumentToDelete(document)}
-          aria-label={`Eliminar ${document.name}`}
-        >
-          <Trash2 className="h-4 w-4 text-sitecorp-danger" />
-        </SiteCorpButton>
+        {canManageDocuments && (
+          <>
+            <SiteCorpButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busyId === document.id}
+              onClick={() => openRenameDocument(document)}
+              aria-label={`Renombrar ${document.name}`}
+            >
+              <Pencil className="h-4 w-4" />
+            </SiteCorpButton>
+            <SiteCorpButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busyId === document.id}
+              onClick={() => openMoveDocument(document)}
+              aria-label={`Mover ${document.name}`}
+            >
+              <FolderInput className="h-4 w-4" />
+            </SiteCorpButton>
+            <SiteCorpButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busyId === document.id}
+              onClick={() => setDocumentToDelete(document)}
+              aria-label={`Eliminar ${document.name}`}
+            >
+              <Trash2 className="h-4 w-4 text-sitecorp-danger" />
+            </SiteCorpButton>
+          </>
+        )}
       </div>
     ),
   }))
@@ -551,14 +562,16 @@ const AdminDocuments = () => {
         title="Documentos"
         description="Carpetas y documentos globales de SiteCorp"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SiteCorpButton variant="outline" onClick={openCreateFolder}>
-              <FolderPlus className="mr-2 h-4 w-4" /> Nueva carpeta
-            </SiteCorpButton>
-            <SiteCorpButton onClick={openUpload}>
-              <Upload className="mr-2 h-4 w-4" /> Subir documento
-            </SiteCorpButton>
-          </div>
+          canManageDocuments ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <SiteCorpButton variant="outline" onClick={openCreateFolder}>
+                <FolderPlus className="mr-2 h-4 w-4" /> Nueva carpeta
+              </SiteCorpButton>
+              <SiteCorpButton onClick={openUpload}>
+                <Upload className="mr-2 h-4 w-4" /> Subir documento
+              </SiteCorpButton>
+            </div>
+          ) : undefined
         }
       />
 
@@ -611,32 +624,34 @@ const AdminDocuments = () => {
                     </span>
                   </button>
 
-                  <div className="mt-3 flex items-center justify-end gap-1 border-t border-border pt-2">
-                    <SiteCorpButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openRenameFolder(folder)}
-                      aria-label={`Renombrar carpeta ${folder.name}`}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </SiteCorpButton>
-                    <SiteCorpButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={count > 0 || busyId === folder.id}
-                      title={
-                        count > 0
-                          ? "Sólo se pueden eliminar carpetas vacías"
-                          : "Eliminar carpeta"
-                      }
-                      onClick={() => setFolderToDelete(folder)}
-                      aria-label={`Eliminar carpeta ${folder.name}`}
-                    >
-                      <Trash2 className="h-4 w-4 text-sitecorp-danger" />
-                    </SiteCorpButton>
-                  </div>
+                  {canManageDocuments && (
+                    <div className="mt-3 flex items-center justify-end gap-1 border-t border-border pt-2">
+                      <SiteCorpButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openRenameFolder(folder)}
+                        aria-label={`Renombrar carpeta ${folder.name}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </SiteCorpButton>
+                      <SiteCorpButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={count > 0 || busyId === folder.id}
+                        title={
+                          count > 0
+                            ? "Sólo se pueden eliminar carpetas vacías"
+                            : "Eliminar carpeta"
+                        }
+                        onClick={() => setFolderToDelete(folder)}
+                        aria-label={`Eliminar carpeta ${folder.name}`}
+                      >
+                        <Trash2 className="h-4 w-4 text-sitecorp-danger" />
+                      </SiteCorpButton>
+                    </div>
+                  )}
                 </div>
               )
             })}

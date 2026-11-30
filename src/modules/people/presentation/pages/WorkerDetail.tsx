@@ -39,6 +39,7 @@ import WorkerVacationsTab from "@/modules/vacations-licenses/vacations/presentat
 import WorkerMedicalCertificatesTab from "@/modules/vacations-licenses/medical-certificates/presentation/components/WorkerMedicalCertificatesTab"
 import { WorkerAdditionalInfoTab } from "@/modules/training"
 import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
+import { useEntityPlan } from "@/modules/entity-plans"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import { formatIsoDateToDisplay, todayIsoInCuba } from "@/utils/cuba-date"
 import { CUBA_PROVINCES_FULL, cubaMunicipalityOptions } from "@/data/cuba-locations-full"
@@ -210,11 +211,22 @@ const WorkerDetail = () => {
   const queryClient = useQueryClient()
   // Vacaciones (Fase 18): permisos internos efectivos de la entidad.
   const { has: hasEntityPermission } = useEntityPermissions(entityId)
+  const { canAccessTrainingSst, loading: entityPlanLoading } = useEntityPlan(entityId)
   const canViewVacations = hasEntityPermission(["vacations.view", "vacations.manage"])
   const canManageVacations = hasEntityPermission(["vacations.manage"])
   // Certificados médicos (Fase 19)
   const canViewMedicalCerts = hasEntityPermission(["medical_certificates.view", "medical_certificates.manage"])
   const canManageMedicalCerts = hasEntityPermission(["medical_certificates.manage"])
+  // Capacitación y SST (paquete opcional en el plan de la entidad)
+  const canViewTrainingSst =
+    canAccessTrainingSst &&
+    hasEntityPermission(["training.view", "training.manage", "sst.view", "sst.manage"])
+
+  React.useEffect(() => {
+    if (!entityPlanLoading && activeWorkerTab === "informacion-adicional" && !canViewTrainingSst) {
+      setActiveWorkerTab("resumen")
+    }
+  }, [entityPlanLoading, activeWorkerTab, canViewTrainingSst])
   const [contractAlert, setContractAlert] = React.useState<ContractAlertRow | null>(null)
   // Fase 11A.3: horario habitual del puesto vigente (no se copia al trabajador)
   const [positionSegments, setPositionSegments] = React.useState<PositionScheduleSegment[]>([])
@@ -885,7 +897,9 @@ const WorkerDetail = () => {
             )}
           </SiteCorpTabTrigger>
           <SiteCorpTabTrigger value="documentos">Documentos</SiteCorpTabTrigger>
-          <SiteCorpTabTrigger value="informacion-adicional">Información adicional</SiteCorpTabTrigger>
+          {canViewTrainingSst && (
+            <SiteCorpTabTrigger value="informacion-adicional">Información adicional</SiteCorpTabTrigger>
+          )}
           {canViewVacations && <SiteCorpTabTrigger value="vacaciones">Vacaciones</SiteCorpTabTrigger>}
           {canViewMedicalCerts && <SiteCorpTabTrigger value="medical-certificates">Certificados médicos</SiteCorpTabTrigger>}
         </SiteCorpTabsList>
@@ -1891,23 +1905,25 @@ const WorkerDetail = () => {
           </SiteCorpCard>
         </TabsContent>
 
-        <TabsContent value="informacion-adicional" className="space-y-6">
-          <WorkerAdditionalInfoTab
-            entityId={entityId as string}
-            workerId={worker.id}
-            workerName={fullName(worker)}
-            currentAreaId={job?.area?.id ?? null}
-            currentAreaName={job?.area?.name ?? null}
-            currentJobId={job?.id ?? null}
-            currentJobName={job?.name ?? null}
-            currentPositionName={position?.name ?? null}
-            hireDate={worker.hire_date ?? null}
-            canManage={
-              canManage ||
-              hasEntityPermission(["sst.manage", "training.manage", "workers.manage"])
-            }
-          />
-        </TabsContent>
+        {canViewTrainingSst && (
+          <TabsContent value="informacion-adicional" className="space-y-6">
+            <WorkerAdditionalInfoTab
+              entityId={entityId as string}
+              workerId={worker.id}
+              workerName={fullName(worker)}
+              currentAreaId={job?.area?.id ?? null}
+              currentAreaName={job?.area?.name ?? null}
+              currentJobId={job?.id ?? null}
+              currentJobName={job?.name ?? null}
+              currentPositionName={position?.name ?? null}
+              hireDate={worker.hire_date ?? null}
+              canManage={
+                canManage ||
+                hasEntityPermission(["sst.manage", "training.manage", "workers.manage"])
+              }
+            />
+          </TabsContent>
+        )}
 
         {canViewVacations && (
           <TabsContent value="vacaciones" className="space-y-6">

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
@@ -44,6 +45,7 @@ import {
 import {
   loadEntityPlan,
   loadEntityPlanHistory,
+  loadEntityPlansMap,
   loadSiteCorpAccounts,
   updateEntityPlan,
 } from "../../application/entity-plans.service"
@@ -59,26 +61,22 @@ import {
   diffPlanPackages,
 } from "../../domain/plan.rules"
 
-export const AdminEntityPlans: React.FC = () => {
-  const { user, isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
-  const [canManage, setCanManage] = React.useState(isPlatformSuperAdmin)
+import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
 
-  React.useEffect(() => {
-    if (isPlatformSuperAdmin) {
-      setCanManage(true)
-      return
-    }
-    let cancelled = false
-    void hasPlatformPermission("entity_plans.manage").then((allowed) => {
-      if (!cancelled) setCanManage(allowed)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [isPlatformSuperAdmin, hasPlatformPermission])
+const ENTITY_PLANS_PERMISSION_CODES = ["entity_plans.view", "entity_plans.manage"] as const
+
+export const AdminEntityPlans: React.FC = () => {
+  const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const requestedEntityId = searchParams.get("entityId") || ""
+  const { capabilities, loading: capsLoading } = usePlatformCapabilities(
+    ENTITY_PLANS_PERMISSION_CODES
+  )
+  const canManage = capabilities.canManagePlans
 
   const [accounts, setAccounts] = React.useState<SiteCorpAccountEntityOption[]>([])
-  const [selectedEntityId, setSelectedEntityId] = React.useState<string>("")
+  const [plansByEntityId, setPlansByEntityId] = React.useState<Record<string, EntityPlan>>({})
+  const [selectedEntityId, setSelectedEntityId] = React.useState<string>(requestedEntityId)
   const [loadingAccounts, setLoadingAccounts] = React.useState(true)
   const [loadingPlan, setLoadingPlan] = React.useState(false)
 
@@ -96,13 +94,25 @@ export const AdminEntityPlans: React.FC = () => {
   const [saving, setSaving] = React.useState(false)
   const [filterQuery, setFilterQuery] = React.useState("")
 
+  React.useEffect(() => {
+    if (requestedEntityId) {
+      setSelectedEntityId(requestedEntityId)
+    }
+  }, [requestedEntityId])
+
   // 1. Cargar selector de cuentas SiteCorp (§3.2)
   const fetchAccounts = React.useCallback(async () => {
     try {
       setLoadingAccounts(true)
-      const list = await loadSiteCorpAccounts()
+      const [list, plansMap] = await Promise.all([
+        loadSiteCorpAccounts(),
+        loadEntityPlansMap().catch(() => ({}) as Record<string, EntityPlan>),
+      ])
       setAccounts(list)
-      if (list.length > 0 && !selectedEntityId) {
+      setPlansByEntityId(plansMap)
+      if (requestedEntityId && list.some((a) => a.id === requestedEntityId)) {
+        setSelectedEntityId(requestedEntityId)
+      } else if (list.length > 0 && !selectedEntityId) {
         setSelectedEntityId(list[0].id)
       }
     } catch (err) {
@@ -111,11 +121,15 @@ export const AdminEntityPlans: React.FC = () => {
     } finally {
       setLoadingAccounts(false)
     }
-  }, [selectedEntityId])
+  }, [requestedEntityId, selectedEntityId])
 
   React.useEffect(() => {
+    if (capsLoading || !capabilities.canViewPlans) {
+      if (!capsLoading) setLoadingAccounts(false)
+      return
+    }
     void fetchAccounts()
-  }, [fetchAccounts])
+  }, [capsLoading, capabilities.canViewPlans, fetchAccounts])
 
   // 2. Cargar plan e historial al seleccionar una entidad
   const fetchPlanAndHistory = React.useCallback(async (entityId: string) => {
@@ -232,6 +246,7 @@ export const AdminEntityPlans: React.FC = () => {
       })
 
       setCurrentPlan(updated)
+      setPlansByEntityId((prev) => ({ ...prev, [updated.entityId]: updated }))
       setConfirmDialogOpen(false)
       setReason("")
 
@@ -250,6 +265,32 @@ export const AdminEntityPlans: React.FC = () => {
     } finally {
       setSaving(false)
     }
+  }
+
+  if (capsLoading) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader
+          title="Gestión de Planes por Entidad"
+          description="Administra individualmente qué paquetes y módulos de la plataforma SiteCorp tiene habilitados cada cuenta cliente."
+        />
+        <SiteCorpLoading rows={5} />
+      </div>
+    )
+  }
+
+  if (!capabilities.canViewPlans) {
+    return (
+      <div className="space-y-6 p-4 sm:p-6">
+        <SiteCorpPageHeader
+          title="Gestión de Planes por Entidad"
+          description="Administra individualmente qué paquetes y módulos de la plataforma SiteCorp tiene habilitados cada cuenta cliente."
+        />
+        <SiteCorpAlert type="warning" title="Acceso restringido">
+          No cuentas con permisos para consultar ni gestionar los planes de las entidades.
+        </SiteCorpAlert>
+      </div>
+    )
   }
 
   return (
@@ -325,6 +366,17 @@ export const AdminEntityPlans: React.FC = () => {
                         • {account.companyClientName || "Cliente"}
                       </span>
                     </div>
+                    <div className="mt-1.5">
+                      {plansByEntityId[account.id] ? (
+                        <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+                          {PLAN_COMBINATION_LABELS[plansByEntityId[account.id].planCombination]}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 border border-amber-200">
+                          Sin plan asignado
+                        </span>
+                      )}
+                    </div>
                   </button>
                 )
               })}
@@ -377,9 +429,15 @@ export const AdminEntityPlans: React.FC = () => {
                             {PLAN_COMBINATION_LABELS[currentPlan.planCombination]}
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-amber-600 bg-amber-50">
-                            Sin plan asignado (Básico por defecto)
-                          </Badge>
+                          <div className="space-y-2">
+                            <Badge variant="outline" className="text-amber-700 bg-amber-50 border-amber-300">
+                              Sin plan asignado (pendiente)
+                            </Badge>
+                            <p className="text-[11px] text-amber-700">
+                              Ningún módulo está activo y el ingreso a esta entidad permanece
+                              bloqueado hasta asignar su plan inicial.
+                            </p>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -572,7 +630,7 @@ export const AdminEntityPlans: React.FC = () => {
                         disabled={!hasChanges || saving || !canManage}
                       >
                         <Save className="mr-1.5 h-3.5 w-3.5" />
-                        Guardar modificaciones
+                        {isModifyingExistingPlan ? "Guardar modificaciones" : "Asignar plan inicial"}
                       </SiteCorpButton>
                     </div>
                   </div>
@@ -708,10 +766,15 @@ export const AdminEntityPlans: React.FC = () => {
                   <AlertTriangle className="h-5 w-5 text-amber-500" />
                   Confirmar reducción de paquetes
                 </>
-              ) : (
+              ) : isModifyingExistingPlan ? (
                 <>
                   <CheckCircle2 className="h-5 w-5 text-sitecorp-primary" />
                   Confirmar ampliación del plan
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-5 w-5 text-sitecorp-primary" />
+                  Confirmar asignación de plan inicial
                 </>
               )}
             </DialogTitle>

@@ -10,6 +10,7 @@ export type {
 } from "../domain/entities"
 import { isModuleEnabledInPlan } from "../domain/plan.rules"
 import {
+  getAllEntityPlansMapFromDb,
   getEntityPlanFromDb,
   getEntityPlanHistoryFromDb,
   getSiteCorpAccountsList,
@@ -23,6 +24,10 @@ import {
 export async function loadEntityPlan(entityId: string): Promise<EntityPlan | null> {
   if (!entityId) return null
   return await getEntityPlanFromDb(entityId)
+}
+
+export async function loadEntityPlansMap(): Promise<Record<string, EntityPlan>> {
+  return await getAllEntityPlansMapFromDb()
 }
 
 export async function loadEntityPlanHistory(
