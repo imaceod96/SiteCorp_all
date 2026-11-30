@@ -46,7 +46,9 @@ const Admin = () => {
     void loadMetrics()
   }, [capsLoading, capabilities.canViewClients])
 
-  const quickActions = [
+  const quickActionItems: Array<
+    { path: string; label: string; icon: React.ReactNode } | false
+  > = [
     capabilities.canViewClients && {
       path: "/admin/companies",
       label: "Clientes",
@@ -87,7 +89,10 @@ const Admin = () => {
       label: "Historial de auditoría",
       icon: <History className="mr-2 h-4 w-4" />,
     },
-  ].filter((item): item is { path: string; label: string; icon: React.ReactNode } => Boolean(item))
+  ]
+  const quickActions = quickActionItems.filter(
+    (item): item is { path: string; label: string; icon: React.ReactNode } => Boolean(item)
+  )
 
   return (
     <div className="space-y-6 p-4 sm:p-6">

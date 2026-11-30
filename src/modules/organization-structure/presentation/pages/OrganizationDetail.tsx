@@ -478,7 +478,7 @@ const OrganizationDetail = () => {
                       <SiteCorpStatusBadge status="neutral">Verificando...</SiteCorpStatusBadge>
                     ) : entityPlan ? (
                       <SiteCorpStatusBadge status="info">
-                        {PLAN_COMBINATION_LABELS[entityPlan.plan_combination]}
+                        {PLAN_COMBINATION_LABELS[entityPlan.planCombination]}
                       </SiteCorpStatusBadge>
                     ) : (
                       <SiteCorpStatusBadge status="warning">
