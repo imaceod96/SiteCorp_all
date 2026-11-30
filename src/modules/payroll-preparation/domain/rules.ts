@@ -1,6 +1,8 @@
+import { todayIsoInCuba } from "@/utils/cuba-date"
 import type {
   PrenominaClaConfig,
   PrenominaNightInput,
+  PrenominaPeriod,
   PrenominaStatus,
   PrenominaWorkerEntry,
 } from "./entities"
@@ -349,3 +351,49 @@ export const deletedNightIds = (
   return originalIds.filter((id) => !keptIds.includes(id))
 }
 
+export interface ExpiredContractAlertRef {
+  worker_id: string
+  assignment_id: string | null
+  contract_id: string
+  contract_end_date: string | null
+  alert_state: string
+}
+
+/**
+ * Determina si un registro de prenómina en BORRADOR debe excluirse porque su
+ * contrato por tiempo determinado ya venció para el período evaluado.
+ * Espejo exacto de `public.prenomina_contract_is_expired` en el backend.
+ */
+export function isEntryExcludedByExpiredContract(
+  entry: Pick<PrenominaWorkerEntry, "worker_id" | "assignment_id"> & {
+    employment_contract_id?: string | null
+  },
+  period: Pick<PrenominaPeriod, "period_year" | "period_month" | "status"> | null | undefined,
+  expiredContracts: ExpiredContractAlertRef[],
+  todayIso: string = todayIsoInCuba()
+): boolean {
+  if (!period || period.status !== "BORRADOR" || expiredContracts.length === 0) {
+    return false
+  }
+
+  const daysInMonth = getDaysInMonth(period.period_year, period.period_month)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const monthStart = `${period.period_year}-${pad(period.period_month)}-01`
+  const monthEnd = `${period.period_year}-${pad(period.period_month)}-${pad(daysInMonth)}`
+  const referenceEnd = monthEnd < todayIso ? monthEnd : todayIso
+
+  return expiredContracts.some((alert) => {
+    if (alert.alert_state !== "OVERDUE" || !alert.contract_end_date) return false
+    const expiredForPeriod =
+      alert.contract_end_date < monthStart || alert.contract_end_date < referenceEnd
+    if (!expiredForPeriod) return false
+
+    if (entry.employment_contract_id && alert.contract_id) {
+      return entry.employment_contract_id === alert.contract_id
+    }
+    if (entry.assignment_id && alert.assignment_id) {
+      return entry.assignment_id === alert.assignment_id
+    }
+    return entry.worker_id === alert.worker_id
+  })
+}

@@ -198,5 +198,5 @@ export {
 } from "./infrastructure/contract-documents.repository"
 
 export { PendingContractDocumentsBanner } from "./presentation/components/PendingContractDocumentsBanner"
-
-
+export { ExpiredContractsBanner } from "./presentation/components/ExpiredContractsBanner"
+export { selectExpiredAndDueTodayAlerts } from "./domain/contract-alerts.rules"

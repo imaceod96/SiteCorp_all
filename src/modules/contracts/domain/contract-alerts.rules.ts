@@ -239,6 +239,30 @@ export function resolvedAlertSalary(
 }
 
 /**
+ * Selecciona y ordena contratos por tiempo determinado ya vencidos (OVERDUE) o que vencen hoy (DUE_TODAY)
+ * para las notificaciones de la página inicial.
+ */
+export function selectExpiredAndDueTodayAlerts(rows: ContractAlertRow[]): ContractAlertRow[] {
+  const seen = new Set<string>()
+  const filtered = rows.filter((row) => {
+    if (row.alert_state !== "OVERDUE" && row.alert_state !== "DUE_TODAY") return false
+    if (seen.has(row.contract_id)) return false
+    seen.add(row.contract_id)
+    return true
+  })
+
+  return filtered.sort((a, b) => {
+    if (a.alert_state !== b.alert_state) {
+      return a.alert_state === "OVERDUE" ? -1 : 1
+    }
+    const dateA = a.contract_end_date ?? ""
+    const dateB = b.contract_end_date ?? ""
+    if (dateA !== dateB) return dateA.localeCompare(dateB)
+    return a.worker_name.localeCompare(b.worker_name, "es")
+  })
+}
+
+/**
  * Fecha laboral en formato dd/mm/aaaa. La implementación vive en `./formats` —UNA sola copia
  * del formato de fecha del contexto— y se reexporta aquí para que el contrato público de las
  * alertas de vencimiento siga siendo el mismo.

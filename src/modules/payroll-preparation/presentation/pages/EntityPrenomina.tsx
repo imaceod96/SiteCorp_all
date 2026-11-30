@@ -17,11 +17,13 @@ import { FilterBuilder } from "@/shared/components/filter-builder"
 import { useEntityFilters, type EntityFilterDefinition } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
 import { academicCategoryLabel } from "@/modules/organization-structure"
 import { toRomanNumeral } from "@/utils/cuba-date"
+import { fetchContractAlerts } from "@/modules/contracts"
 import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
   canManagePrenomina,
   canViewPrenomina,
+  isEntryExcludedByExpiredContract,
   isPeriodClosed,
   resolveEntryClaConfig,
   type PrenominaPeriod,
@@ -169,15 +171,21 @@ const EntityPrenomina = () => {
   }, [entityId])
 
   const loadDetail = React.useCallback(async (periodId: string) => {
-    const [p, list] = await Promise.all([
+    const [p, list, alerts] = await Promise.all([
       fetchPrenominaPeriod(periodId),
       fetchPrenominaEntries(periodId),
+      entityId
+        ? fetchContractAlerts(entityId, { horizonDays: 0 }).catch(() => [])
+        : Promise.resolve([]),
     ])
     setPeriod(p)
-    setEntries(list)
-    const nightMap = await fetchPrenominaNights(list.map((e) => e.id))
+    const filteredList = list.filter(
+      (entry) => !isEntryExcludedByExpiredContract(entry, p, alerts)
+    )
+    setEntries(filteredList)
+    const nightMap = await fetchPrenominaNights(filteredList.map((e) => e.id))
     setNightsByEntry(nightMap)
-  }, [])
+  }, [entityId])
 
   const loadInitial = React.useCallback(async () => {
     if (!entityId) return
@@ -229,8 +237,15 @@ const EntityPrenomina = () => {
     setBusy(true)
     setError(null)
     try {
+      const targetPeriod = periods.find((p) => p.id === periodId)
+      if (canManage && targetPeriod?.status === "BORRADOR") {
+        await refreshPrenominaWorkers(periodId)
+      }
       setSelectedPeriodId(periodId)
       await loadDetail(periodId)
+      if (canManage && targetPeriod?.status === "BORRADOR") {
+        await loadPeriods()
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo abrir la prenómina")
     } finally {
