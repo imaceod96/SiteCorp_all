@@ -42,7 +42,8 @@ export async function createMigratedWorker(
 /** Vincula un trabajador (activo y sin puesto) a un puesto con capacidad disponible. */
 export async function linkMigratedWorker(
   workerId: string,
-  positionId: string
+  positionId: string,
+  startDate?: string | null
 ): Promise<WorkerMigrationLinkedWorker> {
-  return rpcLinkWorkerToPosition(workerId, positionId)
+  return rpcLinkWorkerToPosition(workerId, positionId, startDate)
 }
