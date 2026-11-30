@@ -223,10 +223,10 @@ describe("Contratos por tiempo determinado vencidos — exclusión de prenómina
       path.resolve("src/db/migrations/20261130000011_expired_determined_contract_prenomina_exclusion.sql"),
       "utf8"
     )
-
     expect(supabaseSql).toBe(dbSql)
     expect(supabaseSql).toContain("prenomina_contract_is_expired")
     expect(supabaseSql).toContain("DELETE FROM public.prenomina_worker_entries")
     expect(supabaseSql).toContain("contract_prenomina_auto_refresh_trg")
   })
 })
+

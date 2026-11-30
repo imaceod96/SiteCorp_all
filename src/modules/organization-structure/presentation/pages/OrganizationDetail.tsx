@@ -15,10 +15,6 @@ import {
   loadOrganizationEntityDetail,
   type OrganizationEntity,
 } from "@/modules/organization-structure"
-import {
-  PLAN_COMBINATION_LABELS,
-  useEntityPlan,
-} from "@/modules/entity-plans"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
@@ -52,7 +48,6 @@ import {
   Power,
   ArrowLeft,
   LogOut,
-  Package,
 } from "lucide-react"
 
 import {
@@ -119,11 +114,6 @@ const OrganizationDetail = () => {
   const [deleting, setDeleting] = React.useState(false)
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   const [canConsultRoles, setCanConsultRoles] = React.useState(false)
-  const [canManagePlans, setCanManagePlans] = React.useState(false)
-
-  const { plan: entityPlan, loading: entityPlanLoading } = useEntityPlan(
-    entity?.is_sitecorp_account ? entity.id : null,
-  )
   
   const loadEntityData = React.useCallback(async () => {
     if (!entityId) return
@@ -200,24 +190,6 @@ const OrganizationDetail = () => {
   React.useEffect(() => {
     checkRolePermissions()
   }, [checkRolePermissions])
-
-  React.useEffect(() => {
-    let active = true
-    if (isPlatformSuperAdmin) {
-      setCanManagePlans(true)
-      return
-    }
-    loadPlatformPermission("entity_plans.manage")
-      .then((allowed) => {
-        if (active) setCanManagePlans(allowed)
-      })
-      .catch(() => {
-        if (active) setCanManagePlans(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [isPlatformSuperAdmin])
   
   const openCreateChildEntity = () => {
     if (!entity) return
@@ -471,28 +443,14 @@ const OrganizationDetail = () => {
                       {entity.is_active ? "Sí" : "No"}
                     </SiteCorpStatusBadge>
                   </div>
-
-                  <div className="flex items-center gap-3">
-                    <p className="text-sm text-muted-foreground">Plan de módulos</p>
-                    {entityPlanLoading ? (
-                      <SiteCorpStatusBadge status="neutral">Verificando...</SiteCorpStatusBadge>
-                    ) : entityPlan ? (
-                      <SiteCorpStatusBadge status="info">
-                        {PLAN_COMBINATION_LABELS[entityPlan.planCombination]}
-                      </SiteCorpStatusBadge>
-                    ) : (
-                      <SiteCorpStatusBadge status="warning">
-                        Sin plan asignado
-                      </SiteCorpStatusBadge>
-                    )}
-                  </div>
                 </div>
               </>
             ) : (
               <div className="text-center py-8">
                 <p className="text-sm text-muted-foreground">
-                  Esta entidad no tiene habilitada una Cuenta SiteCorp. Puedes activarla desde
-                  «Editar entidad» y luego asignarle un plan de módulos antes de gestionarla.
+                  Esta entidad no tiene habilitados los módulos internos de SiteCorp. Puedes
+                  activarlos desde «Editar entidad»; los módulos quedarán disponibles sin recargar
+                  la aplicación.
                 </p>
                 <SiteCorpButton
                   className="mt-3"
@@ -637,27 +595,10 @@ const OrganizationDetail = () => {
           </SiteCorpButton>
         )}
         
-        {/* Gestionar solo cuando la entidad es Cuenta SiteCorp y tiene un plan asignado */}
-        {entity.is_sitecorp_account && !entityPlanLoading && !entityPlan && canManagePlans && (
-          <SiteCorpButton
-            variant="outline"
-            onClick={() => navigate(`/admin/plans?entityId=${encodeURIComponent(entity.id)}`)}
-          >
-            <Package className="mr-2 h-4 w-4" />
-            Asignar plan
-          </SiteCorpButton>
-        )}
-
+        {/* Gestionar solo cuando la entidad es Cuenta SiteCorp (módulos internos) */}
         {entity.is_sitecorp_account && (
           <SiteCorpButton
-            disabled={entityPlanLoading || !entityPlan}
-            title={
-              !entityPlan && !entityPlanLoading
-                ? "Debes asignar un plan a esta entidad antes de ingresar a gestionarla."
-                : undefined
-            }
             onClick={() => {
-              if (!entityPlan) return
               enterEntityWorkspace(entity.id)
               navigate("/home")
             }}

@@ -133,16 +133,15 @@ const EntityLayout = React.forwardRef<
   const { permissions: entityPermissions } = useEntityPermissions(modulesEnabled ? entityId : null)
 
   // Consulta reactiva del plan activo de la entidad (§7, §8)
-  const { plan: entityPlan, loading: planLoading } = useEntityPlan(modulesEnabled ? entityId : null)
+  const { plan: entityPlan } = useEntityPlan(modulesEnabled ? entityId : null)
 
   // Cada elemento del menú aparece según la combinación obligatoria:
-  // 1. Plan asignado explícitamente y módulo habilitado en el plan de la entidad (§7)
+  // 1. Módulo habilitado en el plan de la entidad (§7)
   // 2. Permiso interno del usuario en la entidad actual (§8)
   // 3. Para usuarios de plataforma no SuperAdmin, permiso explícito de plataforma
   //    (entity_settings.* para Ajustes / entity_modules.* para módulos operativos)
   const isNavEntryActive = React.useCallback(
     (item: EntityNavLink): boolean => {
-      if (planLoading || !entityPlan) return false
       if (!isModuleEnabledInPlan(item.key, entityPlan)) return false
       if (isPlatformUser && !isPlatformSuperAdmin) {
         if (!platformEntityCaps.ready) return item.key === "summary"
@@ -160,14 +159,7 @@ const EntityLayout = React.forwardRef<
       }
       return isVisible(item, entityPermissions)
     },
-    [
-      entityPlan,
-      planLoading,
-      entityPermissions,
-      isPlatformUser,
-      isPlatformSuperAdmin,
-      platformEntityCaps,
-    ]
+    [entityPlan, entityPermissions, isPlatformUser, isPlatformSuperAdmin, platformEntityCaps]
   )
 
   // Elementos visibles según plan activo Y permisos reales, preservando el orden definitivo.

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useNavigate } from "react-router-dom"
 import { useAuth } from "@/contexts/AuthContext"
 import {
   FOUNDER_ACCOUNT_PROTECTED_MESSAGE,
@@ -57,19 +58,9 @@ import {
   ShieldCheck,
 } from "lucide-react"
 
-import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
-
-const PLATFORM_USERS_PERMISSION_CODES = [
-  "users.view_all",
-  "users.manage_all",
-  "users.invite",
-] as const
-
 const PlatformUsers = () => {
-  const { user, isPlatformSuperAdmin } = useAuth()
-  const { capabilities, loading: capsLoading } = usePlatformCapabilities(
-    PLATFORM_USERS_PERMISSION_CODES
-  )
+  const { user, isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
+  const navigate = useNavigate()
   const [users, setUsers] = React.useState<PlatformUser[]>([])
   const [roles, setRoles] = React.useState<PlatformRole[]>([])
   // ¿La SESIÓN actual es la cuenta fundadora? Lo decide el servidor
@@ -135,14 +126,10 @@ const PlatformUsers = () => {
   }, [])
 
   React.useEffect(() => {
-    if (capsLoading || !capabilities.canViewUsers) {
-      if (!capsLoading) setLoading(false)
-      return
-    }
     loadUsers()
     loadRoles()
     loadFounder()
-  }, [capsLoading, capabilities.canViewUsers, loadUsers, loadRoles, loadFounder])
+  }, [loadUsers, loadRoles, loadFounder])
 
   // El rol SuperAdmin sólo se ofrece a la cuenta fundadora; el resto de roles sigue igual.
   const assignableRoles = assignablePlatformRoles(roles, isFounder)
@@ -371,20 +358,16 @@ const PlatformUsers = () => {
       : "—",
     actions: (
       <div className="flex flex-wrap items-center gap-2">
-        {capabilities.canManageUsers && (
-          <>
-            <SiteCorpButton size="sm" variant="outline" onClick={() => startEdit(user)}>
-              <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
-            </SiteCorpButton>
-            <SiteCorpButton
-              size="sm"
-              variant="outline"
-              onClick={() => setAssigningRole(user)}
-            >
-              <Key className="h-3.5 w-3.5 mr-1" /> Rol
-            </SiteCorpButton>
-          </>
-        )}
+        <SiteCorpButton size="sm" variant="outline" onClick={() => startEdit(user)}>
+          <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
+        </SiteCorpButton>
+        <SiteCorpButton
+          size="sm"
+          variant="outline"
+          onClick={() => setAssigningRole(user)}
+        >
+          <Key className="h-3.5 w-3.5 mr-1" /> Rol
+        </SiteCorpButton>
         <SiteCorpButton
           size="sm"
           variant="outline"
@@ -395,77 +378,47 @@ const PlatformUsers = () => {
         >
           Permisos
         </SiteCorpButton>
-        {capabilities.canManageUsers && (
-          <SiteCorpButton
-            size="sm"
-            variant="outline"
-            onClick={() => toggleActive(user)}
-            // La cuenta fundadora no se desactiva: la base lo impide con un disparador y aquí
-            // se evita ofrecer una acción que el servidor va a rechazar.
-            disabled={isFounderRow(user)}
-            title={
-              isFounderRow(user)
-                ? FOUNDER_ACCOUNT_PROTECTED_MESSAGE
-                : user.is_active
-                  ? "Desactivar el usuario"
-                  : "Reactivar el usuario"
-            }
-          >
-            {user.is_active ? (
-              <>
-                <UserMinus className="h-3.5 w-3.5 mr-1" /> Desactivar
-              </>
-            ) : (
-              <>
-                <UserCheck className="h-3.5 w-3.5 mr-1" /> Reactivar
-              </>
-            )}
-          </SiteCorpButton>
-        )}
+        <SiteCorpButton
+          size="sm"
+          variant="outline"
+          onClick={() => toggleActive(user)}
+          // La cuenta fundadora no se desactiva: la base lo impide con un disparador y aquí
+          // se evita ofrecer una acción que el servidor va a rechazar.
+          disabled={isFounderRow(user)}
+          title={
+            isFounderRow(user)
+              ? FOUNDER_ACCOUNT_PROTECTED_MESSAGE
+              : user.is_active
+                ? "Desactivar el usuario"
+                : "Reactivar el usuario"
+          }
+        >
+          {user.is_active ? (
+            <>
+              <UserMinus className="h-3.5 w-3.5 mr-1" /> Desactivar
+            </>
+          ) : (
+            <>
+              <UserCheck className="h-3.5 w-3.5 mr-1" /> Reactivar
+            </>
+          )}
+        </SiteCorpButton>
         {/* Acción DIFERENCIADA de la desactivación: irreversible y sólo para SuperAdmin.
             La cuenta fundadora no se puede eliminar desde aquí para NADIE (tampoco para otro
             SuperAdmin): la base lo impide igualmente con la restricción de su clave foránea. */}
-        {isPlatformSuperAdmin && (
-          <SiteCorpButton
-            size="sm"
-            variant="outline"
-            className="border-sitecorp-danger/40 text-sitecorp-danger hover:bg-sitecorp-danger/10"
-            onClick={() => startDelete(user)}
-            disabled={deletionBlockReason(user) !== null}
-            title={deletionBlockReason(user) ?? "Eliminar definitivamente el usuario"}
-          >
-            <Trash2 className="h-3.5 w-3.5 mr-1" /> Eliminar
-          </SiteCorpButton>
-        )}
+        <SiteCorpButton
+          size="sm"
+          variant="outline"
+          className="border-sitecorp-danger/40 text-sitecorp-danger hover:bg-sitecorp-danger/10"
+          onClick={() => startDelete(user)}
+          disabled={deletionBlockReason(user) !== null}
+          title={deletionBlockReason(user) ?? "Eliminar definitivamente el usuario"}
+        >
+          <Trash2 className="h-3.5 w-3.5 mr-1" /> Eliminar
+        </SiteCorpButton>
       </div>
     ),
   }))
-
-  if (capsLoading) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Usuarios de plataforma"
-          description="Gestión de administradores y operadores de SiteCorp (sin asignación organizacional)"
-        />
-        <SiteCorpLoading rows={5} />
-      </div>
-    )
-  }
-
-  if (!capabilities.canViewUsers) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Usuarios de plataforma"
-          description="Gestión de administradores y operadores de SiteCorp (sin asignación organizacional)"
-        />
-        <SiteCorpAlert type="warning" title="Acceso restringido">
-          No cuentas con permisos para consultar o gestionar usuarios de plataforma.
-        </SiteCorpAlert>
-      </div>
-    )
-  }
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
@@ -473,11 +426,9 @@ const PlatformUsers = () => {
         title="Usuarios de plataforma"
         description="Gestión de administradores y operadores de SiteCorp (sin asignación organizacional)"
         actions={
-          capabilities.canManageUsers ? (
-            <SiteCorpButton onClick={startCreate}>
-              <Plus className="h-4 w-4 mr-2" /> Agregar usuario de plataforma
-            </SiteCorpButton>
-          ) : undefined
+          <SiteCorpButton onClick={startCreate}>
+            <Plus className="h-4 w-4 mr-2" /> Agregar usuario de plataforma
+          </SiteCorpButton>
         }
       />
 
@@ -487,9 +438,9 @@ const PlatformUsers = () => {
         </SiteCorpAlert>
       )}
 
-      {!capabilities.canManageUsers && (
-        <SiteCorpAlert type="info" title="Modo solo lectura">
-          Puedes consultar los usuarios de plataforma, pero necesitas el permiso de gestión global de usuarios para crear o modificar cuentas.
+      {!isPlatformSuperAdmin && (
+        <SiteCorpAlert type="warning" title="Acceso restringido">
+          Necesitas ser SuperAdmin para gestionar usuarios de plataforma.
         </SiteCorpAlert>
       )}
 

@@ -7,10 +7,8 @@ import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button
 import { SiteCorpInput } from "@/shared/components/ui/sitecorp-input"
 import { SiteCorpSelect } from "@/shared/components/ui/sitecorp-select"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
-import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
 import { SelectItem } from "@/shared/components/ui/select"
 import { Users, UserPlus, Building2, Search, Edit, Eye } from "lucide-react"
-import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
 import { supabase } from "@/lib/supabase"
 import { selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
 import {
@@ -68,21 +66,9 @@ export interface GroupedPoolCandidate {
   records: AdminCandidateItem[]
 }
 
-const ADMIN_CANDIDATE_PERMISSION_CODES = [
-  "platform_candidates.view",
-  "platform_candidates.manage",
-  "entity_settings.view",
-  "entity_settings.manage",
-  "entity_modules.view",
-  "entity_modules.manage",
-] as const
-
 export default function AdminCandidates() {
   const navigate = useNavigate()
   const { enterEntityWorkspace } = useCurrentEntity()
-  const { capabilities, loading: capsLoading } = usePlatformCapabilities(
-    ADMIN_CANDIDATE_PERMISSION_CODES
-  )
 
   const [candidates, setCandidates] = React.useState<AdminCandidateItem[]>([])
   const [entities, setEntities] = React.useState<EntityRow[]>([])
@@ -210,16 +196,10 @@ export default function AdminCandidates() {
   }, [])
 
   React.useEffect(() => {
-    if (capsLoading || !capabilities.canViewCandidatesPool) {
-      if (!capsLoading) setLoading(false)
-      return
-    }
     loadData()
-  }, [capsLoading, capabilities.canViewCandidatesPool, loadData])
+  }, [loadData])
 
   React.useEffect(() => {
-    if (capsLoading || !capabilities.canViewCandidatesPool) return
-
     const handleChanged = () => {
       loadData({ silent: true })
     }
@@ -243,7 +223,7 @@ export default function AdminCandidates() {
       window.removeEventListener(CANDIDATES_CHANGED_EVENT, handleChanged)
       supabase.removeChannel(channel)
     }
-  }, [capsLoading, capabilities.canViewCandidatesPool, loadData])
+  }, [loadData])
 
   const entityMap = React.useMemo(() => {
     const map = new Map<string, EntityRow>()
@@ -432,32 +412,6 @@ export default function AdminCandidates() {
     }
   }
 
-  if (capsLoading) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Bolsa de Candidatos Global"
-          description="Gestión centralizada del talento humano postulado en todas las entidades de la plataforma"
-        />
-        <SiteCorpLoading rows={5} />
-      </div>
-    )
-  }
-
-  if (!capabilities.canViewCandidatesPool) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Bolsa de Candidatos Global"
-          description="Gestión centralizada del talento humano postulado en todas las entidades de la plataforma"
-        />
-        <SiteCorpAlert type="warning" title="Acceso restringido">
-          No cuentas con permisos para consultar la bolsa general de candidatos de la plataforma.
-        </SiteCorpAlert>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <SiteCorpPageHeader
@@ -512,15 +466,13 @@ export default function AdminCandidates() {
           </div>
         </div>
 
-        {capabilities.canManageCandidatesPool && (
-          <SiteCorpButton
-            onClick={() => setCreateDialogOpen(true)}
-            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 bg-sitecorp-primary text-white hover:bg-sitecorp-primary-dark"
-          >
-            <UserPlus className="h-4 w-4" />
-            Nuevo Candidato en Bolsa
-          </SiteCorpButton>
-        )}
+        <SiteCorpButton
+          onClick={() => setCreateDialogOpen(true)}
+          className="inline-flex w-full sm:w-auto items-center justify-center gap-2 bg-sitecorp-primary text-white hover:bg-sitecorp-primary-dark"
+        >
+          <UserPlus className="h-4 w-4" />
+          Nuevo Candidato en Bolsa
+        </SiteCorpButton>
       </div>
 
       <SiteCorpCard>
@@ -608,52 +560,42 @@ export default function AdminCandidates() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-2">
-                          {capabilities.canManageCandidatesPool && (
-                            <>
-                              <SiteCorpButton
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleOpenAssignModal(item)}
-                                title="Asignar a una o varias entidades"
-                              >
-                                <Building2 className="h-4 w-4 mr-1" />
-                                Asignar
-                              </SiteCorpButton>
-                              <SiteCorpButton
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  setEditingCandidate({
-                                    id: firstRecord.id,
-                                    entityId: firstRecord.organization_entity_id,
-                                    fullName,
-                                  })
-                                }
-                                title="Editar ficha completa"
-                              >
-                                <Edit className="h-4 w-4 mr-1" />
-                                Editar
-                              </SiteCorpButton>
-                            </>
-                          )}
-                          {capabilities.canEnterEntityWorkspace && (
-                            <SiteCorpButton
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                enterEntityWorkspace(firstRecord.organization_entity_id)
-                                navigate(`/candidates/${firstRecord.id}`)
-                              }}
-                              title="Ver expediente completo"
-                            >
-                              <Eye className="h-4 w-4 mr-1" />
-                              Expediente
-                            </SiteCorpButton>
-                          )}
-                          {!capabilities.canManageCandidatesPool &&
-                            !capabilities.canEnterEntityWorkspace && (
-                              <span className="text-xs text-muted-foreground">Solo lectura</span>
-                            )}
+                          <SiteCorpButton
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenAssignModal(item)}
+                            title="Asignar a una o varias entidades"
+                          >
+                            <Building2 className="h-4 w-4 mr-1" />
+                            Asignar
+                          </SiteCorpButton>
+                          <SiteCorpButton
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setEditingCandidate({
+                                id: firstRecord.id,
+                                entityId: firstRecord.organization_entity_id,
+                                fullName,
+                              })
+                            }
+                            title="Editar ficha completa"
+                          >
+                            <Edit className="h-4 w-4 mr-1" />
+                            Editar
+                          </SiteCorpButton>
+                          <SiteCorpButton
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              enterEntityWorkspace(firstRecord.organization_entity_id)
+                              navigate(`/candidates/${firstRecord.id}`)
+                            }}
+                            title="Ver expediente completo"
+                          >
+                            <Eye className="h-4 w-4 mr-1" />
+                            Expediente
+                          </SiteCorpButton>
                         </div>
                       </td>
                     </tr>

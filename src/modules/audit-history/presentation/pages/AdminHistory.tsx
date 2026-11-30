@@ -1,5 +1,5 @@
 import * as React from "react"
-import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
+import { useAuth } from "@/contexts/AuthContext"
 import {
   AUDIT_MODULES,
   AUDIT_MODULE_LABELS,
@@ -97,8 +97,7 @@ function extractAuditFailureDetail(event: AuditEvent): {
 }
 
 const AdminHistory = () => {
-  const { capabilities, loading: capsLoading } = usePlatformCapabilities(["platform_audit.view"])
-  const canViewHistory = capabilities.canViewHistory
+  const { isPlatformSuperAdmin } = useAuth()
 
   const [draftFilters, setDraftFilters] = React.useState<AuditHistoryFilters>(emptyAuditFilters)
   const [appliedFilters, setAppliedFilters] = React.useState<AuditHistoryFilters>(emptyAuditFilters)
@@ -118,8 +117,7 @@ const AdminHistory = () => {
   const years = React.useMemo(() => availableAuditYears(), [])
 
   React.useEffect(() => {
-    if (capsLoading) return
-    if (!canViewHistory) {
+    if (!isPlatformSuperAdmin) {
       setLoading(false)
       return
     }
@@ -136,10 +134,10 @@ const AdminHistory = () => {
     return () => {
       cancelled = true
     }
-  }, [capsLoading, canViewHistory])
+  }, [isPlatformSuperAdmin])
 
   React.useEffect(() => {
-    if (capsLoading || !canViewHistory) return
+    if (!isPlatformSuperAdmin) return
 
     let cancelled = false
     setLoading(true)
@@ -163,10 +161,9 @@ const AdminHistory = () => {
     return () => {
       cancelled = true
     }
-  }, [capsLoading, canViewHistory, appliedFilters, page])
+  }, [isPlatformSuperAdmin, appliedFilters, page])
 
   React.useEffect(() => {
-    if (!canViewHistory) return
     const handleRecorded = () => {
       loadAuditHistory({ filters: appliedFilters, page }).then(setResult)
     }
@@ -174,7 +171,7 @@ const AdminHistory = () => {
       window.addEventListener("sitecorp:audit_event_recorded", handleRecorded)
       return () => window.removeEventListener("sitecorp:audit_event_recorded", handleRecorded)
     }
-  }, [canViewHistory, appliedFilters, page])
+  }, [appliedFilters, page])
 
   const handleExport = async () => {
     try {
@@ -209,16 +206,7 @@ const AdminHistory = () => {
     setAppliedFilters(emptyAuditFilters())
   }
 
-  if (capsLoading) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader title="Historial" description="Registro de auditoría de SiteCorp" />
-        <SiteCorpLoading rows={6} />
-      </div>
-    )
-  }
-
-  if (!canViewHistory) {
+  if (!isPlatformSuperAdmin) {
     return (
       <div className="space-y-6 p-4 sm:p-6">
         <SiteCorpPageHeader
@@ -226,7 +214,8 @@ const AdminHistory = () => {
           description="Registro de auditoría de SiteCorp"
         />
         <SiteCorpAlert type="warning" title="Acceso restringido">
-          No tienes permiso para consultar el Historial de auditoría global de SiteCorp.
+          El Historial está reservado a los usuarios autorizados del Super Admin global de
+          SiteCorp.
         </SiteCorpAlert>
       </div>
     )

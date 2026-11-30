@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Outlet, Link, useNavigate, useLocation } from "react-router-dom"
+import { useAuth } from "@/contexts/AuthContext"
 import { useCurrentCompanyClient } from "@/contexts/CurrentCompanyClientContext"
 import { useCurrentEntity } from "@/contexts/CurrentEntityContext"
 import { toCompanyClient } from "@/modules/company-client"
@@ -26,13 +27,38 @@ import {
   BookOpen,
 } from "lucide-react"
 
-import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
-
 const PlatformAdminLayout = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => {
-  const { capabilities } = usePlatformCapabilities()
+  const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
+  const [canViewDocuments, setCanViewDocuments] = React.useState(isPlatformSuperAdmin)
+  const [canViewHistory, setCanViewHistory] = React.useState(isPlatformSuperAdmin)
+  const [canViewPlans, setCanViewPlans] = React.useState(isPlatformSuperAdmin)
+
+  React.useEffect(() => {
+    if (isPlatformSuperAdmin) {
+      setCanViewDocuments(true)
+      setCanViewHistory(true)
+      setCanViewPlans(true)
+      return
+    }
+    let cancelled = false
+    void Promise.all([
+      hasPlatformPermission("platform_documents.view"),
+      hasPlatformPermission("platform_audit.view"),
+      hasPlatformPermission("entity_plans.view"),
+    ]).then(([docs, hist, plans]) => {
+      if (!cancelled) {
+        setCanViewDocuments(docs)
+        setCanViewHistory(hist)
+        setCanViewPlans(plans)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isPlatformSuperAdmin, hasPlatformPermission])
 
   const { currentCompanyClient, clearCurrentCompanyClient } = useCurrentCompanyClient()
   const { clearCurrentEntity } = useCurrentEntity()
@@ -107,8 +133,6 @@ const PlatformAdminLayout = React.forwardRef<
     location.pathname.startsWith(route)
   )
   const [ajustesOpen, setAjustesOpen] = React.useState(ajustesContainsActive)
-  const hasAnyAjustesAccess =
-    capabilities.canViewUsers || capabilities.canViewRoles || capabilities.canViewGlobalSalary
 
   React.useEffect(() => {
     if (ajustesContainsActive) setAjustesOpen(true)
@@ -133,142 +157,122 @@ const PlatformAdminLayout = React.forwardRef<
       renderNav={(shell) => (
         <div className={cn(shell.collapsed ? "space-y-1.5" : "space-y-1")}>
           {navItem(shell, "/admin", <LayoutDashboard className="h-5 w-5 shrink-0" />, "Inicio", true)}
-          {capabilities.canViewClients &&
-            navItem(shell, "/admin/companies", <Building2 className="h-5 w-5 shrink-0" />, "Clientes")}
-          {capabilities.canViewCandidatesPool &&
-            navItem(
-              shell,
-              "/admin/candidates",
-              <Users className="h-5 w-5 shrink-0" />,
-              "Bolsa de Candidatos"
-            )}
+          {navItem(shell, "/admin/companies", <Building2 className="h-5 w-5 shrink-0" />, "Clientes")}
+          {navItem(shell, "/admin/candidates", <Users className="h-5 w-5 shrink-0" />, "Bolsa de Candidatos")}
 
-          {/* Documentos globales: Super Admin o usuarios con platform_documents.view/manage */}
-          {capabilities.canViewDocuments &&
+          {/* Documentos globales: Super Admin o usuarios con platform_documents.view */}
+          {canViewDocuments &&
             navItem(shell, "/admin/documents", <FolderOpen className="h-5 w-5 shrink-0" />, "Documentos")}
 
           {/* Historial: auditoría centralizada (Super Admin o platform_audit.view) */}
-          {capabilities.canViewHistory &&
+          {canViewHistory &&
             navItem(shell, "/admin/history", <History className="h-5 w-5 shrink-0" />, "Historial")}
 
-          {/* Sección Gestión: desplegable con Plan (§2) y Manual de Gestor */}
-          {shell.collapsed ? (
-            <button
-              type="button"
-              title="Gestión"
-              aria-label="Gestión"
-              onClick={() => {
-                shell.expandSidebar()
-                setGestionOpen(true)
-              }}
-              className={cn(
-                "mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
-                gestionContainsActive
-                  ? "bg-sitecorp-primary/10 text-sitecorp-primary"
-                  : "text-ink hover:bg-muted hover:text-ink"
-              )}
-            >
-              <Layers className="h-5 w-5 shrink-0" />
-            </button>
-          ) : (
-            <div className="space-y-1 pt-3">
+          {/* Sección Gestión: desplegable con Plan (§2) */}
+          {canViewPlans && (
+            shell.collapsed ? (
               <button
                 type="button"
-                onClick={() => setGestionOpen((open) => !open)}
-                aria-expanded={gestionOpen}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  gestionContainsActive
-                    ? "text-sitecorp-primary"
-                    : "text-ink hover:bg-muted hover:text-ink"
-                )}
-              >
-                <Layers className="h-5 w-5 shrink-0" />
-                <span className="flex-1 text-left">Gestión</span>
-                {gestionOpen ? (
-                  <ChevronDown className="h-4 w-4 shrink-0" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0" />
-                )}
-              </button>
-              {gestionOpen && (
-                <div className="ml-4 space-y-1 border-l border-border pl-2">
-                  {capabilities.canViewPlans &&
-                    navItem(shell, "/admin/plans", <Layers className="h-5 w-5 shrink-0" />, "Plan")}
-                  {navItem(
-                    shell,
-                    "/admin/manual",
-                    <BookOpen className="h-5 w-5 shrink-0" />,
-                    "Manual de Gestor"
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Sección Ajustes: solo visible si tiene acceso al menos a una subsección */}
-          {hasAnyAjustesAccess &&
-            (shell.collapsed ? (
-              <button
-                type="button"
-                title="Ajustes"
-                aria-label="Ajustes"
+                title="Gestión"
+                aria-label="Gestión"
                 onClick={() => {
                   shell.expandSidebar()
-                  setAjustesOpen(true)
+                  setGestionOpen(true)
                 }}
                 className={cn(
                   "mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
-                  ajustesContainsActive
+                  gestionContainsActive
                     ? "bg-sitecorp-primary/10 text-sitecorp-primary"
                     : "text-ink hover:bg-muted hover:text-ink"
                 )}
               >
-                <Settings className="h-5 w-5 shrink-0" />
+                <Layers className="h-5 w-5 shrink-0" />
               </button>
             ) : (
               <div className="space-y-1 pt-3">
                 <button
                   type="button"
-                  onClick={() => setAjustesOpen((open) => !open)}
-                  aria-expanded={ajustesOpen}
+                  onClick={() => setGestionOpen((open) => !open)}
+                  aria-expanded={gestionOpen}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                    ajustesContainsActive
+                    gestionContainsActive
                       ? "text-sitecorp-primary"
                       : "text-ink hover:bg-muted hover:text-ink"
                   )}
                 >
-                  <Settings className="h-5 w-5 shrink-0" />
-                  <span className="flex-1 text-left">Ajustes</span>
-                  {ajustesOpen ? (
+                  <Layers className="h-5 w-5 shrink-0" />
+                  <span className="flex-1 text-left">Gestión</span>
+                  {gestionOpen ? (
                     <ChevronDown className="h-4 w-4 shrink-0" />
                   ) : (
                     <ChevronRight className="h-4 w-4 shrink-0" />
                   )}
                 </button>
-                {ajustesOpen && (
+                {gestionOpen && (
                   <div className="ml-4 space-y-1 border-l border-border pl-2">
-                    {capabilities.canViewUsers &&
-                      navItem(shell, "/admin/users", <Users className="h-5 w-5 shrink-0" />, "Usuarios")}
-                    {capabilities.canViewRoles &&
-                      navItem(
-                        shell,
-                        "/admin/roles",
-                        <Shield className="h-5 w-5 shrink-0" />,
-                        "Roles y permisos"
-                      )}
-                    {capabilities.canViewGlobalSalary &&
-                      navItem(
-                        shell,
-                        "/admin/settings/salary-scale",
-                        <Scale className="h-5 w-5 shrink-0" />,
-                        "Escala salarial presupuestada"
-                      )}
+                    {navItem(shell, "/admin/plans", <Layers className="h-5 w-5 shrink-0" />, "Plan")}
+                    {navItem(shell, "/admin/manual", <BookOpen className="h-5 w-5 shrink-0" />, "Manual de Gestor")}
                   </div>
                 )}
               </div>
-            ))}
+            )
+          )}
+
+          {/* Sección Ajustes: desplegable que se oculta cuando no se usa. */}
+          {shell.collapsed ? (
+            <button
+              type="button"
+              title="Ajustes"
+              aria-label="Ajustes"
+              onClick={() => {
+                shell.expandSidebar()
+                setAjustesOpen(true)
+              }}
+              className={cn(
+                "mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
+                ajustesContainsActive
+                  ? "bg-sitecorp-primary/10 text-sitecorp-primary"
+                  : "text-ink hover:bg-muted hover:text-ink"
+              )}
+            >
+              <Settings className="h-5 w-5 shrink-0" />
+            </button>
+          ) : (
+            <div className="space-y-1 pt-3">
+              <button
+                type="button"
+                onClick={() => setAjustesOpen((open) => !open)}
+                aria-expanded={ajustesOpen}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  ajustesContainsActive
+                    ? "text-sitecorp-primary"
+                    : "text-ink hover:bg-muted hover:text-ink"
+                )}
+              >
+                <Settings className="h-5 w-5 shrink-0" />
+                <span className="flex-1 text-left">Ajustes</span>
+                {ajustesOpen ? (
+                  <ChevronDown className="h-4 w-4 shrink-0" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                )}
+              </button>
+              {ajustesOpen && (
+                <div className="ml-4 space-y-1 border-l border-border pl-2">
+                  {navItem(shell, "/admin/users", <Users className="h-5 w-5 shrink-0" />, "Usuarios")}
+                  {navItem(shell, "/admin/roles", <Shield className="h-5 w-5 shrink-0" />, "Roles y permisos")}
+                  {navItem(
+                    shell,
+                    "/admin/settings/salary-scale",
+                    <Scale className="h-5 w-5 shrink-0" />,
+                    "Escala salarial presupuestada"
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
       renderFooter={(shell) => (

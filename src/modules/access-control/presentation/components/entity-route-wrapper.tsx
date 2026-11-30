@@ -17,8 +17,8 @@ import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
 import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button"
 import { EntityLayout } from "@/modules/organization-structure/presentation/components/entity-layout"
-import { getEntityRoutePlanBlock, useEntityPlan } from "@/modules/entity-plans"
-import { Layers, ShieldOff } from "lucide-react"
+import { useEntityPlan } from "@/modules/entity-plans"
+import { ShieldOff } from "lucide-react"
 
 const EntityRouteWrapper = () => {
   const entityId = useActiveEntityId()
@@ -31,17 +31,39 @@ const EntityRouteWrapper = () => {
   const [error, setError] = React.useState<string | null>(null)
   // La entidad existe y el usuario tiene acceso, pero no es Cuenta SiteCorp
   const [modulesDisabled, setModulesDisabled] = React.useState(false)
-  const [canManagePlans, setCanManagePlans] = React.useState(isPlatformSuperAdmin)
   const [fallbackPath, setFallbackPath] = React.useState("/organization")
   const initialLoadDone = React.useRef(false)
 
   // Consulta incondicional del plan activo a nivel superior (§7.5, reglas de hooks)
   const { plan: entityPlan, loading: planLoading } = useEntityPlan(entityId)
 
-  // Bloqueo por ausencia de plan inicial o acceso por URL directa a módulos desactivados (§7.5)
-  const planBlock = React.useMemo(() => {
-    if (planLoading) return null
-    return getEntityRoutePlanBlock(location.pathname, entityPlan)
+  // Bloqueo de acceso por URL directa a módulos desactivados en el plan (§7.5)
+  const planRestriction = React.useMemo(() => {
+    if (!entityPlan || planLoading) return null
+
+    if (
+      location.pathname.includes("/payroll-preparation") &&
+      entityPlan.packagePrenomina === false
+    ) {
+      return {
+        moduleName: "El módulo de Prenómina",
+        packageName: "Prenómina",
+      }
+    }
+
+    if (
+      (location.pathname.includes("/training") || location.pathname.includes("/sst")) &&
+      entityPlan.packageTrainingSst === false
+    ) {
+      return {
+        moduleName: location.pathname.includes("/sst")
+          ? "El módulo de Seguridad y Salud en el Trabajo (SST)"
+          : "El módulo de Capacitación",
+        packageName: "Capacitación y SST",
+      }
+    }
+
+    return null
   }, [entityPlan, planLoading, location.pathname])
 
   const loadEntity = React.useCallback(async () => {
@@ -114,23 +136,20 @@ const EntityRouteWrapper = () => {
     void loadEntity()
   }, [loadEntity])
 
-  // Ruta externa de retorno (Organizaciones o estructura del cliente) y permiso de planes
+  // Ruta externa de retorno (Organizaciones o estructura del cliente)
   React.useEffect(() => {
     let cancelled = false
 
     const resolveFallback = async () => {
       if (isPlatformSuperAdmin) {
         setFallbackPath("/admin/companies")
-        setCanManagePlans(true)
         return
       }
-      const [viewAllPerm, manageAllPerm, managePlansPerm] = await Promise.all([
+      const [viewAllPerm, manageAllPerm] = await Promise.all([
         hasPlatformPermission("organizations.view_all"),
         hasPlatformPermission("organizations.manage_all"),
-        hasPlatformPermission("entity_plans.manage"),
       ])
       if (!cancelled) {
-        setCanManagePlans(managePlansPerm)
         setFallbackPath(
           organizationFallbackPath({
             isPlatformSuperAdmin: false,
@@ -175,7 +194,12 @@ const EntityRouteWrapper = () => {
     navigate(fallbackPath)
   }
 
-  if (loading || planLoading) {
+  const isPlanControlledRoute =
+    location.pathname.includes("/payroll-preparation") ||
+    location.pathname.includes("/training") ||
+    location.pathname.includes("/sst")
+
+  if (loading || (isPlanControlledRoute && planLoading)) {
     return (
       <div className="space-y-6 p-4 sm:p-6">
         <SiteCorpPageHeader
@@ -234,49 +258,7 @@ const EntityRouteWrapper = () => {
     )
   }
 
-  if (planBlock?.kind === "missing_plan") {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Plan pendiente de asignación"
-          description="Asigna los módulos correspondientes antes de ingresar a gestionar esta entidad"
-        />
-        <SiteCorpCard title="Acceso bloqueado hasta asignar plan">
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
-              <Layers className="h-7 w-7" />
-            </span>
-            <h3 className="text-base font-bold text-ink">
-              Esta entidad aún no tiene un plan asignado
-            </h3>
-            <p className="max-w-lg text-sm text-muted-foreground">
-              Antes de ingresar al espacio de trabajo y gestionar la entidad, es obligatorio asignar
-              su plan inicial y seleccionar los paquetes habilitados desde{" "}
-              <strong>Gestión → Plan</strong>.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-              {canManagePlans && entityId && (
-                <SiteCorpButton
-                  onClick={() => {
-                    clearCurrentEntity()
-                    navigate(`/admin/plans?entityId=${encodeURIComponent(entityId)}`)
-                  }}
-                >
-                  <Layers className="mr-2 h-4 w-4" />
-                  Asignar plan ahora
-                </SiteCorpButton>
-              )}
-              <SiteCorpButton variant="outline" onClick={handleExitEntity}>
-                Volver a organizaciones
-              </SiteCorpButton>
-            </div>
-          </div>
-        </SiteCorpCard>
-      </div>
-    )
-  }
-
-  if (planBlock?.kind === "module_disabled") {
+  if (planRestriction) {
     return (
       <EntityLayout>
         <div className="space-y-6 p-4 sm:p-6">
@@ -290,10 +272,10 @@ const EntityRouteWrapper = () => {
                 <ShieldOff className="h-7 w-7" />
               </span>
               <h3 className="text-base font-bold text-ink">
-                {planBlock.moduleName} no está incluido en el plan de esta entidad
+                {planRestriction.moduleName} no está incluido en el plan de esta entidad
               </h3>
               <p className="max-w-md text-xs text-muted-foreground">
-                Esta cuenta no tiene contratado el paquete <strong>{planBlock.packageName}</strong>.
+                Esta cuenta no tiene contratado el paquete <strong>{planRestriction.packageName}</strong>.
                 Un administrador autorizado de la plataforma puede habilitarlo desde la sección{" "}
                 <strong>Gestión → Plan</strong>.
               </p>

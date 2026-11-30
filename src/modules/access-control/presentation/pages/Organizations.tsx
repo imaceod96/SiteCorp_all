@@ -44,17 +44,6 @@ import {
   OrganizationEntityDialog,
 } from "@/modules/organization-structure/presentation/components/organization-entity-dialog"
 import {
-  canOpenEditClientModal,
-  canToggleClientActiveStatus,
-} from "@/modules/access-control"
-import { usePlatformCapabilities } from "@/modules/access-control/presentation/hooks/use-platform-capabilities"
-import {
-  PLAN_COMBINATION_LABELS,
-  SITECORP_PLAN_CHANGED_EVENT,
-  loadEntityPlansMap,
-  type EntityPlan,
-} from "@/modules/entity-plans"
-import {
   Building2,
   ChevronDown,
   ChevronRight,
@@ -119,8 +108,7 @@ const toCompanyClientRecord = (companyClient: CompanyClient): CompanyClientRecor
 
 
 const Organizations = () => {
-  const { isPlatformSuperAdmin } = useAuth()
-  const { capabilities, loading: capsLoading } = usePlatformCapabilities()
+  const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
   const { currentCompanyClient, setCurrentCompanyClient, clearCurrentCompanyClient } =
     useCurrentCompanyClient()
   const { clearCurrentEntity, enterEntityWorkspace } = useCurrentEntity()
@@ -128,7 +116,6 @@ const Organizations = () => {
   const navigate = useNavigate()
   const [companyClients, setCompanyClients] = React.useState<CompanyClientRecord[]>([])
   const [entities, setEntities] = React.useState<OrganizationEntity[]>([])
-  const [entityPlansById, setEntityPlansById] = React.useState<Record<string, EntityPlan>>({})
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
@@ -167,16 +154,11 @@ const Organizations = () => {
   const [deleteSummaryLoading, setDeleteSummaryLoading] = React.useState(false)
   const [deleteError, setDeleteError] = React.useState<string | null>(null)
   const [deleting, setDeleting] = React.useState(false)
-
-  const canCreateCompanyClients = capabilities.canCreateClients
-  const canEditCompanyClientDetails = capabilities.canEditClients
-  const canDeleteCompanyClients = capabilities.canDeleteClients
-  const canManageEntities = capabilities.canManageOrganizations
-  const canDeleteEntities = capabilities.canDeleteOrganizations
-  const canEnterEntityWorkspace = capabilities.canEnterEntityWorkspace
-  const canViewEntityUsers = capabilities.canViewEntityUsers
-
-  const loadData = React.useCallback(async () => {
+  const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
+  const [canDeleteCompanyClients, setCanDeleteCompanyClients] = React.useState(false)
+  const [canEnterEntityWorkspace, setCanEnterEntityWorkspace] = React.useState(isPlatformSuperAdmin)
+  
+    const loadData = React.useCallback(async () => {
     try {
       setError(null)
       setLoading(true)
@@ -184,17 +166,15 @@ const Organizations = () => {
       // Es una lectura de LISTA: no se sustituye por lecturas unitarias. Los clientes
       // los devuelve su dominio y las entidades el de estructura organizativa (con el
       // alias de la columna del cliente propietario ya resuelto).
-      const [companyClientList, entityRows, plansMap] = await Promise.all([
+      const [companyClientList, entityRows] = await Promise.all([
         loadCompanyClients(),
         loadVisibleEntities(),
-        loadEntityPlansMap().catch(() => ({}) as Record<string, EntityPlan>),
       ])
 
       const companyClientRows = companyClientList.map(toCompanyClientRecord)
 
       setCompanyClients(companyClientRows)
       setEntities(entityRows)
-      setEntityPlansById(plansMap)
       setExpanded((current) => {
         if (Object.keys(current).length > 0) return current
         return entityRows.reduce<Record<string, boolean>>((map, entity) => {
@@ -210,25 +190,37 @@ const Organizations = () => {
   }, [])
 
   React.useEffect(() => {
-    if (capsLoading) return
-    if (!capabilities.canViewClients) {
-      setLoading(false)
-      return
-    }
-    void loadData()
-  }, [capsLoading, capabilities.canViewClients, loadData])
+    loadData()
+  }, [loadData])
 
   React.useEffect(() => {
-    const handlePlanChanged = () => {
-      void loadEntityPlansMap()
-        .then((plansMap) => setEntityPlansById(plansMap))
-        .catch(() => {})
+    const checkPermissions = async () => {
+      // Los CÓDIGOS DE PERMISO son el contrato del backend: no se traducen aquí.
+      const [
+        entitiesPermission,
+        companyClientsPermission,
+        settingsView,
+        settingsManage,
+        modulesView,
+        modulesManage,
+      ] = await Promise.all([
+        hasPlatformPermission("organizations.delete"),
+        hasPlatformPermission("tenants.delete"),
+        hasPlatformPermission("entity_settings.view"),
+        hasPlatformPermission("entity_settings.manage"),
+        hasPlatformPermission("entity_modules.view"),
+        hasPlatformPermission("entity_modules.manage"),
+      ])
+
+      setCanDeleteEntities(entitiesPermission)
+      setCanDeleteCompanyClients(companyClientsPermission)
+      setCanEnterEntityWorkspace(
+        isPlatformSuperAdmin || settingsView || settingsManage || modulesView || modulesManage
+      )
     }
-    window.addEventListener(SITECORP_PLAN_CHANGED_EVENT, handlePlanChanged)
-    return () => {
-      window.removeEventListener(SITECORP_PLAN_CHANGED_EVENT, handlePlanChanged)
-    }
-  }, [])
+
+    checkPermissions()
+  }, [isPlatformSuperAdmin, hasPlatformPermission])
 
   // Composición de la jerarquía (Grupo Empresarial → Empresa → UEB): regla única del
   // dominio de estructura organizativa.
@@ -512,13 +504,6 @@ const Organizations = () => {
                     <SiteCorpStatusBadge status={entity.account_is_active ? "success" : "warning"}>
                       {entity.account_is_active ? "Cuenta activa" : "Cuenta suspendida"}
                     </SiteCorpStatusBadge>
-                    {entityPlansById[entity.id] ? (
-                      <SiteCorpStatusBadge status="info">
-                        Plan: {PLAN_COMBINATION_LABELS[entityPlansById[entity.id].planCombination]}
-                      </SiteCorpStatusBadge>
-                    ) : (
-                      <SiteCorpStatusBadge status="warning">Sin plan asignado</SiteCorpStatusBadge>
-                    )}
                   </>
                 ) : (
                   <SiteCorpStatusBadge status="neutral">Sin gestión SiteCorp</SiteCorpStatusBadge>
@@ -533,64 +518,39 @@ const Organizations = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {canManageEntities && entity.entity_type === "business_group" && (
-              <SiteCorpButton size="sm" variant="outline" onClick={() => openCreateChildEntity(entity)}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Empresa
-              </SiteCorpButton>
-            )}
-            {canManageEntities && entity.entity_type === "company" && (
-              <SiteCorpButton size="sm" variant="outline" onClick={() => openCreateChildEntity(entity)}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> UEB
-              </SiteCorpButton>
-            )}
-            {/* Sin plan asignado: obligar a configurar el plan antes de poder ingresar a gestionar */}
-            {entity.is_sitecorp_account && !entityPlansById[entity.id] && capabilities.canManagePlans && (
-              <SiteCorpButton
-                size="sm"
-                variant="outline"
-                className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                onClick={() => navigate(`/admin/plans?entityId=${encodeURIComponent(entity.id)}`)}
-              >
-                <Layers className="mr-1 h-3.5 w-3.5" /> Asignar plan
-              </SiteCorpButton>
-            )}
-            {/* Gestionar solo existe cuando la entidad es Cuenta SiteCorp, tiene plan asignado y el usuario tiene acceso interno */}
-            {entity.is_sitecorp_account && canEnterEntityWorkspace && (
-              <SiteCorpButton
-                size="sm"
-                variant="outline"
-                disabled={!entityPlansById[entity.id]}
-                title={
-                  entityPlansById[entity.id]
-                    ? "Ingresar a gestionar esta entidad"
-                    : "Debes asignar un plan a esta entidad antes de ingresar a gestionarla."
-                }
-                onClick={() => enterEntity(entity)}
-              >
-                <LogIn className="mr-1 h-3.5 w-3.5" /> Gestionar
-              </SiteCorpButton>
-            )}
-            {canManageEntities && (
-              <SiteCorpButton size="sm" variant="outline" onClick={() => openEditEntity(entity)}>
-                <Pencil className="mr-1 h-3.5 w-3.5" /> Editar
-              </SiteCorpButton>
-            )}
-            {canDeleteEntities && (
-              <SiteCorpButton
-                size="sm"
-                variant="outline"
-                onClick={() => setDeleteEntity(entity)}
-              >
-                <Trash2 className="mr-1 h-3.5 w-3.5" /> Eliminar
-              </SiteCorpButton>
-            )}
-            {canViewEntityUsers && (
-              <SiteCorpButton size="sm" onClick={() => setUsersEntity(entity)}>
-                <Users className="mr-1 h-3.5 w-3.5" /> Usuarios
-              </SiteCorpButton>
-            )}
-          </div>
-        </div>
+            {entity.entity_type === "business_group" && (
+                          <SiteCorpButton size="sm" variant="outline" onClick={() => openCreateChildEntity(entity)}>
+                            <Plus className="mr-1 h-3.5 w-3.5" /> Empresa
+                          </SiteCorpButton>
+                        )}
+                        {entity.entity_type === "company" && (
+                          <SiteCorpButton size="sm" variant="outline" onClick={() => openCreateChildEntity(entity)}>
+                            <Plus className="mr-1 h-3.5 w-3.5" /> UEB
+                          </SiteCorpButton>
+                        )}
+                        {/* Gestionar solo existe cuando la entidad es Cuenta SiteCorp y el usuario tiene acceso interno */}
+                        {entity.is_sitecorp_account && canEnterEntityWorkspace && (
+                          <SiteCorpButton size="sm" variant="outline" onClick={() => enterEntity(entity)}>
+                            <LogIn className="mr-1 h-3.5 w-3.5" /> Gestionar
+                          </SiteCorpButton>
+                        )}
+                        <SiteCorpButton size="sm" variant="outline" onClick={() => openEditEntity(entity)}>
+                          <Pencil className="mr-1 h-3.5 w-3.5" /> Editar
+                        </SiteCorpButton>
+                        {canDeleteEntities && (
+                          <SiteCorpButton
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDeleteEntity(entity)}
+                          >
+                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Eliminar
+                          </SiteCorpButton>
+                        )}
+                        <SiteCorpButton size="sm" onClick={() => setUsersEntity(entity)}>
+                          <Users className="mr-1 h-3.5 w-3.5" /> Usuarios
+                        </SiteCorpButton>
+                      </div>
+                    </div>
 
         {hasChildren && isOpen && (
           <div className="mt-2 space-y-2">
@@ -606,31 +566,15 @@ const Organizations = () => {
     (entity) => entity.is_sitecorp_account && entity.account_is_active
   ).length
 
-  if (!capsLoading && !capabilities.canViewClients) {
-    return (
-      <div className="space-y-6 p-4 sm:p-6">
-        <SiteCorpPageHeader
-          title="Clientes"
-          description="Administración de clientes y estructura organizativa de SiteCorp"
-        />
-        <SiteCorpAlert type="warning" title="Acceso restringido">
-          No tienes permiso para consultar clientes ni organizaciones en la plataforma.
-        </SiteCorpAlert>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <SiteCorpPageHeader
         title="Clientes"
         description="Clientes independientes con grupos empresariales, empresas y UEB. Cada nodo puede tener su propia cuenta SiteCorp."
         actions={
-          canCreateCompanyClients ? (
-            <SiteCorpButton onClick={openCreateCompanyClient}>
-              <Plus className="mr-2 h-4 w-4" /> Crear cliente
-            </SiteCorpButton>
-          ) : undefined
+          <SiteCorpButton onClick={openCreateCompanyClient}>
+            <Plus className="mr-2 h-4 w-4" /> Crear cliente
+          </SiteCorpButton>
         }
       />
 
@@ -725,31 +669,15 @@ const Organizations = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {canOpenEditClientModal(capabilities, companyClient.is_active) && (
-                        <SiteCorpButton
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openEditCompanyClient(companyClient)}
-                        >
-                          <Pencil className="mr-1 h-3.5 w-3.5" /> Editar
-                        </SiteCorpButton>
-                      )}
-                      {canManageEntities && (
-                        <SiteCorpButton
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openCreateRootEntity(companyClient)}
-                        >
-                          <Plus className="mr-1 h-3.5 w-3.5" />{" "}
-                          {companyClient.is_self_employed ? "Entidad" : "Grupo"}
-                        </SiteCorpButton>
-                      )}
+                      <SiteCorpButton size="sm" variant="outline" onClick={() => openEditCompanyClient(companyClient)}>
+                        <Pencil className="mr-1 h-3.5 w-3.5" /> Editar
+                      </SiteCorpButton>
+                      <SiteCorpButton size="sm" variant="outline" onClick={() => openCreateRootEntity(companyClient)}>
+                        <Plus className="mr-1 h-3.5 w-3.5" />{" "}
+                        {companyClient.is_self_employed ? "Entidad" : "Grupo"}
+                      </SiteCorpButton>
                       {canDeleteCompanyClients && (
-                        <SiteCorpButton
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openDeleteCompanyClient(companyClient)}
-                        >
+                        <SiteCorpButton size="sm" variant="outline" onClick={() => openDeleteCompanyClient(companyClient)}>
                           <Trash2 className="mr-1 h-3.5 w-3.5" /> Eliminar
                         </SiteCorpButton>
                       )}
@@ -795,121 +723,95 @@ const Organizations = () => {
           )}
 
           <form onSubmit={submitCompanyClient} className="space-y-4">
-            {(() => {
-              const isEditing = Boolean(editingCompanyClient)
-              const lockClientDetails = isEditing && !canEditCompanyClientDetails
-              const canChangeActive = isEditing
-                ? canToggleClientActiveStatus(capabilities, editingCompanyClient!.is_active)
-                : true
-              const editingClientHasEntities = editingCompanyClient
-                ? entities.some((entity) => entity.tenant_id === editingCompanyClient.id)
-                : false
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-ink">Nombre</label>
+              <SiteCorpInput
+                value={companyClientForm.name}
+                onChange={(event) => {
+                  if (companyClientError) setCompanyClientError(null)
+                  setCompanyClientForm((current) => ({ ...current, name: event.target.value }))
+                }}
+                placeholder="Ej.: Grupo Empresarial Mayabeque"
+                required
+              />
+            </div>
 
-              return (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-ink">Nombre</label>
-                    <SiteCorpInput
-                      value={companyClientForm.name}
-                      onChange={(event) => {
-                        if (companyClientError) setCompanyClientError(null)
-                        setCompanyClientForm((current) => ({ ...current, name: event.target.value }))
-                      }}
-                      placeholder="Ej.: Grupo Empresarial Mayabeque"
-                      disabled={lockClientDetails}
-                      required
-                    />
-                  </div>
+            {/* El código no se introduce: se genera automáticamente en el servidor. */}
+            {editingCompanyClient ? (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-ink">Código</label>
+                <SiteCorpInput value={editingCompanyClient.code} disabled />
+                <p className="text-xs text-muted-foreground">
+                  Identificador estable generado automáticamente. No cambia al renombrar el
+                  cliente.
+                </p>
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                El código del cliente se genera automáticamente a partir del nombre (por ejemplo{" "}
+                <span className="font-mono">GRUPO-EMPRESARIAL-MAYABEQUE-A7K4P2</span>) y no se
+                modifica al renombrarlo.
+              </p>
+            )}
 
-                  {/* El código no se introduce: se genera automáticamente en el servidor. */}
-                  {editingCompanyClient ? (
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium text-ink">Código</label>
-                      <SiteCorpInput value={editingCompanyClient.code} disabled />
-                      <p className="text-xs text-muted-foreground">
-                        Identificador estable generado automáticamente. No cambia al renombrar el
-                        cliente.
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="rounded-xl border border-dashed border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-                      El código del cliente se genera automáticamente a partir del nombre (por ejemplo{" "}
-                      <span className="font-mono">GRUPO-EMPRESARIAL-MAYABEQUE-A7K4P2</span>) y no se
-                      modifica al renombrarlo.
-                    </p>
-                  )}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-ink">Descripción</label>
+              <SiteCorpInput
+                value={companyClientForm.description}
+                onChange={(event) =>
+                  setCompanyClientForm((current) => ({ ...current, description: event.target.value }))
+                }
+              />
+            </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-ink">Descripción</label>
-                    <SiteCorpInput
-                      value={companyClientForm.description}
-                      onChange={(event) =>
-                        setCompanyClientForm((current) => ({
-                          ...current,
-                          description: event.target.value,
-                        }))
-                      }
-                      disabled={lockClientDetails}
-                    />
-                  </div>
+            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-ink">
+                <Checkbox
+                  checked={companyClientForm.is_active}
+                  onCheckedChange={(checked) =>
+                    setCompanyClientForm((current) => ({ ...current, is_active: checked === true }))
+                  }
+                />
+                Cliente activo
+              </label>
 
-                  <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5">
-                    <div className="space-y-1">
-                      <label className="flex items-center gap-2.5 text-sm font-medium text-ink">
-                        <Checkbox
-                          checked={companyClientForm.is_active}
-                          disabled={!canChangeActive}
-                          onCheckedChange={(checked) =>
-                            setCompanyClientForm((current) => ({
-                              ...current,
-                              is_active: checked === true,
-                            }))
-                          }
-                        />
-                        Cliente activo
-                      </label>
-                      {isEditing && !canChangeActive && (
-                        <p className="pl-6 text-xs text-muted-foreground">
-                          {editingCompanyClient!.is_active
-                            ? "No tienes permiso para desactivar clientes."
-                            : "No tienes permiso para activar clientes."}
+              {(() => {
+                const editingClientHasEntities = editingCompanyClient
+                  ? entities.some((entity) => entity.tenant_id === editingCompanyClient.id)
+                  : false
+                return (
+                  <div className="border-t border-border pt-3">
+                    <label className="flex items-start gap-2.5 text-sm font-medium text-ink">
+                      <Checkbox
+                        id="company-client-self-employed"
+                        checked={companyClientForm.is_self_employed}
+                        disabled={editingClientHasEntities}
+                        onCheckedChange={(checked) =>
+                          setCompanyClientForm((current) => ({
+                            ...current,
+                            is_self_employed: checked === true,
+                          }))
+                        }
+                      />
+                      <div className="space-y-1">
+                        <span>Cuenta propia</span>
+                        <p className="text-xs font-normal text-muted-foreground">
+                          Todas las entidades de este cliente operarán bajo régimen Empresarial y
+                          usarán las categorías TCP, MIPYME o PYME sin dependencia jerárquica entre
+                          sí.
                         </p>
-                      )}
-                    </div>
-
-                    <div className="border-t border-border pt-3">
-                      <label className="flex items-start gap-2.5 text-sm font-medium text-ink">
-                        <Checkbox
-                          id="company-client-self-employed"
-                          checked={companyClientForm.is_self_employed}
-                          disabled={lockClientDetails || editingClientHasEntities}
-                          onCheckedChange={(checked) =>
-                            setCompanyClientForm((current) => ({
-                              ...current,
-                              is_self_employed: checked === true,
-                            }))
-                          }
-                        />
-                        <div className="space-y-1">
-                          <span>Cuenta propia</span>
-                          <p className="text-xs font-normal text-muted-foreground">
-                            Todas las entidades de este cliente operarán bajo régimen Empresarial y
-                            usarán las categorías TCP, MIPYME o PYME sin dependencia jerárquica entre
-                            sí.
+                        {editingClientHasEntities && (
+                          <p className="text-xs font-normal text-sitecorp-warning">
+                            No se puede modificar esta opción porque el cliente ya tiene entidades
+                            creadas.
                           </p>
-                          {editingClientHasEntities && (
-                            <p className="text-xs font-normal text-sitecorp-warning">
-                              No se puede modificar esta opción porque el cliente ya tiene entidades
-                              creadas.
-                            </p>
-                          )}
-                        </div>
-                      </label>
-                    </div>
+                        )}
+                      </div>
+                    </label>
                   </div>
-                </>
-              )
-            })()}
+                )
+              })()}
+            </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
