@@ -1,0 +1,158 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Fondo general SiteCorp (#F8F9FA). Las tarjetas siguen en blanco
+       para conservar jerarquía superficie/fondo. */
+    --background: 210 8% 98%;
+    /* Texto principal SiteCorp (#2C3E50). */
+    --foreground: 214 29% 24%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 214 29% 24%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 214 29% 24%;
+
+    /* Primario SiteCorp (#1A5F7A): acciones, selección y estados activos. */
+    --primary: 198 65% 29%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+
+    /* Peligro SiteCorp (#E74C3C): errores y acciones destructivas. */
+    --destructive: 8 77% 57%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Bordes claros SiteCorp (#D1D5DB). */
+    --border: 216 12% 84%;
+    --input: 216 12% 84%;
+    /* Foco alineado al primario SiteCorp. */
+    --ring: 198 65% 29%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 0 0% 98%;
+
+    --sidebar-foreground: 240 5.3% 26.1%;
+
+    --sidebar-primary: 240 5.9% 10%;
+
+    --sidebar-primary-foreground: 0 0% 98%;
+
+    --sidebar-accent: 240 4.8% 95.9%;
+
+    --sidebar-accent-foreground: 240 5.9% 10%;
+
+    --sidebar-border: 220 13% 91%;
+
+    --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* SiteCorp Design Tokens */
+    --sitecorp-primary: 198 65% 29%; /* #1A5F7A */
+    --sitecorp-primary-dark: 198 70% 21%; /* #10465C */
+    --sitecorp-secondary-orange: 31 89% 59%; /* #F49D37 */
+    --sitecorp-background: 210 8% 98%; /* #F8F9FA */
+    --sitecorp-success: 128 68% 49%; /* #2ECC40 */
+    --sitecorp-warning: 34 89% 51%; /* #F39C12 */
+    --sitecorp-danger: 8 77% 57%; /* #E74C3C */
+    --sitecorp-ink: 214 29% 24%; /* #2C3E50 */
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* SiteCorp Design Tokens (Dark mode - same colors for consistency) */
+    --sitecorp-primary: 198 65% 29%; /* #1A5F7A */
+    --sitecorp-primary-dark: 198 70% 21%; /* #10465C */
+    --sitecorp-secondary-orange: 31 89% 59%; /* #F49D37 */
+    --sitecorp-background: 210 8% 98%; /* #F8F9FA */
+    --sitecorp-success: 128 68% 49%; /* #2ECC40 */
+    --sitecorp-warning: 34 89% 51%; /* #F39C12 */
+    --sitecorp-danger: 8 77% 57%; /* #E74C3C */
+    --sitecorp-ink: 214 29% 24%; /* #2C3E50 */
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+
+  /* Jerarquía tipográfica oficial: Montserrat para títulos.
+     El peso base respeta la jerarquía, pero las utilidades (font-bold,
+     font-semibold, etc.) siguen pudiendo sobrescribirlo por componente. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-heading;
+  }
+
+  h1 {
+    font-weight: 800;
+  }
+
+  h2,
+  h3 {
+    font-weight: 700;
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+  }
+}
+
+/* SiteCorp colors are available via Tailwind config as bg-sitecorp-primary, text-sitecorp-primary, etc. */
