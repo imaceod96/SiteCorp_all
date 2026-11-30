@@ -80,6 +80,26 @@ export async function getEntityPlanFromDb(
 }
 
 /**
+ * Obtiene un mapa entityId -> EntityPlan con todos los planes registrados visibles.
+ */
+export async function getAllEntityPlansMapFromDb(): Promise<Record<string, EntityPlan>> {
+  const { data, error } = await supabase
+    .from("entity_plans")
+    .select("*")
+
+  if (error) {
+    throw new Error(error.message || "No se pudieron consultar los planes de las entidades.")
+  }
+
+  const map: Record<string, EntityPlan> = {}
+  for (const row of data || []) {
+    const mapped = mapPlanFromDb(row)
+    map[mapped.entityId] = mapped
+  }
+  return map
+}
+
+/**
  * Obtiene el historial de modificaciones del plan de una entidad desde Supabase.
  */
 export async function getEntityPlanHistoryFromDb(

@@ -19,7 +19,7 @@ import type {
 import { PendingInitialTrainingBanner } from "@/modules/training"
 import { PendingSstNotificationsBanner } from "@/modules/sst"
 import { PendingEmploymentRegistryBanner } from "@/modules/people"
-import { PendingContractDocumentsBanner } from "@/modules/contracts"
+import { ExpiredContractsBanner, PendingContractDocumentsBanner } from "@/modules/contracts"
 import { useEntityPlan } from "@/modules/entity-plans"
 import {
   Building2,
@@ -272,6 +272,13 @@ const VistaGeneral: React.FC<VistaGeneralProps> = ({
     <>
       {summary.scopeLoading && <SiteCorpLoading rows={2} />}
 
+      {/* AVISOS DE CONTRATOS POR TIEMPO DETERMINADO VENCIDOS O QUE VENCEN HOY */}
+      <ExpiredContractsBanner
+        entityId={entityId}
+        entityIds={summary.entityIds}
+        enabled={summary.scopeReady && (summary.permissions.alerts || summary.permissions.contracts)}
+      />
+
       {/* AVISOS DE CONTRATOS CON DOCUMENTO PENDIENTE DE GENERAR */}
       <PendingContractDocumentsBanner entityId={entityId} />
 
@@ -439,6 +446,39 @@ const VistaGeneral: React.FC<VistaGeneralProps> = ({
                 </div>
               )}
             </div>
+            {summary.permissions.alerts &&
+              ((summary.expirations?.overdue ?? 0) > 0 ||
+                (summary.expirations?.dueToday ?? 0) > 0) && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sitecorp-danger/30 bg-sitecorp-danger/5 px-3 py-2 text-xs">
+                  <span className="font-medium text-sitecorp-danger">
+                    {(summary.expirations?.overdue ?? 0) > 0 && (
+                      <>
+                        {formatInt(summary.expirations?.overdue ?? 0)}{" "}
+                        {(summary.expirations?.overdue ?? 0) === 1
+                          ? "contrato vencido"
+                          : "contratos vencidos"}
+                      </>
+                    )}
+                    {(summary.expirations?.overdue ?? 0) > 0 &&
+                      (summary.expirations?.dueToday ?? 0) > 0 &&
+                      " · "}
+                    {(summary.expirations?.dueToday ?? 0) > 0 && (
+                      <>
+                        {formatInt(summary.expirations?.dueToday ?? 0)}{" "}
+                        {(summary.expirations?.dueToday ?? 0) === 1
+                          ? "vence hoy"
+                          : "vencen hoy"}
+                      </>
+                    )}
+                  </span>
+                  <Link
+                    to="/contracts/alerts"
+                    className="inline-flex items-center gap-1 font-medium text-sitecorp-danger hover:underline"
+                  >
+                    Revisar en Vencimientos <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
           </SiteCorpCard>
         )}
       </div>

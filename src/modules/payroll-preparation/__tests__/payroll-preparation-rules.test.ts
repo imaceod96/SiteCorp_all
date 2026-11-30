@@ -1,7 +1,10 @@
+import fs from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   computeMaxWorkedDaysInPeriod,
   getDaysInMonth,
+  isEntryExcludedByExpiredContract,
   validateWorkedDays,
 } from "../domain/rules"
 import { normalizeWorkerEntry } from "../domain/normalization"
@@ -130,3 +133,100 @@ describe("QA #4 y #5 — Prenómina: tope de días e integración de asignacione
     expect(normalized.period_active_end).toBe("2026-11-20")
   })
 })
+
+describe("Contratos por tiempo determinado vencidos — exclusión de prenómina", () => {
+  const overdueAlert = {
+    worker_id: "w-expired",
+    assignment_id: "a-expired",
+    contract_id: "c-expired",
+    contract_end_date: "2026-11-20",
+    alert_state: "OVERDUE",
+  }
+
+  const dueTodayAlert = {
+    worker_id: "w-today",
+    assignment_id: "a-today",
+    contract_id: "c-today",
+    contract_end_date: "2026-11-30",
+    alert_state: "DUE_TODAY",
+  }
+
+  it("excluye en BORRADOR al trabajador cuyo contrato determinado ya venció (noviembre o diciembre)", () => {
+    const entry = { worker_id: "w-expired", assignment_id: "a-expired" }
+    expect(
+      isEntryExcludedByExpiredContract(
+        entry,
+        { period_year: 2026, period_month: 11, status: "BORRADOR" },
+        [overdueAlert],
+        "2026-11-30"
+      )
+    ).toBe(true)
+
+    expect(
+      isEntryExcludedByExpiredContract(
+        entry,
+        { period_year: 2026, period_month: 12, status: "BORRADOR" },
+        [overdueAlert],
+        "2026-11-30"
+      )
+    ).toBe(true)
+  })
+
+  it("mantiene al trabajador si su contrato vence hoy (aún no vencido) o en período anterior previo al vencimiento o en CERRADA", () => {
+    expect(
+      isEntryExcludedByExpiredContract(
+        { worker_id: "w-today", assignment_id: "a-today" },
+        { period_year: 2026, period_month: 11, status: "BORRADOR" },
+        [dueTodayAlert],
+        "2026-11-30"
+      )
+    ).toBe(false)
+
+    // Octubre 2026: el contrato venció recién el 20/11/2026
+    expect(
+      isEntryExcludedByExpiredContract(
+        { worker_id: "w-expired", assignment_id: "a-expired" },
+        { period_year: 2026, period_month: 10, status: "BORRADOR" },
+        [overdueAlert],
+        "2026-11-30"
+      )
+    ).toBe(false)
+
+    // Período cerrado: congelado
+    expect(
+      isEntryExcludedByExpiredContract(
+        { worker_id: "w-expired", assignment_id: "a-expired" },
+        { period_year: 2026, period_month: 11, status: "CERRADA" },
+        [overdueAlert],
+        "2026-11-30"
+      )
+    ).toBe(false)
+  })
+
+  it("en pluriempleo excluye únicamente la asignación con contrato vencido y conserva la otra", () => {
+    expect(
+      isEntryExcludedByExpiredContract(
+        { worker_id: "w-expired", assignment_id: "a-other-active" },
+        { period_year: 2026, period_month: 11, status: "BORRADOR" },
+        [overdueAlert],
+        "2026-11-30"
+      )
+    ).toBe(false)
+  })
+
+  it("mantiene paridad entre supabase/migrations y src/db/migrations para 20261130000011", () => {
+    const supabaseSql = fs.readFileSync(
+      path.resolve("supabase/migrations/20261130000011_expired_determined_contract_prenomina_exclusion.sql"),
+      "utf8"
+    )
+    const dbSql = fs.readFileSync(
+      path.resolve("src/db/migrations/20261130000011_expired_determined_contract_prenomina_exclusion.sql"),
+      "utf8"
+    )
+    expect(supabaseSql).toBe(dbSql)
+    expect(supabaseSql).toContain("prenomina_contract_is_expired")
+    expect(supabaseSql).toContain("DELETE FROM public.prenomina_worker_entries")
+    expect(supabaseSql).toContain("contract_prenomina_auto_refresh_trg")
+  })
+})
+
