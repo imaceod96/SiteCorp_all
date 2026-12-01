@@ -419,7 +419,7 @@ export async function uploadWorkerVerificationDocument(
   file: File
 ): Promise<void> {
   const uploadedBy = await requireCurrentUserId()
-  const storagePath = storageFileName(`worker_${workerId}_${documentTypeId}`, file.name)
+  const storagePath = `workers/${workerId}/${documentTypeId}_${Date.now()}_${sanitizeFileName(file.name)}`
 
   await uploadExpedienteFile(storagePath, file)
 

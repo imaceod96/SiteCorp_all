@@ -145,19 +145,21 @@ export async function hireCandidateRpc(
   const params: Record<string, unknown> = {
     p_candidate_id: payload.candidateId,
     p_position_id: payload.positionId,
-    p_hire_date: payload.hireDate,
-    p_contract_type_id: payload.contractTypeId,
-    p_contract_start_date: payload.contractStartDate,
-    p_contract_end_date: payload.contractEndDate,
+    p_hire_date: toNullableText(payload.hireDate),
+    p_contract_type_id: toNullableText(payload.contractTypeId),
+    p_contract_start_date: toNullableText(payload.contractStartDate),
+    p_contract_end_date: toNullableText(payload.contractEndDate),
     p_notes: toNullableText(payload.notes),
-    p_representative_assignment_id: payload.representativeAssignmentId,
-    p_signature_date: payload.signatureDate,
+    p_representative_assignment_id: toNullableText(payload.representativeAssignmentId),
+    p_signature_date: toNullableText(payload.signatureDate),
     p_signature_place: toNullableText(payload.signaturePlace),
-    p_payment_method_id: payload.paymentMethodId,
+    p_payment_method_id: toNullableText(payload.paymentMethodId),
     p_compensation_components: payload.compensationComponents,
     p_payment_schedule_text: toNullableText(payload.paymentScheduleText),
   }
-  if (payload.resolutionDate) params.p_resolution_date = payload.resolutionDate
+  if (toNullableText(payload.resolutionDate)) {
+    params.p_resolution_date = toNullableText(payload.resolutionDate)
+  }
 
   const { data, error } = await supabase.rpc("hire_candidate", params)
   if (error) throw error
@@ -182,19 +184,21 @@ export async function reincorporateWorkerRpc(
   const params: Record<string, unknown> = {
     p_worker_id: payload.workerId,
     p_new_position_id: payload.positionId,
-    p_reincorporation_date: payload.reincorporationDate,
-    p_contract_type_id: payload.contractTypeId,
-    p_contract_start_date: payload.contractStartDate,
-    p_contract_end_date: payload.contractEndDate,
+    p_reincorporation_date: toNullableText(payload.reincorporationDate),
+    p_contract_type_id: toNullableText(payload.contractTypeId),
+    p_contract_start_date: toNullableText(payload.contractStartDate),
+    p_contract_end_date: toNullableText(payload.contractEndDate),
     p_notes: toNullableText(payload.notes),
-    p_representative_assignment_id: payload.representativeAssignmentId,
-    p_signature_date: payload.signatureDate,
+    p_representative_assignment_id: toNullableText(payload.representativeAssignmentId),
+    p_signature_date: toNullableText(payload.signatureDate),
     p_signature_place: toNullableText(payload.signaturePlace),
-    p_payment_method_id: payload.paymentMethodId,
+    p_payment_method_id: toNullableText(payload.paymentMethodId),
     p_compensation_components: payload.compensationComponents,
     p_payment_schedule_text: toNullableText(payload.paymentScheduleText),
   }
-  if (payload.resolutionDate) params.p_resolution_date = payload.resolutionDate
+  if (toNullableText(payload.resolutionDate)) {
+    params.p_resolution_date = toNullableText(payload.resolutionDate)
+  }
 
   const { data, error } = await supabase.rpc("reincorporate_worker", params)
   if (error) throw error
@@ -273,14 +277,14 @@ export async function changeWorkerContractRpc(
   const params = withTarget(
     {
       p_worker_id: payload.workerId,
-      p_new_contract_type_id: payload.newContractTypeId,
-      p_effective_date: payload.effectiveDate,
-      p_new_end_date: payload.newEndDate,
+      p_new_contract_type_id: toNullableText(payload.newContractTypeId),
+      p_effective_date: toNullableText(payload.effectiveDate),
+      p_new_end_date: toNullableText(payload.newEndDate),
       p_notes: toNullableText(payload.notes),
-      p_representative_assignment_id: payload.representativeAssignmentId,
-      p_signature_date: payload.signatureDate,
+      p_representative_assignment_id: toNullableText(payload.representativeAssignmentId),
+      p_signature_date: toNullableText(payload.signatureDate),
       p_signature_place: toNullableText(payload.signaturePlace),
-      p_payment_method_id: payload.paymentMethodId,
+      p_payment_method_id: toNullableText(payload.paymentMethodId),
       p_compensation_components: payload.compensationComponents,
       p_payment_schedule_text: toNullableText(payload.paymentScheduleText),
     },
@@ -303,16 +307,16 @@ export async function changeWorkerPositionRpc(
     {
       p_worker_id: payload.workerId,
       p_new_position_id: payload.newPositionId,
-      p_effective_date: payload.effectiveDate,
+      p_effective_date: toNullableText(payload.effectiveDate),
       p_reason: toNullableText(payload.reason),
       p_notes: toNullableText(payload.notes),
       p_create_addendum: payload.createAddendum,
-      p_reason_code: payload.reasonCode,
-      p_signature_date: payload.signatureDate,
+      p_reason_code: toNullableText(payload.reasonCode),
+      p_signature_date: toNullableText(payload.signatureDate),
       p_signature_place: toNullableText(payload.signaturePlace),
-      p_representative_assignment_id: payload.representativeAssignmentId,
+      p_representative_assignment_id: toNullableText(payload.representativeAssignmentId),
       p_require_formalized: payload.requireFormalized,
-      p_resolution_date: payload.resolutionDate,
+      p_resolution_date: toNullableText(payload.resolutionDate),
     },
     "p_target_assignment_id",
     payload.targetAssignmentId
@@ -337,15 +341,15 @@ export async function createWorkerPluriemployRpc(
   const { data, error } = await supabase.rpc("create_worker_pluriemploy", {
     p_worker_id: payload.workerId,
     p_position_id: payload.positionId,
-    p_hire_date: payload.hireDate,
-    p_contract_type_id: payload.contractTypeId,
-    p_contract_start_date: payload.contractStartDate || payload.hireDate,
-    p_contract_end_date: payload.isDetermined ? payload.contractEndDate || null : null,
+    p_hire_date: toNullableText(payload.hireDate),
+    p_contract_type_id: toNullableText(payload.contractTypeId),
+    p_contract_start_date: toNullableText(payload.contractStartDate) || toNullableText(payload.hireDate),
+    p_contract_end_date: payload.isDetermined ? toNullableText(payload.contractEndDate) : null,
     p_notes: toNullableText(payload.notes),
-    p_representative_assignment_id: payload.representativeAssignmentId,
-    p_signature_date: payload.signatureDate,
+    p_representative_assignment_id: toNullableText(payload.representativeAssignmentId),
+    p_signature_date: toNullableText(payload.signatureDate),
     p_signature_place: toNullableText(payload.signaturePlace),
-    p_payment_method_id: payload.paymentMethodId,
+    p_payment_method_id: toNullableText(payload.paymentMethodId),
     p_compensation_components: payload.compensationComponents,
     p_payment_schedule_text: toNullableText(payload.paymentScheduleText),
   })

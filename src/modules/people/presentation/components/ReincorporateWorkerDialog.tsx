@@ -58,6 +58,8 @@ import {
   reincorporateWorkerWithResolution,
 } from "@/modules/people/application/worker-transitions.commands"
 import {
+  isCuadroJob,
+  isDirectorJob,
   requiresResolution,
   validateReincorporationInput,
 } from "@/modules/people/domain/rules"
@@ -216,6 +218,9 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
 
   /** §45: si el Cargo destino es Especialista Principal, el documento es la Resolución. */
   const isPrincipalSpecialist = requiresResolution(selected?.job)
+  const isCuadro = isCuadroJob(selected?.job)
+  const isDirector = isDirectorJob(selected?.job)
+  const isCuadroOrDirector = isCuadro || isDirector
 
   const selectedGroup = selected?.job?.salary_group || null
   const selectedSalary = salaryForGroup(applicableScaleId, selectedGroup, salaryValuesByGroup)
@@ -246,20 +251,21 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
       reincorporationDate,
       lastSeparationDate: effectiveLastSeparationDate,
       resolutionDocument: isPrincipalSpecialist,
-      contractTypeId,
-      signatureDate,
+      skipsContractTerms: isCuadro || isDirector,
+      contractTypeId: isCuadro || isDirector ? null : contractTypeId,
+      signatureDate: isCuadro || isDirector ? null : signatureDate,
       formalization: {
-        representativeAssignmentId,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        paymentScheduleText: paymentSchedule,
-        hasInvalidComponents: hasInvalidComponent(components),
+        representativeAssignmentId: isCuadro || isDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadro || isDirector ? null : signatureDate,
+        signaturePlace: isCuadro || isDirector ? null : signaturePlace,
+        paymentMethodId: isCuadro || isDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadro || isDirector ? null : paymentSchedule,
+        hasInvalidComponents: isCuadro || isDirector ? false : hasInvalidComponent(components),
         blocking: (pending || EMPTY_FORMALIZATION_PENDING).blocking,
       },
-      isDetermined,
-      contractStartDate,
-      contractEndDate,
+      isDetermined: isCuadro || isDirector ? false : isDetermined,
+      contractStartDate: isCuadro || isDirector ? null : contractStartDate,
+      contractEndDate: isCuadro || isDirector ? null : contractEndDate,
     })
     if (invalid) {
       setError(invalid)
@@ -330,16 +336,16 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
         workerId,
         positionId,
         reincorporationDate,
-        contractTypeId,
-        contractStartDate,
-        contractEndDate,
-        isDetermined,
-        representativeAssignmentId,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        paymentScheduleText: paymentSchedule,
-        compensationComponents: buildComponentsPayload(components),
+        contractTypeId: isCuadroOrDirector ? null : contractTypeId,
+        contractStartDate: isCuadroOrDirector ? null : contractStartDate,
+        contractEndDate: isCuadroOrDirector ? null : contractEndDate,
+        isDetermined: isCuadroOrDirector ? false : isDetermined,
+        representativeAssignmentId: isCuadroOrDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadroOrDirector ? null : signatureDate,
+        signaturePlace: isCuadroOrDirector ? null : signaturePlace,
+        paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
+        compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
       })
 
       invalidateContractAlertData(queryClient)
@@ -686,13 +692,15 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
               !positionId ||
               (isPrincipalSpecialist
                 ? !reincorporationDate || !resolutionValues || !resolutionValues.valid
-                : !contractTypeId ||
-                  !signatureDate ||
-                  !signaturePlace.trim() ||
-                  !paymentMethodId ||
-                  hasInvalidComponent(components) ||
-                  formalizationBlocked ||
-                  !representativeAssignmentId)
+                : isCuadro || isDirector
+                  ? !reincorporationDate
+                  : !contractTypeId ||
+                    !signatureDate ||
+                    !signaturePlace.trim() ||
+                    !paymentMethodId ||
+                    hasInvalidComponent(components) ||
+                    formalizationBlocked ||
+                    !representativeAssignmentId)
             }
           >
             <UserPlus className="mr-2 h-4 w-4" />

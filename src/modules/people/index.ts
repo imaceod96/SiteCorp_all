@@ -103,6 +103,8 @@ export {
   TRANSITION_MOVEMENT_DOCUMENT,
   requiresResolution,
   isSpecialDocumentRole,
+  isCuadroJob,
+  isDirectorJob,
   READINESS_SECTION_LABELS,
   READINESS_SECTION_ORDER,
   formatReadinessMessage,

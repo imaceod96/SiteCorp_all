@@ -74,20 +74,21 @@ export interface ReincorporationOutcome {
 export async function reincorporateWorkerWithContract(
   input: WorkerReincorporationInput
 ): Promise<ReincorporationOutcome> {
+  const isSpecial = !input.contractTypeId
   const result = await reincorporateWorkerRpc({
     workerId: input.workerId,
     positionId: input.positionId,
     reincorporationDate: input.reincorporationDate,
     contractTypeId: input.contractTypeId,
-    contractStartDate: input.contractStartDate || input.reincorporationDate,
-    contractEndDate: input.isDetermined ? input.contractEndDate || null : null,
+    contractStartDate: isSpecial ? null : (input.contractStartDate || input.reincorporationDate),
+    contractEndDate: isSpecial ? null : (input.isDetermined ? input.contractEndDate || null : null),
     notes: null,
-    representativeAssignmentId: input.representativeAssignmentId,
-    signatureDate: input.signatureDate,
-    signaturePlace: input.signaturePlace,
-    paymentMethodId: input.paymentMethodId,
-    compensationComponents: input.compensationComponents,
-    paymentScheduleText: input.paymentScheduleText,
+    representativeAssignmentId: isSpecial ? null : input.representativeAssignmentId,
+    signatureDate: isSpecial ? null : input.signatureDate,
+    signaturePlace: isSpecial ? null : input.signaturePlace,
+    paymentMethodId: isSpecial ? null : input.paymentMethodId,
+    compensationComponents: isSpecial ? null : input.compensationComponents,
+    paymentScheduleText: isSpecial ? null : input.paymentScheduleText,
   })
 
   return { workerId: result.workerId, documentWarning: null }
