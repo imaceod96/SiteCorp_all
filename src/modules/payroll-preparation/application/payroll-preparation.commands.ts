@@ -2,6 +2,7 @@ import {
   rpcClosePrenominaPeriod,
   rpcCreatePrenominaPeriod,
   rpcDeletePrenominaNight,
+  rpcDeletePrenominaPeriod,
   rpcRefreshPrenominaWorkers,
   rpcReopenPrenominaPeriod,
   rpcSavePrenominaCla,
@@ -72,3 +73,8 @@ export const closePrenominaPeriod = (periodId: string): Promise<void> =>
 /** Reabre el período: vuelve a BORRADOR. */
 export const reopenPrenominaPeriod = (periodId: string): Promise<void> =>
   rpcReopenPrenominaPeriod(periodId)
+
+/** Elimina el período completo de prenómina (exclusivo para superadministrador). */
+export const deletePrenominaPeriod = (periodId: string): Promise<void> =>
+  rpcDeletePrenominaPeriod(periodId)
+

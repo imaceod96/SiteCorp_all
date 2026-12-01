@@ -202,3 +202,10 @@ export const rpcReopenPrenominaPeriod = async (periodId: string): Promise<void> 
   const { error } = await supabase.rpc("prenomina_reopen_period", { p_period_id: periodId })
   if (error) throw error
 }
+
+/** Elimina el período completo de prenómina (solo superadministrador). */
+export const rpcDeletePrenominaPeriod = async (periodId: string): Promise<void> => {
+  const { error } = await supabase.rpc("prenomina_delete_period", { p_period_id: periodId })
+  if (error) throw new Error(error.message || "No se pudo eliminar el período de prenómina")
+}
+
