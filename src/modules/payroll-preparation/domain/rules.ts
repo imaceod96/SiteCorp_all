@@ -48,6 +48,13 @@ export const canViewPrenomina = (permissions: string[]): boolean =>
 export const canManagePrenomina = (permissions: string[]): boolean =>
   permissions.includes("prenomina.manage")
 
+/**
+ * ¿Puede eliminar un período completo de prenómina?
+ * Exclusivo del superadministrador de plataforma (el backend exige `is_platform_superadmin()`).
+ */
+export const canDeletePrenominaPeriod = (isPlatformSuperAdmin: boolean): boolean =>
+  isPlatformSuperAdmin === true
+
 // ---------------------------------------------------------------------------
 // Configuración CLA del período
 // ---------------------------------------------------------------------------

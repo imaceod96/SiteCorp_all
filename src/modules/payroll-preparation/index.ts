@@ -28,6 +28,7 @@ export {
   isPeriodClosed,
   canViewPrenomina,
   canManagePrenomina,
+  canDeletePrenominaPeriod,
   claConfigFromEntry,
   computeNightOverlapHours,
   computeNightPreview,
@@ -98,6 +99,7 @@ export {
   deletePrenominaNight,
   closePrenominaPeriod,
   reopenPrenominaPeriod,
+  deletePrenominaPeriod,
 } from "./application/payroll-preparation.commands"
 
 // ---------------------------------------------------------------------------

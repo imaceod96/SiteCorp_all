@@ -1,5 +1,6 @@
 import * as React from "react"
 import { useActiveEntityId, useCurrentEntity } from "@/contexts/CurrentEntityContext"
+import { useAuth } from "@/contexts/AuthContext"
 import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
@@ -9,9 +10,19 @@ import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
 import { SiteCorpStatusBadge } from "@/shared/components/ui/sitecorp-status-badge"
 import { SiteCorpSelect } from "@/shared/components/ui/sitecorp-select"
 import { SelectItem } from "@/shared/components/ui/select"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/shared/components/ui/table"
 import { Label } from "@/shared/components/ui/label"
-import { FileSpreadsheet, RefreshCw, Lock, Unlock, Eye, ChevronDown, ChevronRight } from "lucide-react"
+import { FileSpreadsheet, RefreshCw, Lock, Unlock, Eye, ChevronDown, ChevronRight, Trash2 } from "lucide-react"
 import WorkerPrenominaDialog from "@/modules/payroll-preparation/presentation/components/WorkerPrenominaDialog"
 import { FilterBuilder } from "@/shared/components/filter-builder"
 import { useEntityFilters, type EntityFilterDefinition } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
@@ -21,6 +32,7 @@ import { fetchContractAlerts } from "@/modules/contracts"
 import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
+  canDeletePrenominaPeriod,
   canManagePrenomina,
   canViewPrenomina,
   isEntryExcludedByExpiredContract,
@@ -35,6 +47,7 @@ import {
   closePrenominaPeriod,
   createPrenominaPeriod,
   deletePrenominaNight,
+  deletePrenominaPeriod,
   fetchPrenominaEntries,
   fetchPrenominaNights,
   fetchPrenominaPeriod,
@@ -121,10 +134,12 @@ const ClaDetail = ({ entry, currency }: { entry: PrenominaWorkerEntry; currency:
 const EntityPrenomina = () => {
   const entityId = useActiveEntityId()
   const { currentEntity } = useCurrentEntity()
+  const { isPlatformSuperAdmin, authReady } = useAuth()
   const { permissions, loading: permissionsLoading } = useEntityPermissions(entityId)
 
   const canView = canViewPrenomina(permissions)
   const canManage = canManagePrenomina(permissions)
+  const canDeletePeriod = authReady && canDeletePrenominaPeriod(isPlatformSuperAdmin)
 
   const now = new Date()
   const [year, setYear] = React.useState(now.getFullYear())
@@ -147,6 +162,7 @@ const EntityPrenomina = () => {
   const [activeClaConfig, setActiveClaConfig] = React.useState<PrenominaClaConfig | null>(null)
   // Detalle CLA desplegable por trabajador (minutos → horas → tarifa → importe).
   const [expandedEntryId, setExpandedEntryId] = React.useState<string | null>(null)
+  const [periodToDelete, setPeriodToDelete] = React.useState<PrenominaPeriod | null>(null)
 
   const entityName = currentEntity?.name || ""
 
@@ -293,6 +309,33 @@ const EntityPrenomina = () => {
       showNotice("info", "Prenómina reabierta (borrador)")
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo reabrir la prenómina")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleConfirmDeletePeriod = async () => {
+    if (!periodToDelete || !canDeletePeriod) return
+    const target = periodToDelete
+    setBusy(true)
+    setError(null)
+    try {
+      await deletePrenominaPeriod(target.id)
+      setPeriodToDelete(null)
+      if (selectedPeriodId === target.id) {
+        setSelectedPeriodId(null)
+        setPeriod(null)
+        setEntries([])
+        setNightsByEntry({})
+        setExpandedEntryId(null)
+      }
+      await loadPeriods()
+      showNotice(
+        "success",
+        `Prenómina de ${MONTH_LABELS[target.period_month - 1]} ${target.period_year} eliminada`
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar la prenómina")
     } finally {
       setBusy(false)
     }
@@ -543,13 +586,25 @@ const EntityPrenomina = () => {
                       {p.closed_at ? new Date(p.closed_at).toLocaleDateString("es-CU") : "—"}
                     </TableCell>
                     <TableCell className="text-right">
-                      <SiteCorpButton
-                        variant="outline"
-                        onClick={() => handleOpenExisting(p.id)}
-                        disabled={busy}
-                      >
-                        <Eye className="mr-2 h-4 w-4" /> Abrir
-                      </SiteCorpButton>
+                      <div className="flex items-center justify-end gap-2">
+                        <SiteCorpButton
+                          variant="outline"
+                          onClick={() => handleOpenExisting(p.id)}
+                          disabled={busy}
+                        >
+                          <Eye className="mr-2 h-4 w-4" /> Abrir
+                        </SiteCorpButton>
+                        {canDeletePeriod && (
+                          <SiteCorpButton
+                            variant="destructive"
+                            onClick={() => setPeriodToDelete(p)}
+                            disabled={busy}
+                            aria-label={`Eliminar prenómina de ${MONTH_LABELS[p.period_month - 1]} ${p.period_year}`}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" /> Eliminar
+                          </SiteCorpButton>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -592,6 +647,15 @@ const EntityPrenomina = () => {
                 <SiteCorpButton onClick={handleExport} disabled={busy}>
                   <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar Excel
                 </SiteCorpButton>
+                {canDeletePeriod && (
+                  <SiteCorpButton
+                    variant="destructive"
+                    onClick={() => setPeriodToDelete(period)}
+                    disabled={busy}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" /> Eliminar período
+                  </SiteCorpButton>
+                )}
               </div>
             </div>
 
@@ -821,6 +885,46 @@ const EntityPrenomina = () => {
         readOnly={readOnly || !canManage}
         onSave={handleSaveEntry}
       />
+
+      <AlertDialog
+        open={Boolean(periodToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setPeriodToDelete(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar período de prenómina</AlertDialogTitle>
+            <AlertDialogDescription>
+              {periodToDelete ? (
+                <>
+                  ¿Seguro que deseas eliminar la prenómina de{" "}
+                  <strong>
+                    {MONTH_LABELS[periodToDelete.period_month - 1]} {periodToDelete.period_year}
+                  </strong>{" "}
+                  ({PRENOMINA_STATUS_LABELS[periodToDelete.status] || periodToDelete.status}) de{" "}
+                  <strong>{entityName}</strong>? Se borrarán definitivamente el período y todas las
+                  capturas de trabajadores, horarios nocturnos y CLA asociados. Esta acción no se
+                  puede deshacer.
+                </>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault()
+                void handleConfirmDeletePeriod()
+              }}
+              className="bg-sitecorp-danger text-white hover:bg-sitecorp-danger/90"
+            >
+              {busy ? "Eliminando..." : "Eliminar período"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

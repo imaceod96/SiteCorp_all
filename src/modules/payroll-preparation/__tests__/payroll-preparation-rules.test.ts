@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  canDeletePrenominaPeriod,
   computeMaxWorkedDaysInPeriod,
   getDaysInMonth,
   isEntryExcludedByExpiredContract,
@@ -229,4 +230,38 @@ describe("Contratos por tiempo determinado vencidos — exclusión de prenómina
     expect(supabaseSql).toContain("contract_prenomina_auto_refresh_trg")
   })
 })
+
+describe("Eliminación de períodos de prenómina exclusiva para SuperAdmin", () => {
+  it("autoriza canDeletePrenominaPeriod únicamente cuando isPlatformSuperAdmin es true", () => {
+    expect(canDeletePrenominaPeriod(true)).toBe(true)
+    expect(canDeletePrenominaPeriod(false)).toBe(false)
+  })
+
+  it("mantiene paridad de la migración 20261130000012 y exige is_platform_superadmin()", () => {
+    const supabaseSql = fs.readFileSync(
+      path.resolve("supabase/migrations/20261130000012_superadmin_delete_prenomina_period.sql"),
+      "utf8"
+    )
+    const dbSql = fs.readFileSync(
+      path.resolve("src/db/migrations/20261130000012_superadmin_delete_prenomina_period.sql"),
+      "utf8"
+    )
+    expect(supabaseSql).toBe(dbSql)
+    expect(supabaseSql).toContain("public.prenomina_delete_period(p_period_id uuid)")
+    expect(supabaseSql).toContain("public.is_platform_superadmin()")
+    expect(supabaseSql).toContain("DELETE FROM public.prenomina_periods")
+    expect(supabaseSql).toContain("ERRCODE = '42501'")
+  })
+
+  it("EntityPrenomina restringe el botón de eliminar períodos con canDeletePrenominaPeriod(isPlatformSuperAdmin)", () => {
+    const pageSrc = fs.readFileSync(
+      path.resolve("src/modules/payroll-preparation/presentation/pages/EntityPrenomina.tsx"),
+      "utf8"
+    )
+    expect(pageSrc).toContain("canDeletePrenominaPeriod(isPlatformSuperAdmin)")
+    expect(pageSrc).toContain("deletePrenominaPeriod")
+    expect(pageSrc).toContain("AlertDialog")
+  })
+})
+
 
