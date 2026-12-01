@@ -5,6 +5,7 @@ import {
   buildGeneratedDocumentName,
   buildRenderValues,
   knownVariableKeys,
+  optionalResolutionKeys,
   pinsTemplateVersionOnSource,
 } from "../domain/rules"
 import type {
@@ -98,7 +99,11 @@ const runGeneration = async (
 
   // 2) Sustituir sobre una COPIA (el paquete de origen no se modifica).
   const knownKeys = knownVariableKeys()
-  const renderValues = buildRenderValues(kind, precheck.resolvedValues)
+  const renderValues = buildRenderValues(
+    kind,
+    precheck.resolvedValues,
+    optionalResolutionKeys(precheck.documentData)
+  )
   // Selección del renderizador SEGÚN EL FORMATO REAL de la plantilla:
   //    Word (.docx) → motor OOXML existente; Excel (.xlsx) → motor Excel.
   //    Movimiento de Nómina usa plantilla Excel y NUNCA pasa por el motor Word.

@@ -49,7 +49,7 @@ export interface ResolutionContext {
   resolution_date: string
   worker: ResolutionContextWorker | null
   job: ResolutionContextJob
-  position: { name: string | null }
+  position: { id?: string; name: string | null; work_content?: string | null }
   entity: ResolutionContextEntity
   parent_company: { name: string | null }
   representative: ResolutionRepresentative | null

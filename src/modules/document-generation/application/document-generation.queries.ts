@@ -10,6 +10,7 @@ import {
   isResolutionKind,
   isSc404IncorporationUndetermined,
   isSc404Kind,
+  optionalResolutionKeys,
   resolveBlockedReason,
   selectMissingVariableKeys,
 } from "../domain/rules"
@@ -149,8 +150,15 @@ export const precheckDocumentGeneration = async (
 
   const resolved = resolveAllDocumentVariables(documentData)
   const incorporationUndetermined = isSc404IncorporationUndetermined(kind, documentData)
+  const optionalKeys = optionalResolutionKeys(documentData)
   const missingVariables = buildMissingVariables(
-    selectMissingVariableKeys(kind, requiredVariables, resolved.values, incorporationUndetermined),
+    selectMissingVariableKeys(
+      kind,
+      requiredVariables,
+      resolved.values,
+      incorporationUndetermined,
+      optionalKeys
+    ),
     incorporationUndetermined
   )
 

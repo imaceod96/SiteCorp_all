@@ -27,6 +27,7 @@ interface AreaFormProps {
   entityId: string
   areas: OrganizationArea[]
   editingArea: OrganizationArea | null
+  defaultParentId?: string | null
   onSuccess: () => void
   onCancel: () => void
 }
@@ -35,6 +36,7 @@ export const AreaForm: React.FC<AreaFormProps> = ({
   entityId,
   areas,
   editingArea,
+  defaultParentId = null,
   onSuccess,
   onCancel,
 }) => {
@@ -44,15 +46,15 @@ export const AreaForm: React.FC<AreaFormProps> = ({
     editingArea?.hierarchy_order !== undefined ? String(editingArea.hierarchy_order) : "0"
   )
   const [selectedParentId, setSelectedParentId] = React.useState<string>(
-    () => editingArea?.parent_area_id || ""
+    () => editingArea?.parent_area_id || defaultParentId || ""
   )
 
   React.useEffect(() => {
     setHierarchyOrder(
       editingArea?.hierarchy_order !== undefined ? String(editingArea.hierarchy_order) : "0"
     )
-    setSelectedParentId(editingArea?.parent_area_id || "")
-  }, [editingArea])
+    setSelectedParentId(editingArea?.parent_area_id || defaultParentId || "")
+  }, [editingArea, defaultParentId])
 
   const parsedOrder = parseInt(hierarchyOrder, 10)
   const effectiveOrder = Number.isNaN(parsedOrder) ? 0 : parsedOrder

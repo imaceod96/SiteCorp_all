@@ -215,8 +215,6 @@ export const JobForm: React.FC<JobFormProps> = ({
       const description = (form.elements.namedItem("description") as HTMLTextAreaElement).value.trim() || null
       const required_profession_or_trade =
         ((form.elements.namedItem("required_profession_or_trade") as HTMLInputElement)?.value || "").trim() || null
-      const work_content =
-        ((form.elements.namedItem("work_content") as HTMLTextAreaElement)?.value || "").trim() || null
       const hierarchy_order = parseInt(
         (form.elements.namedItem("hierarchy_order") as HTMLInputElement).value,
         10
@@ -253,7 +251,6 @@ export const JobForm: React.FC<JobFormProps> = ({
         hierarchyOrder: isNaN(hierarchy_order) ? 0 : hierarchy_order,
         occupationalCategoryId: selectedCategory || null,
         requiredProfessionOrTrade: required_profession_or_trade,
-        workContent: work_content,
         isCuadro,
         isPrincipalSpecialist,
         preparationLevelIds: selectedPreparationLevels,
@@ -677,27 +674,6 @@ export const JobForm: React.FC<JobFormProps> = ({
                                 </p>
                               </div>
                             </div>
-                            
-                            {/* CONTENIDO DE TRABAJO */}
-      <div className="space-y-4 border-t border-border pt-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Contenido de trabajo
-        </p>
-
-        <div className="space-y-2">
-          <Label htmlFor="job-work-content">Funciones / contenido de trabajo</Label>
-          <Textarea
-            id="job-work-content"
-            name="work_content"
-            defaultValue={editingJob?.work_content || ""}
-            placeholder="Funciones y responsabilidades generales correspondientes al cargo"
-            rows={6}
-          />
-          <p className="text-xs text-muted-foreground">
-            Este contenido pertenece al cargo y se reutiliza desde sus puestos.
-          </p>
-        </div>
-      </div>
 
       <div className="flex justify-end gap-2 pt-2">
         <SiteCorpButton variant="outline" type="button" onClick={onCancel}>

@@ -31,7 +31,7 @@ import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
 import { ResolutionSummary } from "@/modules/resolutions/presentation/components/ResolutionSummary"
-import { updateJobWorkContent } from "@/modules/resolutions"
+import { updatePositionWorkContent } from "@/modules/resolutions"
 import { checkHiringReadiness } from "@/modules/people/application/contract-readiness.queries"
 import {
   hireCandidateWithContract,
@@ -457,10 +457,10 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
       }
       setSubmitting(true)
       try {
-        // Las funciones pertenecen al Cargo: se persisten en su fuente de verdad.
-        if (resolutionValues.workContentChanged && selected?.job?.id) {
+        // Las funciones pertenecen al Puesto: se persisten en su fuente de verdad.
+        if (resolutionValues.workContentChanged && positionId) {
           try {
-            await updateJobWorkContent(selected.job.id, resolutionValues.workContent || "")
+            await updatePositionWorkContent(positionId, resolutionValues.workContent || "")
           } catch {
             /* best-effort: el snapshot conserva el valor introducido */
           }

@@ -135,7 +135,7 @@ export async function insertOrganizationJob(payload: {
   hierarchy_order: number
   occupational_category_id: string
   required_profession_or_trade: string | null
-  work_content: string | null
+  work_content?: string | null
   has_abnormal_conditions: boolean
   cla_day_enabled: boolean
   cla_day_hourly_rate: number | null
@@ -164,7 +164,7 @@ export async function updateOrganizationJob(
     hierarchy_order: number
     occupational_category_id: string | null
     required_profession_or_trade: string | null
-    work_content: string | null
+    work_content?: string | null
     has_abnormal_conditions: boolean
     cla_day_enabled: boolean
     cla_day_hourly_rate: number | null

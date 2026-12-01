@@ -21,20 +21,13 @@ import {
   DialogDescription,
 } from "@/shared/components/ui/dialog"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/shared/components/ui/popover"
-import {
   ArrowLeft,
   FolderTree,
   Plus,
   Pencil,
-  MoreHorizontal,
   ChevronRight,
   ChevronDown,
   CornerDownRight,
-  ArrowRightLeft,
   PowerOff,
   Power,
   Briefcase,
@@ -114,6 +107,7 @@ const EntitySettingsStaffing = () => {
   const [areaDialogOpen, setAreaDialogOpen] = React.useState(false)
   const [jobDialogOpen, setJobDialogOpen] = React.useState(false)
   const [editingArea, setEditingArea] = React.useState<OrganizationArea | null>(null)
+  const [defaultParentAreaId, setDefaultParentAreaId] = React.useState<string | null>(null)
   const [editingJob, setEditingJob] = React.useState<OrganizationJob | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
@@ -367,6 +361,7 @@ const EntitySettingsStaffing = () => {
         job_id: position.job_id,
         name: position.name,
         description: position.description,
+        work_content: position.work_content ?? null,
         authorized_quantity: position.authorized_quantity,
         work_location: position.work_location,
         daily_hours: position.daily_hours,
@@ -445,14 +440,16 @@ const EntitySettingsStaffing = () => {
   const tree = React.useMemo(() => buildAreaTree(filteredAreas), [filteredAreas])
 
   // Area dialog handlers
-  const openCreateAreaDialog = () => {
+  const openCreateAreaDialog = (parentAreaId: string | null = null) => {
     setEditingArea(null)
+    setDefaultParentAreaId(parentAreaId)
     setFormError(null)
     setAreaDialogOpen(true)
   }
 
   const openEditAreaDialog = (area: OrganizationArea) => {
     setEditingArea(area)
+    setDefaultParentAreaId(null)
     setFormError(null)
     setAreaDialogOpen(true)
   }
@@ -474,6 +471,7 @@ const EntitySettingsStaffing = () => {
     await loadData(true)
     setAreaDialogOpen(false)
     setEditingArea(null)
+    setDefaultParentAreaId(null)
   }
 
   const handleJobSave = async () => {
@@ -558,104 +556,103 @@ const EntitySettingsStaffing = () => {
       <div key={node.id}>
         <div
           className={cn(
-            "flex items-center gap-2 rounded-lg border border-transparent px-2 py-2 transition-colors hover:border-border hover:bg-muted/40",
+            "flex flex-col gap-2 rounded-lg border border-transparent px-2 py-2 transition-colors hover:border-border hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between",
             !node.is_active && "opacity-70"
           )}
         >
-          {hasChildren ? (
-            <button
-              type="button"
-              onClick={() => toggleExpand(node.id)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-ink"
-              aria-label={isExpanded ? "Contraer" : "Expandir"}
-            >
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
-            </button>
-          ) : (
-            <span className="flex h-6 w-6 shrink-0" />
-          )}
-
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-            <span
-              className={cn(
-                "text-sm font-medium",
-                node.is_active ? "text-ink" : "text-muted-foreground"
-              )}
-            >
-              {node.name}
-            </span>
-            <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-              Orden {node.hierarchy_order}
-            </span>
-            <SiteCorpStatusBadge status={node.is_active ? "success" : "neutral"}>
-              {node.is_active ? "Activa" : "Inactiva"}
-            </SiteCorpStatusBadge>
-            {node.description && (
-              <span className="hidden truncate text-xs text-muted-foreground md:inline">
-                {node.description}
-              </span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {hasChildren ? (
+              <button
+                type="button"
+                onClick={() => toggleExpand(node.id)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-ink"
+                aria-label={isExpanded ? "Contraer" : "Expandir"}
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+              </button>
+            ) : (
+              <span className="flex h-6 w-6 shrink-0" />
             )}
+
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                className={cn(
+                  "text-sm font-medium",
+                  node.is_active ? "text-ink" : "text-muted-foreground"
+                )}
+              >
+                {node.name}
+              </span>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                Orden {node.hierarchy_order}
+              </span>
+              <SiteCorpStatusBadge status={node.is_active ? "success" : "neutral"}>
+                {node.is_active ? "Activa" : "Inactiva"}
+              </SiteCorpStatusBadge>
+              {node.description && (
+                <span className="hidden truncate text-xs text-muted-foreground md:inline">
+                  {node.description}
+                </span>
+              )}
+            </div>
           </div>
 
           {canManage && (
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-8 sm:pl-0">
+              {node.is_active && (
+                <SiteCorpButton
                   type="button"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-ink"
-                  aria-label="Acciones del área"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openCreateAreaDialog(node.id)}
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  title="Añadir subárea dentro de esta área"
                 >
-                  <MoreHorizontal className="h-4 w-4" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-52 p-1">
-                <button
+                  <CornerDownRight className="h-3.5 w-3.5" />
+                  <span>Subárea</span>
+                </SiteCorpButton>
+              )}
+              <SiteCorpButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openEditAreaDialog(node)}
+                className="h-8 gap-1.5 px-2.5 text-xs"
+                title="Editar o mover área"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Editar</span>
+              </SiteCorpButton>
+              {node.is_active ? (
+                <SiteCorpButton
                   type="button"
-                  onClick={() => openEditAreaDialog(node)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-ink hover:bg-muted"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleToggleActiveArea(node)}
+                  className="h-8 gap-1.5 border-sitecorp-danger/30 px-2.5 text-xs text-sitecorp-danger hover:bg-sitecorp-danger/10 hover:text-sitecorp-danger"
+                  title="Desactivar área"
                 >
-                  <Pencil className="h-4 w-4" /> Editar
-                </button>
-                <button
+                  <PowerOff className="h-3.5 w-3.5" />
+                  <span>Desactivar</span>
+                </SiteCorpButton>
+              ) : (
+                <SiteCorpButton
                   type="button"
-                  onClick={() => openEditAreaDialog(node)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-ink hover:bg-muted"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleToggleActiveArea(node)}
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  title="Reactivar área"
                 >
-                  <ArrowRightLeft className="h-4 w-4" /> Mover
-                </button>
-                {node.is_active && (
-                  <button
-                    type="button"
-                    onClick={() => openCreateAreaDialog()}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-ink hover:bg-muted"
-                  >
-                    <CornerDownRight className="h-4 w-4" /> Añadir subárea
-                  </button>
-                )}
-                <div className="my-1 h-px bg-border" />
-                {node.is_active ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleActiveArea(node)}
-                                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-sitecorp-danger hover:bg-muted"
-                                  >
-                                    <PowerOff className="h-4 w-4" /> Desactivar
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleActiveArea(node)}
-                                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-ink hover:bg-muted"
-                                  >
-                                    <Power className="h-4 w-4" /> Reactivar
-                                  </button>
-                                )}
-              </PopoverContent>
-            </Popover>
+                  <Power className="h-3.5 w-3.5" />
+                  <span>Reactivar</span>
+                </SiteCorpButton>
+              )}
+            </div>
           )}
         </div>
 
@@ -746,7 +743,7 @@ const EntitySettingsStaffing = () => {
                   <SelectItem value="all">Todas</SelectItem>
                 </SiteCorpSelect>
                 {canManage && (
-                  <SiteCorpButton onClick={openCreateAreaDialog}>
+                  <SiteCorpButton onClick={() => openCreateAreaDialog(null)}>
                     <Plus className="mr-2 h-4 w-4" /> Nueva área
                   </SiteCorpButton>
                 )}
@@ -761,7 +758,7 @@ const EntitySettingsStaffing = () => {
                   Comienza creando la estructura interna de esta entidad.
                 </p>
                 {canManage && (
-                  <SiteCorpButton onClick={openCreateAreaDialog}>
+                  <SiteCorpButton onClick={() => openCreateAreaDialog(null)}>
                     <Plus className="mr-2 h-4 w-4" /> Crear primera área
                   </SiteCorpButton>
                 )}
@@ -1206,27 +1203,34 @@ const EntitySettingsStaffing = () => {
           setAreaDialogOpen(open)
           if (!open) {
             setEditingArea(null)
+            setDefaultParentAreaId(null)
             setFormError(null)
           }
         }}
       >
         <DialogContent className="sm:max-w-[480px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingArea ? "Editar área" : "Nueva área"}</DialogTitle>
+            <DialogTitle>
+              {editingArea ? "Editar área" : defaultParentAreaId ? "Nueva subárea" : "Nueva área"}
+            </DialogTitle>
             <DialogDescription>
               {editingArea
                 ? "Modifica los datos del área."
-                : "Crea una nueva área para esta entidad."}
+                : defaultParentAreaId
+                  ? "Crea una nueva subárea dentro del área seleccionada."
+                  : "Crea una nueva área para esta entidad."}
             </DialogDescription>
           </DialogHeader>
           <AreaForm
             entityId={entityId!}
             areas={areas}
             editingArea={editingArea}
+            defaultParentId={defaultParentAreaId}
             onSuccess={handleAreaSave}
             onCancel={() => {
               setAreaDialogOpen(false)
               setEditingArea(null)
+              setDefaultParentAreaId(null)
               setFormError(null)
             }}
           />
@@ -1249,8 +1253,8 @@ const EntitySettingsStaffing = () => {
             <DialogTitle>{editingJob ? "Editar cargo" : "Nuevo cargo"}</DialogTitle>
             <DialogDescription>
               {editingJob
-                ? "Modifica los datos, la clasificación laboral y el contenido de trabajo del cargo."
-                : "Crea un nuevo cargo para esta entidad: información general, clasificación laboral, retribución y contenido de trabajo."}
+                ? "Modifica los datos, la clasificación laboral y la retribución del cargo."
+                : "Crea un nuevo cargo para esta entidad: información general, clasificación laboral y retribución."}
             </DialogDescription>
           </DialogHeader>
           <JobForm
@@ -1282,8 +1286,8 @@ const EntitySettingsStaffing = () => {
             <DialogTitle>{editingPosition ? "Editar puesto" : "Nuevo puesto"}</DialogTitle>
             <DialogDescription>
               {editingPosition
-                ? "Modifica los datos, la ubicación, la jornada y el horario habitual del puesto."
-                : "Crea un puesto a partir de un cargo de esta entidad, con su ubicación, jornada y horario habitual."}
+                ? "Modifica los datos, la ubicación, la jornada, el horario habitual y el contenido de trabajo del puesto."
+                : "Crea un puesto a partir de un cargo de esta entidad, con su ubicación, jornada, horario habitual y contenido de trabajo."}
             </DialogDescription>
           </DialogHeader>
           <PositionForm
@@ -1367,7 +1371,7 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
   const jornada = formatJornada(position)
   const scheduleSummary = formatScheduleSummary(segments)
   const descanso = formatBreak(position.break_minutes)
-  const configured = hasWorkInfo(position, segments)
+  const configured = hasWorkInfo(position, segments) || !!position.work_content
 
   return (
     <div className="mt-2">
@@ -1439,6 +1443,12 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
               <div className="sm:col-span-2">
                 <dt className="text-xs text-muted-foreground">Observaciones del horario</dt>
                 <dd className="text-sm text-ink">{position.schedule_notes}</dd>
+              </div>
+            )}
+            {position.work_content && (
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-muted-foreground">Funciones / contenido de trabajo</dt>
+                <dd className="whitespace-pre-line text-sm text-ink">{position.work_content}</dd>
               </div>
             )}
           </dl>

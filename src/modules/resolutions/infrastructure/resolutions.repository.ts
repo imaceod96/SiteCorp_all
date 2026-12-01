@@ -54,7 +54,19 @@ export const createWorkerResolution = async (
   return data as CreatedResolution
 }
 
-/** Persista las Funciones / contenido de trabajo en el Cargo (fuente de verdad). */
+/** Persiste las Funciones / contenido de trabajo en el Puesto (fuente de verdad). */
+export const updatePositionWorkContent = async (
+  positionId: string,
+  workContent: string
+): Promise<void> => {
+  const { error } = await supabase.rpc("update_position_work_content", {
+    p_position_id: positionId,
+    p_work_content: workContent,
+  })
+  if (error) throw error
+}
+
+/** @deprecated Usar updatePositionWorkContent. Mantenido por compatibilidad. */
 export const updateJobWorkContent = async (jobId: string, workContent: string): Promise<void> => {
   const { error } = await supabase.rpc("update_job_work_content", {
     p_job_id: jobId,

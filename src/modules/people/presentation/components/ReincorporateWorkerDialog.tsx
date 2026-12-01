@@ -50,7 +50,7 @@ import {
 import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
-import { updateJobWorkContent } from "@/modules/resolutions"
+import { updatePositionWorkContent } from "@/modules/resolutions"
 import { loadTransitionWorkspace } from "@/modules/people/application/staffing.queries"
 import { loadWorkerLastSeparation } from "@/modules/people/application/people.queries"
 import {
@@ -275,9 +275,9 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
 
       setSubmitting(true)
       try {
-        if (resolutionValues.workContentChanged && selected?.job?.id) {
+        if (resolutionValues.workContentChanged && positionId) {
           try {
-            await updateJobWorkContent(selected.job.id, resolutionValues.workContent || "")
+            await updatePositionWorkContent(positionId, resolutionValues.workContent || "")
           } catch {
             /* best-effort: el snapshot conserva el valor introducido */
           }

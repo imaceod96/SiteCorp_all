@@ -30,6 +30,7 @@ import {
   documentTypeLabelFor,
   isSc404IncorporationUndetermined,
   knownVariableKeys,
+  optionalResolutionKeys,
   parseSc404ExistingId,
   pinsTemplateVersionOnSource,
   reconcileTemplateAnalysisWithCatalog,
@@ -576,11 +577,13 @@ async function processSingleJob(supabase: any, job: DocumentJobRow): Promise<{ o
     const requiredVariables = templateResult.analysis.required_variables || []
     const resolved = resolveAllDocumentVariables(source.documentData)
     const incorporationUndetermined = isSc404IncorporationUndetermined(job.kind, source.documentData)
+    const optionalKeys = optionalResolutionKeys(source.documentData)
     const missingKeys = selectMissingVariableKeys(
       job.kind,
       requiredVariables,
       resolved.values,
-      incorporationUndetermined
+      incorporationUndetermined,
+      optionalKeys
     )
     if (missingKeys.length > 0) {
       const missingDetails = buildMissingVariables(missingKeys, incorporationUndetermined)
@@ -598,7 +601,7 @@ async function processSingleJob(supabase: any, job: DocumentJobRow): Promise<{ o
     }
 
     const templateBytes = await templateBlob.arrayBuffer()
-    const renderValues = buildRenderValues(job.kind, resolved.values)
+    const renderValues = buildRenderValues(job.kind, resolved.values, optionalKeys)
     const rendered = renderPackageBytes(templateBytes, isXlsx, renderValues, knownVariableKeys())
 
     if (rendered.unknownKeys.length > 0) {

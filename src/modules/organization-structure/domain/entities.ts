@@ -169,6 +169,7 @@ export interface OrganizationPosition {
   code?: string | null
   name: string
   description: string | null
+  work_content?: string | null
   position_order: number
   is_active: boolean
   created_at: string
@@ -237,7 +238,7 @@ export interface SaveJobInput {
   hierarchyOrder: number
   occupationalCategoryId: string | null
   requiredProfessionOrTrade: string | null
-  workContent: string | null
+  workContent?: string | null
   isCuadro: boolean
   isPrincipalSpecialist: boolean
   preparationLevelIds: string[]
@@ -251,6 +252,7 @@ export interface SavePositionInput {
   jobId: string
   name: string
   description: string | null
+  workContent?: string | null
   authorizedQuantity: number
   workLocation: string | null
   dailyHours: number | null
@@ -292,6 +294,7 @@ export interface PositionEditingData {
   code?: string | null
   name: string
   description: string | null
+  work_content?: string | null
   authorized_quantity: number
   work_location: string | null
   daily_hours: number | null
