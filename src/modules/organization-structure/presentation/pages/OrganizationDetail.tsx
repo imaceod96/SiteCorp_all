@@ -1,5 +1,6 @@
 import * as React from "react"
 import { useParams, useNavigate } from "react-router-dom"
+import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { useCurrentCompanyClient } from "@/contexts/CurrentCompanyClientContext"
 import { useCurrentEntity } from "@/contexts/CurrentEntityContext"
@@ -91,9 +92,9 @@ const scopeLabels: Record<EntityAccessRow["access_scope"], string> = {
 const OrganizationDetail = () => {
   const { entityId } = useParams<{ entityId: string }>()
   const navigate = useNavigate()
-  const { user, isPlatformSuperAdmin } = useAuth()
+  const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
   const { currentCompanyClient } = useCurrentCompanyClient()
-  const { enterEntityWorkspace } = useCurrentEntity()
+  const { activeEntityId, clearCurrentEntity, enterEntityWorkspace } = useCurrentEntity()
 
   // Primitiva estable del cliente: evita depender del objeto completo en los callbacks.
   const currentCompanyClientId = currentCompanyClient?.id
@@ -111,6 +112,7 @@ const OrganizationDetail = () => {
   const [editingEntity, setEditingEntity] = React.useState<OrganizationEntity | null>(null)
   const [usersEntity, setUsersEntity] = React.useState<OrganizationEntity | null>(null)
   const [deleteEntity, setDeleteEntity] = React.useState<OrganizationEntity | null>(null)
+  const [deleteEntityError, setDeleteEntityError] = React.useState<string | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   const [canConsultRoles, setCanConsultRoles] = React.useState(false)
@@ -154,20 +156,15 @@ const OrganizationDetail = () => {
   }, [loadEntityData])
   
   const checkDeletePermissions = React.useCallback(async () => {
-    // Primitiva estable: la identidad del callback depende solo del id de la entidad.
-    const targetEntityId = entity?.id
-    if (!targetEntityId) return
-    
     try {
-      const allowed = await loadEntityPermission(targetEntityId, "organization.manage")
-      
+      const allowed = isPlatformSuperAdmin || (await hasPlatformPermission("organizations.delete"))
       setCanDeleteEntities(allowed)
     } catch (err) {
       console.error("Error checking delete permissions:", err)
       setCanDeleteEntities(false)
     }
-  }, [entity?.id])
-  
+  }, [hasPlatformPermission, isPlatformSuperAdmin])
+
   React.useEffect(() => {
     checkDeletePermissions()
   }, [checkDeletePermissions])
@@ -205,18 +202,38 @@ const OrganizationDetail = () => {
     setEntityDialogOpen(true)
   }
   
-  const removeOrganizationEntity = async () => {
+  const openDeleteEntityDialog = () => {
     if (!entity) return
-    
+    setDeleteEntityError(null)
+    setDeleteEntity(entity)
+  }
+
+  const closeDeleteEntityDialog = () => {
+    if (deleting) return
+    setDeleteEntity(null)
+    setDeleteEntityError(null)
+  }
+
+  const removeOrganizationEntity = async () => {
+    if (!entity || deleting) return
+
     try {
       setDeleting(true)
+      setDeleteEntityError(null)
       await deleteOrganizationEntity(entity.id)
-      
+
+      if (activeEntityId === entity.id) {
+        clearCurrentEntity()
+      }
+
       setDeleteEntity(null)
-      // Navigate back to organization overview
+      setDeleteEntityError(null)
+      toast.success(`Entidad "${entity.name}" eliminada correctamente.`)
       navigate("/organization")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo eliminar la entidad")
+      const message = err instanceof Error ? err.message : "No se pudo eliminar la entidad"
+      setDeleteEntityError(message)
+      toast.error(message)
     } finally {
       setDeleting(false)
     }
@@ -620,7 +637,7 @@ const OrganizationDetail = () => {
           <SiteCorpButton
             type="button"
             variant="destructive"
-            onClick={() => setDeleteEntity(entity)}
+            onClick={openDeleteEntityDialog}
             disabled={deleting}
           >
             {deleting ? "Eliminando..." : (
@@ -657,7 +674,7 @@ const OrganizationDetail = () => {
       
       <Dialog
         open={Boolean(deleteEntity)}
-        onOpenChange={(open) => !open && setDeleteEntity(null)}
+        onOpenChange={(open) => !open && closeDeleteEntityDialog()}
       >
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
@@ -670,11 +687,16 @@ const OrganizationDetail = () => {
               Esta acción no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
+          {deleteEntityError && (
+            <SiteCorpAlert type="danger" title="No se pudo eliminar la entidad">
+              {deleteEntityError}
+            </SiteCorpAlert>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"
-              onClick={() => setDeleteEntity(null)}
+              onClick={closeDeleteEntityDialog}
               disabled={deleting}
             >
               Cancelar

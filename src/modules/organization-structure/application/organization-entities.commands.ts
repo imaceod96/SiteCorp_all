@@ -58,11 +58,11 @@ export async function saveOrganizationEntity(input: SaveOrganizationEntityInput)
 }
 
 /**
- * Baja de una entidad organizativa.
+ * Baja de una entidad organizativa (y su subárbol jerárquico).
  *
- * No se comprueba ningún permiso aquí: quién puede eliminar una entidad lo decide RLS y,
- * en la interfaz, el permiso de plataforma `organizations.delete` (que ya gobierna la
- * visibilidad del botón). El borrado arrastra la jerarquía en la base de datos.
+ * La autorización (`SuperAdmin` o permiso de plataforma `organizations.delete`) y la
+ * limpieza transaccional de roles del sistema y dependencias las aplica la RPC
+ * `delete_organization_entity`.
  */
 export async function deleteOrganizationEntity(entityId: string): Promise<void> {
   await deleteOrganizationEntityById(entityId)

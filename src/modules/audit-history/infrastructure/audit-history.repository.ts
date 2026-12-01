@@ -1076,7 +1076,8 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
       if (!entityId) {
         entityId = posInfo?.entityId || workerInfo?.entityId || currentWindowEntityId() || null
       }
-      const entityName = await resolveEntityName(entityId)
+      const entityName =
+        (resObj?.entity_name as string | undefined) || (await resolveEntityName(entityId))
 
       let module = "system"
       let action = rpcName
@@ -1192,6 +1193,11 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
         action = rpcName
         entityType = "document_template"
         description = `Configuración de plantilla documental (${rpcName})${entityName ? ` en ${entityName}` : ""}`
+      } else if (rpcName === "delete_organization_entity") {
+        module = "organization"
+        action = "organization_entity_deleted"
+        entityType = "organization_entity"
+        description = `Eliminación de entidad organizativa${entityName ? ` "${entityName}"` : ""}`
       } else if (rpcName.includes("contract_data")) {
         module = "entity_settings"
         action = "entity_contract_data_saved"

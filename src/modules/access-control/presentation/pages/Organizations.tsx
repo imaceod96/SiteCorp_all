@@ -111,7 +111,7 @@ const Organizations = () => {
   const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
   const { currentCompanyClient, setCurrentCompanyClient, clearCurrentCompanyClient } =
     useCurrentCompanyClient()
-  const { clearCurrentEntity, enterEntityWorkspace } = useCurrentEntity()
+  const { activeEntityId, clearCurrentEntity, enterEntityWorkspace } = useCurrentEntity()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [companyClients, setCompanyClients] = React.useState<CompanyClientRecord[]>([])
@@ -143,6 +143,7 @@ const Organizations = () => {
 
   const [usersEntity, setUsersEntity] = React.useState<OrganizationEntity | null>(null)
   const [deleteEntity, setDeleteEntity] = React.useState<OrganizationEntity | null>(null)
+  const [deleteEntityError, setDeleteEntityError] = React.useState<string | null>(null)
   // Estado del diálogo de eliminación de cliente. NO se llama `deleteCompanyClient`
   // para no ensombrecer la operación homónima del adaptador de escritura.
   const [deletingCompanyClient, setDeletingCompanyClient] =
@@ -349,14 +350,60 @@ const Organizations = () => {
     setEntityDialogOpen(true)
   }
 
+  const collectSubtreeEntityIds = (rootId: string): Set<string> => {
+    const ids = new Set<string>([rootId])
+    const queue = [rootId]
+    while (queue.length > 0) {
+      const currentId = queue.shift()!
+      for (const child of childrenByParent[currentId] || []) {
+        if (!ids.has(child.id)) {
+          ids.add(child.id)
+          queue.push(child.id)
+        }
+      }
+    }
+    return ids
+  }
+
+  const openDeleteEntityDialog = (entity: OrganizationEntity) => {
+    setDeleteEntityError(null)
+    setDeleteEntity(entity)
+  }
+
+  const closeDeleteEntityDialog = () => {
+    if (deleting) return
+    setDeleteEntity(null)
+    setDeleteEntityError(null)
+  }
+
   const removeOrganizationEntity = async (entity: OrganizationEntity) => {
+    if (deleting) return
+
     try {
       setDeleting(true)
+      setDeleteEntityError(null)
+      const subtreeIds = collectSubtreeEntityIds(entity.id)
+
       await deleteOrganizationEntity(entity.id)
+
+      if (activeEntityId && subtreeIds.has(activeEntityId)) {
+        clearCurrentEntity()
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["entity-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["contract-alerts"] }),
+      ])
+
       setDeleteEntity(null)
+      setDeleteEntityError(null)
       await loadData()
+      toast.success(`Entidad "${entity.name}" eliminada correctamente.`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo eliminar la organización.")
+      const message =
+        err instanceof Error ? err.message : "No se pudo eliminar la entidad organizativa."
+      setDeleteEntityError(message)
+      toast.error(message)
     } finally {
       setDeleting(false)
     }
@@ -539,9 +586,10 @@ const Organizations = () => {
                         </SiteCorpButton>
                         {canDeleteEntities && (
                           <SiteCorpButton
+                            type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => setDeleteEntity(entity)}
+                            onClick={() => openDeleteEntityDialog(entity)}
                           >
                             <Trash2 className="mr-1 h-3.5 w-3.5" /> Eliminar
                           </SiteCorpButton>
@@ -853,7 +901,7 @@ const Organizations = () => {
               onAccessChanged={loadData}
             />
 
-            <Dialog open={Boolean(deleteEntity)} onOpenChange={(open) => !open && setDeleteEntity(null)}>
+            <Dialog open={Boolean(deleteEntity)} onOpenChange={(open) => !open && closeDeleteEntityDialog()}>
               <DialogContent className="max-w-md rounded-2xl">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 text-xl">
@@ -862,14 +910,22 @@ const Organizations = () => {
                   </DialogTitle>
                   <DialogDescription>
                     ¿Estás seguro de que deseas eliminar la entidad "{deleteEntity?.name}"?
-                    Esta acción no se puede deshacer.
+                    {deleteEntity && (childrenByParent[deleteEntity.id] || []).length > 0
+                      ? " También se eliminarán sus entidades subordinadas y toda su información asociada."
+                      : " También se eliminará toda la información asociada a esta entidad."}
+                    {" "}Esta acción no se puede deshacer.
                   </DialogDescription>
                 </DialogHeader>
+                {deleteEntityError && (
+                  <SiteCorpAlert type="danger" title="No se pudo eliminar la entidad">
+                    {deleteEntityError}
+                  </SiteCorpAlert>
+                )}
                 <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                   <SiteCorpButton
                     type="button"
                     variant="outline"
-                    onClick={() => setDeleteEntity(null)}
+                    onClick={closeDeleteEntityDialog}
                     disabled={deleting}
                   >
                     Cancelar

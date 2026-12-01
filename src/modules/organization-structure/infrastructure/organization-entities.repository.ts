@@ -131,9 +131,11 @@ export async function updateOrganizationEntity(
   if (error) throw error
 }
 
-/** Baja definitiva de la entidad. Quién puede borrarla lo decide RLS. */
+/** Baja definitiva de la entidad (y su subárbol) mediante RPC transaccional. */
 export async function deleteOrganizationEntityById(entityId: string): Promise<void> {
-  const { error } = await supabase.from("organization_entities").delete().eq("id", entityId)
+  const { error } = await supabase.rpc("delete_organization_entity", {
+    p_entity_id: entityId,
+  })
 
   if (error) throw error
 }
