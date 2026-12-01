@@ -119,6 +119,7 @@ export interface ResolutionDocumentData {
   resolution_id: string
   entity: {
     name: string | null
+    entity_type?: string | null
     municipality: string | null
     revolution_year: string | null
   }

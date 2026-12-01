@@ -94,7 +94,7 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
       .then((ctx) => {
         if (!active) return
         setContext(ctx)
-        setWorkContent(ctx.job.work_content || "")
+        setWorkContent(ctx.position?.work_content ?? ctx.job.work_content ?? "")
         setMunicipality(ctx.entity.municipality || "")
         setRevolutionYear(ctx.entity.revolution_year || "")
         const only = ctx.representatives.filter((r) => r.assignment_id && r.person_name)
@@ -150,10 +150,12 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
   const groupSequence = context?.job.salary_group_sequence ?? null
   const parentCompany = context?.parent_company.name ?? null
   const entityName = context?.entity.name ?? null
+  const isUeb = context?.entity.entity_type === "ueb"
   const hasReps = representatives.some((r) => r.assignment_id && r.person_name)
+  const initialWorkContent = context?.position?.work_content ?? context?.job.work_content ?? ""
 
   const workContentChanged =
-    !!context && (workContent.trim() || "") !== (context.job.work_content || "").trim()
+    !!context && (workContent.trim() || "") !== initialWorkContent.trim()
   const municipalityChanged =
     !!context && (municipality.trim() || "") !== (context.entity.municipality || "").trim()
   const revolutionYearChanged =
@@ -170,12 +172,12 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
     if (salary == null) return "No se pudo resolver el salario del Cargo destino."
     if (groupSequence == null) return "No se pudo resolver el Grupo Escala del Cargo destino."
     if (needs("r.fun") && !workContent.trim())
-      return "El Cargo no tiene configuradas las funciones/contenido de trabajo."
+      return "El Puesto no tiene configuradas las funciones/contenido de trabajo."
     if (needs("r.mun") && !municipality.trim())
       return "La entidad no tiene configurado el municipio contractual."
     if (needs("r.rev") && !revolutionYear.trim())
       return "La entidad no tiene configurado el Año de la Revolución."
-    if (needs("r.emp") && !parentCompany)
+    if (isUeb && needs("r.emp") && !parentCompany)
       return "No se ha configurado la Empresa a la que pertenece esta UEB."
     if (needs("r.rep") && !representativeAssignmentId) return "Seleccione el representante."
     return null
@@ -190,12 +192,13 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
     workContent,
     municipality,
     revolutionYear,
+    isUeb,
     parentCompany,
   ])
 
   const valid = templateResolved && !error
 
-  const parentCompanyMissing = context?.entity.entity_type === "ueb" && !parentCompany
+  const parentCompanyMissing = isUeb && !parentCompany
 
   React.useEffect(() => {
       onValuesChange({
@@ -286,10 +289,12 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
             <dt className="text-xs text-muted-foreground">Entidad</dt>
             <dd className="text-sm font-medium text-ink">{entityName || "—"}</dd>
           </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Empresa (UEB)</dt>
-            <dd className="text-sm font-medium text-ink">{parentCompany || "—"}</dd>
-          </div>
+          {isUeb && (
+            <div>
+              <dt className="text-xs text-muted-foreground">Empresa (UEB)</dt>
+              <dd className="text-sm font-medium text-ink">{parentCompany || "—"}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-xs text-muted-foreground">Grupo Escala</dt>
             <dd className="text-sm font-medium text-ink">
@@ -356,12 +361,12 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
                 rows={4}
                 disabled={!context?.can_edit_job}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary disabled:bg-muted"
-                placeholder="Funciones / contenido de trabajo del Cargo"
+                placeholder="Funciones / contenido de trabajo del Puesto"
               />
               <p className="text-xs text-muted-foreground">
-                Las funciones pertenecen al Cargo: si las completa, se guardan en el Cargo (fuente de
-                verdad).
-                {!context?.can_edit_job && " No tiene permiso para editar el Cargo."}
+                Las funciones pertenecen al Puesto: si las completa, se guardan en el Puesto (fuente
+                de verdad).
+                {!context?.can_edit_job && " No tiene permiso para editar el Puesto."}
               </p>
             </div>
           )}

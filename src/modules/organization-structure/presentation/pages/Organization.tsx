@@ -1,8 +1,9 @@
 import * as React from "react"
 import { useNavigate } from "react-router-dom"
+import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { useCurrentCompanyClient } from "@/contexts/CurrentCompanyClientContext"
-import { loadEntityPermission } from "@/modules/access-control"
+import { useCurrentEntity } from "@/contexts/CurrentEntityContext"
 import {
   buildOrganizationTree,
   deleteOrganizationEntity,
@@ -41,7 +42,8 @@ const typeIcon = (type: OrganizationEntity["entity_type"]) => {
 
 const Organization = () => {
   const { currentCompanyClient } = useCurrentCompanyClient()
-  const { isPlatformSuperAdmin } = useAuth()
+  const { activeEntityId, clearCurrentEntity } = useCurrentEntity()
+  const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
   const navigate = useNavigate()
 
   // Primitiva estable del cliente: evita depender del objeto completo en los callbacks.
@@ -54,6 +56,7 @@ const Organization = () => {
   const [entityDialogOpen, setEntityDialogOpen] = React.useState(false)
   const [editingEntity, setEditingEntity] = React.useState<OrganizationEntity | null>(null)
   const [deleteEntity, setDeleteEntity] = React.useState<OrganizationEntity | null>(null)
+  const [deleteEntityError, setDeleteEntityError] = React.useState<string | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   
@@ -80,60 +83,61 @@ const Organization = () => {
   }, [loadEntities])
   
   const checkDeletePermissions = React.useCallback(async () => {
-    if (!currentCompanyClientId) return
-    
     try {
-      // HALLAZGO PENDIENTE (documentado, NO corregido aquí): `can_access_entity`
-      // espera el id de una entidad organizativa (`organization_entities.id`), no
-      // el id del cliente propietario. Contrato verificado de la función SQL:
-      // devuelve false sin sesión o con el perfil inactivo, true para el
-      // superadministrador de plataforma y, para el resto, busca el id en
-      // `organization_entities` y devuelve false si no existe. Como aquí se pasa un
-      // `company_clients.id`, la comprobación sólo es verdadera para el
-      // superadministrador. Contratos alternativos ya definidos en la base:
-      // `can_manage_entity(target_entity_id)` (por entidad) y
-      // `can_use_company_client_permission(target_tenant_id, permission_code)` (por
-      // cliente). Elegir entre ellos cambia la semántica del permiso, así que la
-      // migración conserva el comportamiento actual sin cambios —misma RPC, mismos
-      // parámetros— y su corrección corresponde a un bloque propio con autorización
-      // expresa.
-      const allowed = await loadEntityPermission(
-        currentCompanyClientId,
-        "organization.manage"
-      )
-      
+      const allowed = isPlatformSuperAdmin || (await hasPlatformPermission("organizations.delete"))
       setCanDeleteEntities(allowed)
     } catch (err) {
       console.error("Error checking delete permissions:", err)
       setCanDeleteEntities(false)
     }
-  }, [currentCompanyClientId])
-  
+  }, [hasPlatformPermission, isPlatformSuperAdmin])
+
   React.useEffect(() => {
     checkDeletePermissions()
   }, [checkDeletePermissions])
-  
+
   const openCreateEntity = () => {
     setEditingEntity(null)
     setEntityDialogOpen(true)
   }
-  
+
   const openEditEntity = (entity: OrganizationEntity) => {
     setEditingEntity(entity)
     setEntityDialogOpen(true)
   }
-  
+
+  const openDeleteEntityDialog = (entity: OrganizationEntity) => {
+    setDeleteEntityError(null)
+    setDeleteEntity(entity)
+  }
+
+  const closeDeleteEntityDialog = () => {
+    if (deleting) return
+    setDeleteEntity(null)
+    setDeleteEntityError(null)
+  }
+
   const removeOrganizationEntity = async () => {
-    if (!deleteEntity) return
-    
+    if (!deleteEntity || deleting) return
+    const target = deleteEntity
+
     try {
       setDeleting(true)
-      await deleteOrganizationEntity(deleteEntity.id)
-      
+      setDeleteEntityError(null)
+      await deleteOrganizationEntity(target.id)
+
+      if (activeEntityId === target.id) {
+        clearCurrentEntity()
+      }
+
       setDeleteEntity(null)
-      loadEntities()
+      setDeleteEntityError(null)
+      await loadEntities()
+      toast.success(`Entidad "${target.name}" eliminada correctamente.`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo eliminar la entidad")
+      const message = err instanceof Error ? err.message : "No se pudo eliminar la entidad"
+      setDeleteEntityError(message)
+      toast.error(message)
     } finally {
       setDeleting(false)
     }
@@ -206,7 +210,7 @@ const Organization = () => {
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.stopPropagation()
-                          setDeleteEntity(entity)
+                          openDeleteEntityDialog(entity)
                         }}
                         className="text-destructive"
                       >
@@ -287,7 +291,7 @@ const Organization = () => {
       
       <Dialog
         open={Boolean(deleteEntity)}
-        onOpenChange={(open) => !open && setDeleteEntity(null)}
+        onOpenChange={(open) => !open && closeDeleteEntityDialog()}
       >
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
@@ -300,11 +304,16 @@ const Organization = () => {
               Esta acción no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
+          {deleteEntityError && (
+            <SiteCorpAlert type="danger" title="No se pudo eliminar la entidad">
+              {deleteEntityError}
+            </SiteCorpAlert>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"
-              onClick={() => setDeleteEntity(null)}
+              onClick={closeDeleteEntityDialog}
               disabled={deleting}
             >
               Cancelar

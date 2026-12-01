@@ -44,7 +44,7 @@ import {
 import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
-import { updateJobWorkContent } from "@/modules/resolutions"
+import { updatePositionWorkContent } from "@/modules/resolutions"
 import type { WorkerCurrentSituation } from "@/shared/components/worker-action-contracts"
 
 // El modelo de vista y las props del flujo son un contrato compartido con la página de
@@ -312,9 +312,9 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
       }
       setSubmitting(true)
       try {
-        if (resolutionValues.workContentChanged && selected?.job?.id) {
+        if (resolutionValues.workContentChanged && selectedPositionId) {
           try {
-            await updateJobWorkContent(selected.job.id, resolutionValues.workContent || "")
+            await updatePositionWorkContent(selectedPositionId, resolutionValues.workContent || "")
           } catch {
             /* best-effort: el snapshot conserva el valor introducido */
           }

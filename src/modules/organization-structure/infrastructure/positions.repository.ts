@@ -57,6 +57,7 @@ export interface ConfigurationPositionRow {
   code?: string | null
   name: string
   description: string | null
+  work_content: string | null
   position_order: number
   is_active: boolean
   created_at: string
@@ -126,7 +127,7 @@ export async function selectConfigurationPositionBaseRows(
   const { data, error } = await supabase
     .from("organization_positions")
     .select(
-      "id, organization_entity_id, job_id, name, description, position_order, is_active, created_at, updated_at, authorized_quantity, work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes"
+      "id, organization_entity_id, job_id, name, description, work_content, position_order, is_active, created_at, updated_at, authorized_quantity, work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes"
     )
     .eq("organization_entity_id", entityId)
     .order("position_order", { ascending: true })
@@ -160,6 +161,7 @@ export async function savePositionWithSchedule(input: {
   jobId: string
   name: string
   description: string | null
+  workContent?: string | null
   authorizedQuantity: number
   workLocation: string | null
   dailyHours: number | null
@@ -183,6 +185,7 @@ export async function savePositionWithSchedule(input: {
     p_break_minutes: input.breakMinutes,
     p_schedule_notes: input.scheduleNotes,
     p_segments: input.segments,
+    p_work_content: input.workContent ?? null,
   })
 
   if (error) throw toPositionRepositoryError(error, "Error al guardar el puesto")

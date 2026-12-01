@@ -32,6 +32,7 @@ export type { ResolutionAutomationResult } from "./infrastructure/resolutions.re
 export {
   fetchResolutionContext,
   createWorkerResolution,
+  updatePositionWorkContent,
   updateJobWorkContent,
   resolveResolutionTemplateAvailability,
   fetchResolutionRequiredVariables,

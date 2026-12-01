@@ -324,11 +324,23 @@ export const isSc404IncorporationUndetermined = (
   documentData.origin.source_type === "VACATION" &&
   documentData.origin.incorporation_date === null
 
+export const optionalResolutionKeys = (documentData: DocumentData): ReadonlySet<string> => {
+  if (
+    documentData.document_type === "RESOLUTION" &&
+    documentData.entity.entity_type != null &&
+    documentData.entity.entity_type !== "ueb"
+  ) {
+    return new Set(["r.emp"])
+  }
+  return new Set()
+}
+
 export const selectMissingVariableKeys = (
   kind: SharedGenerationDocumentKind,
   requiredVariables: string[],
   resolvedValues: Record<string, string>,
-  incorporationUndetermined: boolean
+  incorporationUndetermined: boolean,
+  optionalKeys?: ReadonlySet<string>
 ): string[] => {
   if (isSc404Kind(kind)) {
     return requiredVariables.filter(
@@ -343,7 +355,9 @@ export const selectMissingVariableKeys = (
       (key) => !(key in resolvedValues) && PAYROLL_CRITICAL_KEYS.has(key)
     )
   }
-  return requiredVariables.filter((key) => !(key in resolvedValues))
+  return requiredVariables.filter(
+    (key) => !(key in resolvedValues) && !optionalKeys?.has(key)
+  )
 }
 
 export const buildMissingVariables = (
@@ -389,16 +403,27 @@ export const knownVariableKeys = (): string[] =>
 
 export const buildRenderValues = (
   kind: SharedGenerationDocumentKind,
-  resolvedValues: Record<string, string>
+  resolvedValues: Record<string, string>,
+  optionalKeys?: ReadonlySet<string>
 ): Record<string, string> => {
   const prefillType = resolvePrefillDocumentType(kind)
-  if (!prefillType) return resolvedValues
+  const prefillEntries: Record<string, string> = prefillType
+    ? Object.fromEntries(
+        DOCUMENT_VARIABLES.filter((definition) =>
+          definition.documentTypes.includes(prefillType)
+        ).map((definition) => [definition.key, ""])
+      )
+    : {}
+  if (optionalKeys) {
+    for (const key of optionalKeys) {
+      if (!(key in prefillEntries)) {
+        prefillEntries[key] = ""
+      }
+    }
+  }
+  if (Object.keys(prefillEntries).length === 0) return resolvedValues
   return {
-    ...Object.fromEntries(
-      DOCUMENT_VARIABLES.filter((definition) =>
-        definition.documentTypes.includes(prefillType)
-      ).map((definition) => [definition.key, ""])
-    ),
+    ...prefillEntries,
     ...resolvedValues,
   }
 }
