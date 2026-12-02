@@ -19,7 +19,7 @@ import type {
 import { PendingInitialTrainingBanner } from "@/modules/training"
 import { PendingSstNotificationsBanner } from "@/modules/sst"
 import { PendingEmploymentRegistryBanner } from "@/modules/people"
-import { ExpiredContractsBanner, PendingContractDocumentsBanner } from "@/modules/contracts"
+import { ExpiredContractsBanner } from "@/modules/contracts"
 import { useEntityPlan } from "@/modules/entity-plans"
 import {
   Building2,
@@ -278,9 +278,6 @@ const VistaGeneral: React.FC<VistaGeneralProps> = ({
         entityIds={summary.entityIds}
         enabled={summary.scopeReady && (summary.permissions.alerts || summary.permissions.contracts)}
       />
-
-      {/* AVISOS DE CONTRATOS CON DOCUMENTO PENDIENTE DE GENERAR */}
-      <PendingContractDocumentsBanner entityId={entityId} />
 
       {/* AVISOS DE REGISTRO HISTÓRICO DE ALTAS Y BAJAS CON INFORMACIÓN PENDIENTE DE COMPLETAR */}
       <PendingEmploymentRegistryBanner entityId={entityId} />

@@ -383,7 +383,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
   // §16/§17: la contratación exige una plantilla documental activa aplicable.
   // Se valida ANTES de crear el contrato para no dejar contrataciones sin documento.
   React.useEffect(() => {
-    if (!open || !entityId || !selectedType || !validSignatureDate) {
+    if (!open || !entityId || !selectedType || !validSignatureDate || isCuadro || isDirector || isPrincipalSpecialist) {
       setTemplateAvailability(null)
       setTemplateChecking(false)
       return
@@ -404,7 +404,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
     return () => {
       active = false
     }
-  }, [open, entityId, selectedType, validSignatureDate])
+  }, [open, entityId, selectedType, validSignatureDate, isCuadro, isDirector, isPrincipalSpecialist])
 
   const templateBlocked =
     !!templateAvailability &&
@@ -662,8 +662,16 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
           </DialogTitle>
           <DialogDescription>
             {positionFixed
-              ? "Seleccione la persona que ocupará el puesto, el tipo de contrato y la fecha de incorporación."
-              : "Se creará la asignación del puesto y el contrato laboral correspondiente."}
+              ? isPrincipalSpecialist
+                ? "Seleccione la persona que ocupará el puesto y complete la Resolución correspondiente."
+                : isCuadro || isDirector
+                  ? "Seleccione la persona que ocupará el puesto y la fecha de incorporación (sin contrato ni firma)."
+                  : "Seleccione la persona que ocupará el puesto, el tipo de contrato y la fecha de incorporación."
+              : isPrincipalSpecialist
+                ? "Se creará la asignación del puesto y la Resolución sustitutiva correspondiente."
+                : isCuadro || isDirector
+                  ? "Se creará la asignación del puesto y el movimiento de nómina de alta, sin contrato ni firma."
+                  : "Se creará la asignación del puesto y el contrato laboral correspondiente."}
           </DialogDescription>
         </DialogHeader>
 
@@ -763,9 +771,11 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
           <SiteCorpAlert type="info">
             <span className="flex items-start gap-2">
               <RefreshCw className="mt-0.5 h-4 w-4 shrink-0" />
-              Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se
-              creará un nuevo período laboral y un nuevo contrato, conservando su trayectoria y
-              documentos.
+              {isCuadro || isDirector
+                ? "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral sin contrato ni firma, conservando su trayectoria y documentos."
+                : isPrincipalSpecialist
+                  ? "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral y una nueva Resolución, conservando su trayectoria y documentos."
+                  : "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral y un nuevo contrato, conservando su trayectoria y documentos."}
             </span>
           </SiteCorpAlert>
         )}

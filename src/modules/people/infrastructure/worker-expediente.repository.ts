@@ -373,6 +373,11 @@ export async function registerWorkerContract(
   return (data as { contract_id?: string } | null)?.contract_id ?? null
 }
 
+const toNullableText = (value: string | null | undefined): string | null => {
+  const trimmed = (value ?? "").trim()
+  return trimmed ? trimmed : null
+}
+
 /**
  * Alta de un trabajador con su puesto, su contrato y sus licencias en una sola
  * transacción del backend. Devuelve el `worker_id` creado (la identidad de la persona no
@@ -383,17 +388,17 @@ export async function createWorkerWithPosition(input: NewWorkerInput): Promise<s
     p_entity_id: input.entityId,
     p_worker: input.person,
     p_position_id: input.positionId,
-    p_hire_date: input.hireDate,
-    p_contract_type_id: input.contractTypeId,
-    p_contract_start_date: input.contractStartDate,
-    p_contract_end_date: input.contractEndDate,
-    p_representative_assignment_id: input.representativeAssignmentId,
+    p_hire_date: toNullableText(input.hireDate),
+    p_contract_type_id: toNullableText(input.contractTypeId),
+    p_contract_start_date: toNullableText(input.contractStartDate),
+    p_contract_end_date: toNullableText(input.contractEndDate),
+    p_representative_assignment_id: toNullableText(input.representativeAssignmentId),
     p_driving_license_category_ids: input.drivingLicenseCategoryIds,
-    p_signature_date: input.signatureDate,
-    p_signature_place: input.signaturePlace,
-    p_payment_method_id: input.paymentMethodId,
+    p_signature_date: toNullableText(input.signatureDate),
+    p_signature_place: toNullableText(input.signaturePlace),
+    p_payment_method_id: toNullableText(input.paymentMethodId),
     p_compensation_components: input.compensationComponents,
-    p_payment_schedule_text: input.paymentScheduleText,
+    p_payment_schedule_text: toNullableText(input.paymentScheduleText),
   })
   if (error) throw error
 

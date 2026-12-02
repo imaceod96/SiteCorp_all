@@ -349,11 +349,15 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
       })
 
       invalidateContractAlertData(queryClient)
-      showSuccess(
-        outcome.documentWarning
-          ? `Reincorporación completada, pero no se pudo generar el documento contractual: ${outcome.documentWarning}`
-          : "Reincorporación completada correctamente. El contrato y su documento fueron generados."
-      )
+      if (isCuadroOrDirector) {
+        showSuccess("Reincorporación completada. Cargo Cuadro: reactivación registrada sin contrato ni firma.")
+      } else {
+        showSuccess(
+          outcome.documentWarning
+            ? `Reincorporación completada, pero no se pudo generar el documento contractual: ${outcome.documentWarning}`
+            : "Reincorporación completada correctamente. El contrato y su documento fueron generados."
+        )
+      }
       onOpenChange(false)
       onSuccess()
     } catch (err) {
@@ -405,7 +409,9 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
           <DialogDescription>
             {isPrincipalSpecialist
               ? "El Cargo destino es Especialista Principal: se reactivará al trabajador y se emitirá una Resolución como documento sustitutivo, sin contrato. Su historial anterior se conserva."
-              : "Se creará un nuevo período laboral, un nuevo puesto y un nuevo contrato para el mismo trabajador. Su historial anterior se conserva."}
+              : isCuadroOrDirector
+                ? "El Cargo destino es Cuadro: se reactivará al trabajador en el puesto seleccionado sin generar contrato ni exigir firma. Su historial anterior se conserva."
+                : "Se creará un nuevo período laboral, un nuevo puesto y un nuevo contrato para el mismo trabajador. Su historial anterior se conserva."}
           </DialogDescription>
         </DialogHeader>
 
@@ -528,7 +534,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
             </div>
           )}
 
-          {/* 3. Fecha de reincorporación (aplica a ambos caminos) */}
+          {/* 3. Fecha de reincorporación (aplica a todos los caminos) */}
           <div className="space-y-2">
             <Label>Fecha de reincorporación *</Label>
             <SiteCorpInput
@@ -560,6 +566,14 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
               canManageContractData={canManageOrganization}
               onValuesChange={setResolutionValues}
             />
+          ) : isCuadroOrDirector ? (
+            <div className="rounded-xl border border-border bg-muted/30 p-4">
+              <p className="text-sm text-muted-foreground">
+                {isDirector
+                  ? "Director (Cuadro Directivo): la fecha de reincorporación es la única requerida. No se genera contrato ni se solicita firma."
+                  : "Para cargos de Cuadro, la fecha de reincorporación es la única requerida. No se genera contrato ni se solicita firma."}
+              </p>
+            </div>
           ) : (
             <>
               {/* 4. Contrato: vigencia */}

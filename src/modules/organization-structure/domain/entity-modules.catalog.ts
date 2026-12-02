@@ -76,7 +76,18 @@ export const ENTITY_INTERNAL_MODULES: EntityInternalModule[] = [
     key: "pending-documents",
     label: "Documentos pendientes",
     path: () => "/documents/pending",
-    permissions: ["workers.view", "workers.manage"],
+    permissions: [
+      "workers.view",
+      "workers.manage",
+      "contracts.view",
+      "contracts.manage",
+      "hiring.view",
+      "hiring.manage",
+      "vacations.view",
+      "vacations.manage",
+      "medical_certificates.view",
+      "medical_certificates.manage",
+    ],
   },
   // Vencimientos YA NO es un elemento directo del sidebar (§36): su página y ruta
   // siguen existiendo y se accede desde Resumen → «Próximos a vencer».

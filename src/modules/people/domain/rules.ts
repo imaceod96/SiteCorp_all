@@ -867,6 +867,8 @@ export function validateWorkerPersonalData(
 export interface WorkerRegistrationValidationInput {
   positionId: string
   positionAvailable: boolean
+  /** Cargo Cuadro: no exige contrato, firma ni condiciones contractuales. */
+  skipsContractTerms?: boolean
   contractTypeId: string
   isDetermined: boolean
   contractStartDate: string
@@ -886,6 +888,7 @@ export function validateWorkerRegistrationInput(
   if (!input.positionAvailable) {
     return "El puesto seleccionado ya no tiene plazas disponibles. Selecciona otro puesto."
   }
+  if (input.skipsContractTerms) return null
   if (!input.contractTypeId) return "Debes seleccionar un tipo de contrato"
   if (input.isDetermined && !input.contractEndDate) {
     return "El contrato por tiempo determinado requiere una fecha de fin"

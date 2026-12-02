@@ -240,6 +240,15 @@ const EntityStaffing = () => {
           ? {
               id: p.job.id,
               name: p.job.name,
+              is_cuadro: p.job.is_cuadro,
+              is_principal_specialist: p.job.is_principal_specialist,
+              occupational_category: p.job.occupational_category
+                ? {
+                    id: p.job.occupational_category.id,
+                    name: p.job.occupational_category.name,
+                    code: p.job.occupational_category.code,
+                  }
+                : null,
               area: p.job.area ? { id: p.job.area.id, name: p.job.area.name } : null,
               salary_group: p.job.salary_group
                 ? {
