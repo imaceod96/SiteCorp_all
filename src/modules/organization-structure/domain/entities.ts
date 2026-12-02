@@ -430,6 +430,7 @@ export interface StaffingExportRow {
   salary_group_sequence: number | null
   salary: number | null
   cla_amount: number | null
+  tenure_amount: number | null
   academic_amount: number | null
   academic_category: string | null
   service_start: string | null

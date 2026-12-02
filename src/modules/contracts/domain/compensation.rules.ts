@@ -54,7 +54,7 @@ export interface CompensationComponentDraft {
   key: string
   component_type: CompensationComponentType
   description: string
-  amount: string
+  amount?: string
 }
 
 export const newComponentDraft = (
@@ -63,7 +63,7 @@ export const newComponentDraft = (
   key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   component_type: componentType,
   description: "",
-  amount: "",
+  amount: "0",
 })
 
 /** Checklist de formalización vacío (sin bloqueos ni avisos). */
@@ -72,35 +72,28 @@ export const EMPTY_FORMALIZATION_PENDING: ContractFormalizationPending = {
   warnings: [],
 }
 
-/** Importe de un concepto: sólo números finitos y no negativos (vacío = 0). */
-export const componentAmountValue = (draft: CompensationComponentDraft): number | null => {
-  const raw = draft.amount.trim().replace(",", ".")
-  if (!raw) return 0
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value < 0) return null
-  return value
+/** Importe de un concepto: siempre 0 (descripción única). */
+export const componentAmountValue = (_draft: CompensationComponentDraft): number | null => {
+  return 0
 }
 
-/** Suma de conceptos (los importes inválidos no se suman; el backend los rechaza). */
-export const componentsTotal = (drafts: CompensationComponentDraft[]): number =>
-  drafts.reduce((total, draft) => total + (componentAmountValue(draft) || 0), 0)
+/** Suma de conceptos (0). */
+export const componentsTotal = (_drafts: CompensationComponentDraft[]): number => 0
 
-/** ¿Hay alguna fila de concepto incompleta o con importe inválido? */
+/** ¿Hay alguna fila de concepto incompleta? */
 export const hasInvalidComponent = (drafts: CompensationComponentDraft[]): boolean =>
-  drafts.some(
-    (draft) => draft.description.trim() === "" || componentAmountValue(draft) === null
-  )
+  drafts.some((draft) => draft.description.trim() === "")
 
-/** Payload que viaja al backend: tipo, descripción e importe (nunca el total). */
+/** Payload que viaja al backend: tipo y descripción (importe 0). */
 export const buildComponentsPayload = (
   drafts: CompensationComponentDraft[]
 ): { component_type: string; description: string; amount: number }[] =>
   drafts
-    .filter((draft) => draft.description.trim() !== "" || draft.amount.trim() !== "")
+    .filter((draft) => draft.description.trim() !== "")
     .map((draft) => ({
       component_type: draft.component_type,
       description: draft.description.trim(),
-      amount: componentAmountValue(draft) ?? 0,
+      amount: 0,
     }))
 
 /** Convierte conceptos persistidos en filas editables (precarga de revisión). */
@@ -111,5 +104,5 @@ export const toComponentDrafts = (
     key: component.id,
     component_type: (component.component_type as CompensationComponentType) || "OTHER",
     description: component.description,
-    amount: String(component.amount),
+    amount: "0",
   }))

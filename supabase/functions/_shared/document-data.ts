@@ -65,9 +65,9 @@ export interface ContractDocumentData {
   }
   compensation: {
     base_salary: number | null
-    additional_payments: number | null
-    abnormal_conditions_payments: number | null
-    other_payments: number | null
+    additional_payments: string | number | null
+    abnormal_conditions_payments: string | number | null
+    other_payments: string | number | null
     total: number | null
     currency: string | null
   }

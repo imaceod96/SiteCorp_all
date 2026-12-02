@@ -128,9 +128,9 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
 
   // ---------------- Retribución ----------------
   { key: "compensation.base_salary", label: "Salario de escala", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Salario de escala formalizado vigente." },
-  { key: "compensation.additional_payments", label: "Pagos adicionales", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Suma de pagos adicionales formalizados." },
-  { key: "compensation.abnormal_conditions_payments", label: "Pagos por condiciones anormales", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Suma de pagos por condiciones laborales anormales." },
-  { key: "compensation.other_payments", label: "Otros pagos", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Suma de otros pagos del contrato." },
+  { key: "compensation.additional_payments", label: "Pagos adicionales", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "text", kind: "SOURCE", description: "Lista de pagos adicionales formalizados (descripciones)." },
+  { key: "compensation.abnormal_conditions_payments", label: "Pagos por condiciones anormales", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "text", kind: "SOURCE", description: "Lista de pagos por condiciones laborales anormales (descripciones)." },
+  { key: "compensation.other_payments", label: "Otros pagos", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "text", kind: "SOURCE", description: "Lista de otros pagos del contrato (descripciones)." },
   { key: "compensation.total", label: "Total contractual", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Total contractual formalizado (salario + conceptos)." },
   { key: "compensation.currency", label: "Moneda", category: "Retribución", documentTypes: ["CONTRACT"], catalogHiddenFor: CONTRACT_HIDDEN, dataType: "text", kind: "SOURCE", description: "Moneda de la retribución (p. ej. CUP)." },
 
@@ -153,7 +153,7 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
   { key: "addendum.new.salary_group", label: "Grupo salarial nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "text", kind: "SOURCE", description: "Grupo salarial nuevo según el snapshot del anexo." },
   { key: "addendum.new.occupational_category", label: "Categoría ocupacional nueva", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "text", kind: "SOURCE", description: "Categoría ocupacional nueva según el snapshot." },
   { key: "addendum.new.salary", label: "Salario nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Salario nuevo según el snapshot del anexo." },
-  { key: "addendum.new.other_payments", label: "Otros pagos nuevos", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Otros pagos según el lado «después» del anexo." },
+  { key: "addendum.new.other_payments", label: "Otros pagos nuevos", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "text", kind: "SOURCE", description: "Otros pagos según el lado «después» del anexo (descripciones)." },
   { key: "addendum.new.total", label: "Total nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], catalogHiddenFor: ADDENDUM_HIDDEN, dataType: "amount", kind: "SOURCE", description: "Total contractual nuevo según el anexo." },
 
   // ---------------- SC-4-04 (variables unificadas según origen) ----------------
@@ -247,9 +247,9 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
   { key: "c.momentoPago", label: "Contrato · Día / momento de pago", category: "Contrato", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Día o momento de pago (p. ej. «Día 10 de cada mes»), incluidos anexos formalizados." },
 
   { key: "c.salario", label: "Contrato · Salario de escala", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "amount", kind: "SOURCE", description: "Salario de escala formalizado vigente." },
-  { key: "c.pagos_adic", label: "Contrato · Pagos adicionales", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "amount", kind: "SOURCE", description: "Suma de pagos adicionales formalizados." },
-  { key: "c.cond_anorm", label: "Contrato · Pagos por condiciones anormales", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "amount", kind: "SOURCE", description: "Suma de pagos por condiciones laborales anormales." },
-  { key: "c.otros_pagos", label: "Contrato · Otros pagos", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "amount", kind: "SOURCE", description: "Suma de otros pagos del contrato." },
+  { key: "c.pagos_adic", label: "Contrato · Pagos adicionales", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Lista de pagos adicionales formalizados (descripciones)." },
+  { key: "c.cond_anorm", label: "Contrato · Pagos por condiciones anormales", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Lista de pagos por condiciones laborales anormales (descripciones)." },
+  { key: "c.otros_pagos", label: "Contrato · Otros pagos", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Lista de otros pagos del contrato (descripciones)." },
   { key: "c.total", label: "Contrato · Total contractual", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "amount", kind: "SOURCE", description: "Total contractual formalizado (salario + conceptos)." },
   { key: "c.moneda", label: "Contrato · Moneda", category: "Retribución", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Moneda de la retribución (p. ej. CUP)." },
 
@@ -292,7 +292,7 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
   { key: "a.nue_grupal", label: "Anexo · Grupo salarial nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "text", kind: "SOURCE", description: "Grupo salarial nuevo según el snapshot del anexo." },
   { key: "a.nue_cat", label: "Anexo · Categoría ocupacional nueva", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "text", kind: "SOURCE", description: "Categoría ocupacional nueva según el snapshot." },
   { key: "a.nue_salario", label: "Anexo · Salario nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "amount", kind: "SOURCE", description: "Salario nuevo según el snapshot del anexo." },
-  { key: "a.nue_otros", label: "Anexo · Otros pagos nuevos", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "amount", kind: "SOURCE", description: "Otros pagos según el lado «después» del anexo." },
+  { key: "a.nue_otros", label: "Anexo · Otros pagos nuevos", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "text", kind: "SOURCE", description: "Otros pagos según el lado «después» del anexo (descripciones)." },
   { key: "a.nue_total", label: "Anexo · Total nuevo", category: "Anexo", documentTypes: ["ADDENDUM"], dataType: "amount", kind: "SOURCE", description: "Total contractual nuevo según el anexo." },
 
   // ---------------- Resolución · catálogo VISIBLE exclusivo (short aliases r.*) ----------------

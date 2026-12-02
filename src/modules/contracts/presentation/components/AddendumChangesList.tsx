@@ -17,9 +17,6 @@ interface AddendumChangesListProps {
 
 const MONETARY_FIELD_CODES = new Set([
   "SALARY",
-  "ADDITIONAL_PAYMENT",
-  "ABNORMAL_CONDITIONS",
-  "OTHER_PAYMENT",
   "TOTAL_COMPENSATION",
 ])
 

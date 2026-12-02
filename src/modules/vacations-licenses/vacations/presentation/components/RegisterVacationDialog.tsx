@@ -24,6 +24,7 @@ import {
 } from "@/modules/vacations-licenses/vacations"
 import { invalidateVacationData } from "../hooks/use-vacations"
 import { CalendarCheck2 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 interface VacationWorkerOption {
   /**
@@ -36,6 +37,8 @@ interface VacationWorkerOption {
   balance: number
   /** Contrato (asignación) de la opción: las vacaciones son independientes por contrato. */
   assignmentId?: string | null
+  /** Si el puesto tiene jornada de sábado <= 4 horas (media jornada = 0,5 días). */
+  hasHalfDaySaturday?: boolean
 }
 
 interface RegisterVacationDialogProps {
@@ -49,6 +52,7 @@ interface RegisterVacationDialogProps {
   preselectedBalance?: number | null
   /** Contrato (asignación) preseleccionado cuando el trabajador tiene uno solo. */
   preselectedAssignmentId?: string | null
+  preselectedHasHalfDaySaturday?: boolean
   onSuccess?: () => void
 }
 
@@ -79,6 +83,7 @@ export const RegisterVacationDialog = ({
   preselectedWorkerName,
   preselectedBalance,
   preselectedAssignmentId,
+  preselectedHasHalfDaySaturday,
   onSuccess,
 }: RegisterVacationDialogProps) => {
   const { toast } = useToast()
@@ -103,9 +108,15 @@ export const RegisterVacationDialog = ({
   const startDate = form.watch("startDate")
   const endDate = form.watch("endDate")
 
+  // La opción se resuelve por su clave (trabajador + contrato en pluriempleo).
+  const selectedWorker = workers.find((w) => (w.key ?? w.id) === workerId)
+  const hasHalfDaySaturday =
+    selectedWorker?.hasHalfDaySaturday ?? preselectedHasHalfDaySaturday ?? false
+
   const [preview, setPreview] = useState<{
     naturalDays: number
     sundays: number
+    saturdays: number
     chargedDays: number
     valid: boolean
   } | null>(null)
@@ -126,14 +137,12 @@ export const RegisterVacationDialog = ({
 
   useEffect(() => {
     if (startDate && endDate) {
-      setPreview(previewVacationConsumption(startDate, endDate))
+      setPreview(previewVacationConsumption(startDate, endDate, hasHalfDaySaturday))
     } else {
       setPreview(null)
     }
-  }, [startDate, endDate])
+  }, [startDate, endDate, hasHalfDaySaturday])
 
-  // La opción se resuelve por su clave (trabajador + contrato en pluriempleo).
-  const selectedWorker = workers.find((w) => (w.key ?? w.id) === workerId)
   const workerBalance = selectedWorker?.balance ?? preselectedBalance ?? 0
   const chargedDays = preview?.chargedDays ?? 0
   const balanceOk = chargedDays <= workerBalance
@@ -262,7 +271,7 @@ export const RegisterVacationDialog = ({
               type={periodValid ? (balanceOk ? "success" : "warning") : "danger"}
               title={periodValid ? "Previsualización" : "Período inválido"}
             >
-              <div className="grid grid-cols-3 gap-2 text-sm">
+              <div className={cn("grid gap-2 text-sm", hasHalfDaySaturday && preview.saturdays > 0 ? "grid-cols-4" : "grid-cols-3")}>
                 <div>
                   <p className="text-muted-foreground">Días naturales</p>
                   <p className="font-medium text-ink">{preview.naturalDays}</p>
@@ -271,6 +280,12 @@ export const RegisterVacationDialog = ({
                   <p className="text-muted-foreground">Domingos</p>
                   <p className="font-medium text-ink">{preview.sundays}</p>
                 </div>
+                {hasHalfDaySaturday && preview.saturdays > 0 && (
+                  <div>
+                    <p className="text-muted-foreground">Sábados (0,5 d)</p>
+                    <p className="font-medium text-ink">{preview.saturdays}</p>
+                  </div>
+                )}
                 <div>
                   <p className="text-muted-foreground">A descontar</p>
                   <p className="font-medium text-ink">{formatVacationDays(preview.chargedDays)}</p>

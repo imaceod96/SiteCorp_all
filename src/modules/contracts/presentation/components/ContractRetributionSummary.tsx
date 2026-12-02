@@ -47,19 +47,15 @@ export const ContractRetributionSummary: React.FC<ContractRetributionSummaryProp
     !!capturedAt || components.length > 0 || salarySnapshotStatus === "CAPTURED"
 
   const currency = salaryCurrencyCode || currentSalaryCurrency || null
-  const componentSum = components.reduce((total, component) => total + component.amount, 0)
   const derivedTotal =
     totalCompensationSnapshot !== null
       ? Number(totalCompensationSnapshot)
       : salaryAmount !== null
-        ? Number(salaryAmount) + componentSum
+        ? Number(salaryAmount)
         : null
 
   const rowsByType = (type: string) =>
     components.filter((component) => component.component_type === type)
-
-  const sumByType = (type: string) =>
-    rowsByType(type).reduce((total, component) => total + component.amount, 0)
 
   const currentDiffers =
     currentSalaryAmount !== null &&
@@ -115,16 +111,15 @@ export const ContractRetributionSummary: React.FC<ContractRetributionSummaryProp
                 return (
                   <li key={type.code}>
                     <p className="text-xs font-medium text-ink">
-                      {type.label}: {formatContractMoney(sumByType(type.code), currency)}
+                      {type.label}
                     </p>
                     <ul className="mt-0.5 space-y-0.5">
                       {rows.map((row) => (
                         <li
                           key={row.id}
-                          className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+                          className="text-xs text-muted-foreground"
                         >
-                          <span>{row.description}</span>
-                          <span>{formatContractMoney(row.amount, currency)}</span>
+                          • {row.description}
                         </li>
                       ))}
                     </ul>

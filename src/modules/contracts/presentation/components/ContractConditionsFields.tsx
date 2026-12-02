@@ -258,7 +258,6 @@ export const ContractRetributionFields: React.FC<ContractRetributionFieldsProps>
             ) : (
               <ul className="mt-3 space-y-2">
                 {rows.map((row) => {
-                  const amountInvalid = componentAmountValue(row) === null
                   return (
                     <li key={row.key} className="flex flex-wrap items-end gap-2">
                       <div className="min-w-[180px] flex-1 space-y-1.5">
@@ -269,18 +268,6 @@ export const ContractRetributionFields: React.FC<ContractRetributionFieldsProps>
                             updateComponent(row.key, { description: e.target.value })
                           }
                           placeholder="Ej.: Responsabilidad"
-                          disabled={disabled}
-                        />
-                      </div>
-                      <div className="w-32 space-y-1.5">
-                        <Label className="text-xs">Importe</Label>
-                        <SiteCorpInput
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={row.amount}
-                          onChange={(e) => updateComponent(row.key, { amount: e.target.value })}
-                          className={cn(amountInvalid && "border-sitecorp-danger")}
                           disabled={disabled}
                         />
                       </div>
@@ -304,12 +291,9 @@ export const ContractRetributionFields: React.FC<ContractRetributionFieldsProps>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <div>
-          <p className="text-xs text-muted-foreground">
-            Conceptos añadidos: {formatContractMoney(componentsSum, baseSalaryCurrency)}
-          </p>
           {invalid && (
             <p className="text-xs text-sitecorp-danger">
-              Cada concepto necesita descripción e importe válido (mayor o igual que 0).
+              Cada concepto necesita una descripción.
             </p>
           )}
         </div>
@@ -320,10 +304,10 @@ export const ContractRetributionFields: React.FC<ContractRetributionFieldsProps>
           <p className="text-lg font-semibold text-ink">
             {baseSalaryAmount === null
               ? "—"
-              : formatContractMoney(previewTotal, baseSalaryCurrency)}
+              : formatContractMoney(baseSalaryAmount, baseSalaryCurrency)}
           </p>
           <p className="text-xs text-muted-foreground">
-            Vista previa: el importe definitivo lo calcula el sistema.
+            El salario de escala rige el total contractual.
           </p>
         </div>
       </div>

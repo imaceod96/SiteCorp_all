@@ -134,6 +134,7 @@ const EntityVacations = () => {
         full_name: r.position_name ? `${r.full_name} · ${r.position_name}` : r.full_name,
         balance: r.balance,
         assignmentId: r.assignment_id,
+        hasHalfDaySaturday: r.has_half_day_saturday,
       })),
     [rows]
   )
@@ -510,6 +511,7 @@ const EntityVacations = () => {
         }
         preselectedBalance={dialogWorker?.balance ?? null}
         preselectedAssignmentId={dialogWorker?.assignment_id ?? null}
+        preselectedHasHalfDaySaturday={dialogWorker?.has_half_day_saturday}
       />
     </div>
   )

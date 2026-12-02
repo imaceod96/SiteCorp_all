@@ -33,6 +33,7 @@ export async function fetchStaffingExportRows(entityId: string): Promise<Staffin
     salary_group_sequence: toNumberOrNull(row.salary_group_sequence),
     salary: toNumberOrNull(row.salary),
     cla_amount: toNumberOrNull(row.cla_amount),
+    tenure_amount: toNumberOrNull(row.tenure_amount),
     academic_amount: toNumberOrNull(row.academic_amount),
     service_start: row.service_start ? String(row.service_start).slice(0, 10) : null,
   }))
