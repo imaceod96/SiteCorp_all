@@ -41,6 +41,7 @@ import { AcademicDegreeCheckboxes } from "@/modules/people/presentation/componen
 import { fetchPersonCatalogs } from "@/modules/people"
 import {
   candidateRequiresSpecialty,
+  isCuadroJob,
   validateWorkerPersonalData,
   validateWorkerRegistrationInput,
 } from "@/modules/people/domain/rules"
@@ -80,6 +81,9 @@ export interface WorkerPositionOption {
   job: {
     id: string
     name: string
+    is_cuadro?: boolean
+    is_principal_specialist?: boolean
+    occupational_category?: { id?: string; name?: string; code?: string | null } | null
     area: { id: string; name: string } | null
     salary_group: { id: string; salary_scale_id: string; sequence_number: number } | null
   } | null
@@ -346,6 +350,9 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
     [positions, positionId]
   )
 
+  const isCuadroSelected =
+    isCuadroJob(selectedPosition?.job) && !selectedPosition?.job?.is_principal_specialist
+
   const selectedContractType = React.useMemo(
     () => contractTypes.find(t => t.id === contractTypeId) || null,
     [contractTypes, contractTypeId]
@@ -452,21 +459,22 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
       return
     }
 
-    // Alta de un trabajador nuevo: puesto disponible y condiciones formalizadas del contrato.
+    // Alta de un trabajador nuevo: puesto disponible y condiciones formalizadas del contrato (salvo Cuadro).
     if (!isEditing) {
       const registrationError = validateWorkerRegistrationInput({
         positionId,
         positionAvailable: vacantPositions.some(p => p.id === positionId),
-        contractTypeId,
-        isDetermined: isDeterminedContract,
-        contractStartDate: effectiveContractStart,
-        contractEndDate,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        hasInvalidComponents: hasInvalidComponent(components),
-        blocking: (pending || EMPTY_FORMALIZATION_PENDING).blocking,
-        representativeAssignmentId,
+        skipsContractTerms: isCuadroSelected,
+        contractTypeId: isCuadroSelected ? "" : contractTypeId,
+        isDetermined: isCuadroSelected ? false : isDeterminedContract,
+        contractStartDate: isCuadroSelected ? "" : effectiveContractStart,
+        contractEndDate: isCuadroSelected ? "" : contractEndDate,
+        signatureDate: isCuadroSelected ? "" : signatureDate,
+        signaturePlace: isCuadroSelected ? "" : signaturePlace,
+        paymentMethodId: isCuadroSelected ? "" : paymentMethodId,
+        hasInvalidComponents: isCuadroSelected ? false : hasInvalidComponent(components),
+        blocking: isCuadroSelected ? [] : (pending || EMPTY_FORMALIZATION_PENDING).blocking,
+        representativeAssignmentId: isCuadroSelected ? null : representativeAssignmentId,
       })
       if (registrationError) {
         setFormError(registrationError)
@@ -551,16 +559,16 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
           },
           positionId,
           hireDate: form.hire_date,
-          contractTypeId: contractTypeId || null,
-          contractStartDate: effectiveContractStart || null,
-          contractEndDate: isDeterminedContract ? contractEndDate || null : null,
-          representativeAssignmentId,
+          contractTypeId: isCuadroSelected ? null : contractTypeId || null,
+          contractStartDate: isCuadroSelected ? null : effectiveContractStart || null,
+          contractEndDate: isCuadroSelected ? null : isDeterminedContract ? contractEndDate || null : null,
+          representativeAssignmentId: isCuadroSelected ? null : representativeAssignmentId,
           drivingLicenseCategoryIds: licenseIds,
-          signatureDate,
-          signaturePlace: signaturePlace.trim(),
-          paymentMethodId,
-          compensationComponents: buildComponentsPayload(components),
-          paymentScheduleText: paymentSchedule.trim() || null,
+          signatureDate: isCuadroSelected ? "" : signatureDate,
+          signaturePlace: isCuadroSelected ? "" : signaturePlace.trim(),
+          paymentMethodId: isCuadroSelected ? "" : paymentMethodId,
+          compensationComponents: isCuadroSelected ? [] : buildComponentsPayload(components),
+          paymentScheduleText: isCuadroSelected ? null : paymentSchedule.trim() || null,
         }
 
         await createWorkerExpediente({
@@ -989,7 +997,15 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
         </div>
 
         {/* Datos de contratación */}
-        {!isEditing && (
+        {!isEditing && isCuadroSelected && (
+          <div className="mt-4 rounded-lg border border-border bg-muted/20 p-4">
+            <p className="mb-1 text-sm font-medium text-ink">Cargo de Cuadro</p>
+            <p className="text-sm text-muted-foreground">
+              Para cargos de Cuadro, solo se requiere el puesto y la fecha de incorporación. No se genera contrato ni se solicita firma.
+            </p>
+          </div>
+        )}
+        {!isEditing && !isCuadroSelected && (
           <div className="mt-4 rounded-lg border border-border bg-muted/20 p-4">
             <p className="mb-3 text-sm font-medium text-ink">Datos de contratación</p>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -1132,12 +1148,16 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
           disabled={
             submitting ||
             (!isEditing &&
-              (!signatureDate ||
-                !signaturePlace.trim() ||
-                !paymentMethodId ||
-                hasInvalidComponent(components) ||
-                (pending || EMPTY_FORMALIZATION_PENDING).blocking.length > 0 ||
-                !representativeAssignmentId))
+              (!positionId ||
+                !form.hire_date ||
+                (!isCuadroSelected &&
+                  (!contractTypeId ||
+                    !signatureDate ||
+                    !signaturePlace.trim() ||
+                    !paymentMethodId ||
+                    hasInvalidComponent(components) ||
+                    (pending || EMPTY_FORMALIZATION_PENDING).blocking.length > 0 ||
+                    !representativeAssignmentId))))
           }
         >
           {submitting

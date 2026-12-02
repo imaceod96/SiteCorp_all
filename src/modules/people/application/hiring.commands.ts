@@ -34,17 +34,17 @@ export async function hireCandidateWithContract(
     positionId: input.positionId,
     hireDate: input.hireDate,
     // §24/§25/§30: para Cargo Cuadro / Especialista Principal el alta NO crea contrato,
-    // así que el tipo de contrato no se envía (el backend recibe null, como siempre).
+    // así que el tipo de contrato, firma y condiciones no se envían (el backend recibe null).
     contractTypeId: input.specialDocumentRole ? null : input.contractTypeId,
-    contractStartDate: input.contractStartDate || input.hireDate,
-    contractEndDate: input.isDetermined ? input.contractEndDate || null : null,
+    contractStartDate: input.specialDocumentRole ? null : (input.contractStartDate || input.hireDate),
+    contractEndDate: input.specialDocumentRole ? null : (input.isDetermined ? input.contractEndDate || null : null),
     notes: input.notes,
-    representativeAssignmentId: input.representativeAssignmentId,
-    signatureDate: input.signatureDate,
-    signaturePlace: input.signaturePlace,
-    paymentMethodId: input.paymentMethodId,
-    compensationComponents: input.compensationComponents,
-    paymentScheduleText: input.paymentScheduleText,
+    representativeAssignmentId: input.specialDocumentRole ? null : input.representativeAssignmentId,
+    signatureDate: input.specialDocumentRole ? null : input.signatureDate,
+    signaturePlace: input.specialDocumentRole ? null : input.signaturePlace,
+    paymentMethodId: input.specialDocumentRole ? null : input.paymentMethodId,
+    compensationComponents: input.specialDocumentRole ? null : input.compensationComponents,
+    paymentScheduleText: input.specialDocumentRole ? null : input.paymentScheduleText,
   })
 
   return { ...result, documentWarning: null }

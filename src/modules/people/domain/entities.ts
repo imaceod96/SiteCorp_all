@@ -441,19 +441,19 @@ export interface CandidateHireInput {
   candidateId: string
   positionId: string
   hireDate: string
-  notes: string
-  contractTypeId: string
-  contractStartDate: string
-  contractEndDate: string
+  notes: string | null
+  contractTypeId: string | null
+  contractStartDate: string | null
+  contractEndDate: string | null
   isDetermined: boolean
   /** Cargo Cuadro o Especialista Principal: el alta no genera contrato ni documento. */
   specialDocumentRole: boolean
   representativeAssignmentId: string | null
-  signatureDate: string
-  signaturePlace: string
-  paymentMethodId: string
-  paymentScheduleText: string
-  compensationComponents: CompensationComponentPayload[]
+  signatureDate: string | null
+  signaturePlace: string | null
+  paymentMethodId: string | null
+  paymentScheduleText: string | null
+  compensationComponents: CompensationComponentPayload[] | null
 }
 
 /** Alta de una persona como trabajadora (`hire_candidate`, vía Resolución). */
@@ -461,7 +461,7 @@ export interface CandidateHireWithResolutionInput {
   candidateId: string
   positionId: string
   hireDate: string
-  notes: string
+  notes: string | null
   resolution: ResolutionFormalizationInput
 }
 
@@ -470,16 +470,16 @@ export interface WorkerReincorporationInput {
   workerId: string
   positionId: string
   reincorporationDate: string
-  contractTypeId: string
-  contractStartDate: string
-  contractEndDate: string
+  contractTypeId: string | null
+  contractStartDate: string | null
+  contractEndDate: string | null
   isDetermined: boolean
   representativeAssignmentId: string | null
-  signatureDate: string
-  signaturePlace: string
-  paymentMethodId: string
-  paymentScheduleText: string
-  compensationComponents: CompensationComponentPayload[]
+  signatureDate: string | null
+  signaturePlace: string | null
+  paymentMethodId: string | null
+  paymentScheduleText: string | null
+  compensationComponents: CompensationComponentPayload[] | null
 }
 
 /** Reincorporación directa hacia un Cargo Especialista Principal (vía Resolución). */

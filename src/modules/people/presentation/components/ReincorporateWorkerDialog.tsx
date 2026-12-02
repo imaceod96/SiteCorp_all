@@ -58,6 +58,8 @@ import {
   reincorporateWorkerWithResolution,
 } from "@/modules/people/application/worker-transitions.commands"
 import {
+  isCuadroJob,
+  isDirectorJob,
   requiresResolution,
   validateReincorporationInput,
 } from "@/modules/people/domain/rules"
@@ -216,6 +218,9 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
 
   /** §45: si el Cargo destino es Especialista Principal, el documento es la Resolución. */
   const isPrincipalSpecialist = requiresResolution(selected?.job)
+  const isCuadro = isCuadroJob(selected?.job)
+  const isDirector = isDirectorJob(selected?.job)
+  const isCuadroOrDirector = isCuadro || isDirector
 
   const selectedGroup = selected?.job?.salary_group || null
   const selectedSalary = salaryForGroup(applicableScaleId, selectedGroup, salaryValuesByGroup)
@@ -246,20 +251,21 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
       reincorporationDate,
       lastSeparationDate: effectiveLastSeparationDate,
       resolutionDocument: isPrincipalSpecialist,
-      contractTypeId,
-      signatureDate,
+      skipsContractTerms: isCuadro || isDirector,
+      contractTypeId: isCuadro || isDirector ? null : contractTypeId,
+      signatureDate: isCuadro || isDirector ? null : signatureDate,
       formalization: {
-        representativeAssignmentId,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        paymentScheduleText: paymentSchedule,
-        hasInvalidComponents: hasInvalidComponent(components),
+        representativeAssignmentId: isCuadro || isDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadro || isDirector ? null : signatureDate,
+        signaturePlace: isCuadro || isDirector ? null : signaturePlace,
+        paymentMethodId: isCuadro || isDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadro || isDirector ? null : paymentSchedule,
+        hasInvalidComponents: isCuadro || isDirector ? false : hasInvalidComponent(components),
         blocking: (pending || EMPTY_FORMALIZATION_PENDING).blocking,
       },
-      isDetermined,
-      contractStartDate,
-      contractEndDate,
+      isDetermined: isCuadro || isDirector ? false : isDetermined,
+      contractStartDate: isCuadro || isDirector ? null : contractStartDate,
+      contractEndDate: isCuadro || isDirector ? null : contractEndDate,
     })
     if (invalid) {
       setError(invalid)
@@ -330,24 +336,28 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
         workerId,
         positionId,
         reincorporationDate,
-        contractTypeId,
-        contractStartDate,
-        contractEndDate,
-        isDetermined,
-        representativeAssignmentId,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        paymentScheduleText: paymentSchedule,
-        compensationComponents: buildComponentsPayload(components),
+        contractTypeId: isCuadroOrDirector ? null : contractTypeId,
+        contractStartDate: isCuadroOrDirector ? null : contractStartDate,
+        contractEndDate: isCuadroOrDirector ? null : contractEndDate,
+        isDetermined: isCuadroOrDirector ? false : isDetermined,
+        representativeAssignmentId: isCuadroOrDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadroOrDirector ? null : signatureDate,
+        signaturePlace: isCuadroOrDirector ? null : signaturePlace,
+        paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
+        compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
       })
 
       invalidateContractAlertData(queryClient)
-      showSuccess(
-        outcome.documentWarning
-          ? `Reincorporación completada, pero no se pudo generar el documento contractual: ${outcome.documentWarning}`
-          : "Reincorporación completada correctamente. El contrato y su documento fueron generados."
-      )
+      if (isCuadroOrDirector) {
+        showSuccess("Reincorporación completada. Cargo Cuadro: reactivación registrada sin contrato ni firma.")
+      } else {
+        showSuccess(
+          outcome.documentWarning
+            ? `Reincorporación completada, pero no se pudo generar el documento contractual: ${outcome.documentWarning}`
+            : "Reincorporación completada correctamente. El contrato y su documento fueron generados."
+        )
+      }
       onOpenChange(false)
       onSuccess()
     } catch (err) {
@@ -399,7 +409,9 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
           <DialogDescription>
             {isPrincipalSpecialist
               ? "El Cargo destino es Especialista Principal: se reactivará al trabajador y se emitirá una Resolución como documento sustitutivo, sin contrato. Su historial anterior se conserva."
-              : "Se creará un nuevo período laboral, un nuevo puesto y un nuevo contrato para el mismo trabajador. Su historial anterior se conserva."}
+              : isCuadroOrDirector
+                ? "El Cargo destino es Cuadro: se reactivará al trabajador en el puesto seleccionado sin generar contrato ni exigir firma. Su historial anterior se conserva."
+                : "Se creará un nuevo período laboral, un nuevo puesto y un nuevo contrato para el mismo trabajador. Su historial anterior se conserva."}
           </DialogDescription>
         </DialogHeader>
 
@@ -522,7 +534,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
             </div>
           )}
 
-          {/* 3. Fecha de reincorporación (aplica a ambos caminos) */}
+          {/* 3. Fecha de reincorporación (aplica a todos los caminos) */}
           <div className="space-y-2">
             <Label>Fecha de reincorporación *</Label>
             <SiteCorpInput
@@ -554,6 +566,14 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
               canManageContractData={canManageOrganization}
               onValuesChange={setResolutionValues}
             />
+          ) : isCuadroOrDirector ? (
+            <div className="rounded-xl border border-border bg-muted/30 p-4">
+              <p className="text-sm text-muted-foreground">
+                {isDirector
+                  ? "Director (Cuadro Directivo): la fecha de reincorporación es la única requerida. No se genera contrato ni se solicita firma."
+                  : "Para cargos de Cuadro, la fecha de reincorporación es la única requerida. No se genera contrato ni se solicita firma."}
+              </p>
+            </div>
           ) : (
             <>
               {/* 4. Contrato: vigencia */}
@@ -686,13 +706,15 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
               !positionId ||
               (isPrincipalSpecialist
                 ? !reincorporationDate || !resolutionValues || !resolutionValues.valid
-                : !contractTypeId ||
-                  !signatureDate ||
-                  !signaturePlace.trim() ||
-                  !paymentMethodId ||
-                  hasInvalidComponent(components) ||
-                  formalizationBlocked ||
-                  !representativeAssignmentId)
+                : isCuadro || isDirector
+                  ? !reincorporationDate
+                  : !contractTypeId ||
+                    !signatureDate ||
+                    !signaturePlace.trim() ||
+                    !paymentMethodId ||
+                    hasInvalidComponent(components) ||
+                    formalizationBlocked ||
+                    !representativeAssignmentId)
             }
           >
             <UserPlus className="mr-2 h-4 w-4" />

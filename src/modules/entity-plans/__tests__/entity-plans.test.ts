@@ -1,3 +1,4 @@
+import fs from "fs"
 import { describe, it, expect } from "vitest"
 import {
   calculatePlanCombination,
@@ -189,6 +190,41 @@ describe("Módulo de Planes por Entidad (SiteCorp)", () => {
       expect(getEntityRoutePlanBlock("/payroll-preparation", fullPlan)).toBeNull()
       expect(getEntityRoutePlanBlock("/training", fullPlan)).toBeNull()
       expect(getEntityRoutePlanBlock("/sst", fullPlan)).toBeNull()
+    })
+  })
+
+  describe("Bloqueo de Gestionar y botón destacado Plan en entidades SiteCorp sin plan inicial", () => {
+    it("Organizations.tsx deshabilita Gestionar y muestra botón destacado Plan hasta que exista plan configurado", () => {
+      const source = fs.readFileSync(
+        "src/modules/access-control/presentation/pages/Organizations.tsx",
+        "utf8"
+      )
+      expect(source).toContain("loadEntityPlansMap")
+      expect(source).toContain("SITECORP_PLAN_CHANGED_EVENT")
+      expect(source).toContain("bg-sitecorp-secondary-orange text-white")
+      expect(source).toContain("navigate(`/admin/plans?entityId=${entity.id}`)")
+      expect(source).toContain("disabled={!plansLoaded || !plansByEntityId[entity.id]}")
+    })
+
+    it("OrganizationDetail.tsx deshabilita Gestionar módulos internos y muestra botón Plan hasta configurar plan", () => {
+      const source = fs.readFileSync(
+        "src/modules/organization-structure/presentation/pages/OrganizationDetail.tsx",
+        "utf8"
+      )
+      expect(source).toContain("useEntityPlan")
+      expect(source).toContain("bg-sitecorp-secondary-orange text-white")
+      expect(source).toContain("navigate(`/admin/plans?entityId=${entity.id}`)")
+      expect(source).toContain("disabled={entityPlanLoading || !entityPlan}")
+    })
+
+    it("EntityRouteWrapper bloquea el acceso a rutas de entidad cuando el plan inicial no ha sido configurado", () => {
+      const source = fs.readFileSync(
+        "src/modules/access-control/presentation/components/entity-route-wrapper.tsx",
+        "utf8"
+      )
+      expect(source).toContain("getEntityRoutePlanBlock(location.pathname, entityPlan)")
+      expect(source).toContain('planRestriction.kind === "missing_plan"')
+      expect(source).toContain("Plan inicial pendiente de configuración")
     })
   })
 })

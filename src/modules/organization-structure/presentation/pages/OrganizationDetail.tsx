@@ -16,6 +16,7 @@ import {
   loadOrganizationEntityDetail,
   type OrganizationEntity,
 } from "@/modules/organization-structure"
+import { useEntityPlan } from "@/modules/entity-plans"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
@@ -116,6 +117,10 @@ const OrganizationDetail = () => {
   const [deleting, setDeleting] = React.useState(false)
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   const [canConsultRoles, setCanConsultRoles] = React.useState(false)
+  const [canAccessEntityPlans, setCanAccessEntityPlans] = React.useState(isPlatformSuperAdmin)
+  const { plan: entityPlan, loading: entityPlanLoading } = useEntityPlan(
+    entity?.is_sitecorp_account ? entity.id : null
+  )
   
   const loadEntityData = React.useCallback(async () => {
     if (!entityId) return
@@ -157,11 +162,17 @@ const OrganizationDetail = () => {
   
   const checkDeletePermissions = React.useCallback(async () => {
     try {
-      const allowed = isPlatformSuperAdmin || (await hasPlatformPermission("organizations.delete"))
-      setCanDeleteEntities(allowed)
+      const [deleteAllowed, plansView, plansManage] = await Promise.all([
+        isPlatformSuperAdmin ? Promise.resolve(true) : hasPlatformPermission("organizations.delete"),
+        isPlatformSuperAdmin ? Promise.resolve(true) : hasPlatformPermission("entity_plans.view"),
+        isPlatformSuperAdmin ? Promise.resolve(true) : hasPlatformPermission("entity_plans.manage"),
+      ])
+      setCanDeleteEntities(deleteAllowed)
+      setCanAccessEntityPlans(isPlatformSuperAdmin || plansView || plansManage)
     } catch (err) {
       console.error("Error checking delete permissions:", err)
       setCanDeleteEntities(false)
+      setCanAccessEntityPlans(isPlatformSuperAdmin)
     }
   }, [hasPlatformPermission, isPlatformSuperAdmin])
 
@@ -612,9 +623,27 @@ const OrganizationDetail = () => {
           </SiteCorpButton>
         )}
         
-        {/* Gestionar solo cuando la entidad es Cuenta SiteCorp (módulos internos) */}
+        {/* Plan inicial destacado cuando es Cuenta SiteCorp sin configuración previa */}
+        {entity.is_sitecorp_account && !entityPlanLoading && !entityPlan && canAccessEntityPlans && (
+          <SiteCorpButton
+            type="button"
+            className="border-transparent bg-sitecorp-secondary-orange text-white shadow-sm hover:bg-sitecorp-secondary-orange/90"
+            onClick={() => navigate(`/admin/plans?entityId=${entity.id}`)}
+          >
+            <Layers className="mr-2 h-4 w-4" />
+            Plan
+          </SiteCorpButton>
+        )}
+
+        {/* Gestionar solo cuando la entidad es Cuenta SiteCorp (deshabilitado hasta configurar su primer plan) */}
         {entity.is_sitecorp_account && (
           <SiteCorpButton
+            disabled={entityPlanLoading || !entityPlan}
+            title={
+              !entityPlanLoading && !entityPlan
+                ? "Configura el plan inicial de esta entidad antes de gestionarla."
+                : undefined
+            }
             onClick={() => {
               enterEntityWorkspace(entity.id)
               navigate("/home")

@@ -17,14 +17,14 @@ import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
 import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button"
 import { EntityLayout } from "@/modules/organization-structure/presentation/components/entity-layout"
-import { useEntityPlan } from "@/modules/entity-plans"
-import { ShieldOff } from "lucide-react"
+import { getEntityRoutePlanBlock, useEntityPlan } from "@/modules/entity-plans"
+import { Layers, ShieldOff } from "lucide-react"
 
 const EntityRouteWrapper = () => {
   const entityId = useActiveEntityId()
   const location = useLocation()
   const navigate = useNavigate()
-  const { isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
+  const { isPlatformUser, isPlatformSuperAdmin, hasPlatformPermission } = useAuth()
   const { setCurrentEntity, clearCurrentEntity } = useCurrentEntity()
 
   const [loading, setLoading] = React.useState(true)
@@ -37,33 +37,10 @@ const EntityRouteWrapper = () => {
   // Consulta incondicional del plan activo a nivel superior (§7.5, reglas de hooks)
   const { plan: entityPlan, loading: planLoading } = useEntityPlan(entityId)
 
-  // Bloqueo de acceso por URL directa a módulos desactivados en el plan (§7.5)
+  // Bloqueo de acceso por ausencia de plan inicial o por módulo desactivado en el plan (§7.5)
   const planRestriction = React.useMemo(() => {
-    if (!entityPlan || planLoading) return null
-
-    if (
-      location.pathname.includes("/payroll-preparation") &&
-      entityPlan.packagePrenomina === false
-    ) {
-      return {
-        moduleName: "El módulo de Prenómina",
-        packageName: "Prenómina",
-      }
-    }
-
-    if (
-      (location.pathname.includes("/training") || location.pathname.includes("/sst")) &&
-      entityPlan.packageTrainingSst === false
-    ) {
-      return {
-        moduleName: location.pathname.includes("/sst")
-          ? "El módulo de Seguridad y Salud en el Trabajo (SST)"
-          : "El módulo de Capacitación",
-        packageName: "Capacitación y SST",
-      }
-    }
-
-    return null
+    if (planLoading) return null
+    return getEntityRoutePlanBlock(location.pathname, entityPlan)
   }, [entityPlan, planLoading, location.pathname])
 
   const loadEntity = React.useCallback(async () => {
@@ -194,12 +171,7 @@ const EntityRouteWrapper = () => {
     navigate(fallbackPath)
   }
 
-  const isPlanControlledRoute =
-    location.pathname.includes("/payroll-preparation") ||
-    location.pathname.includes("/training") ||
-    location.pathname.includes("/sst")
-
-  if (loading || (isPlanControlledRoute && planLoading)) {
+  if (loading || planLoading) {
     return (
       <div className="space-y-6 p-4 sm:p-6">
         <SiteCorpPageHeader
@@ -259,6 +231,48 @@ const EntityRouteWrapper = () => {
   }
 
   if (planRestriction) {
+    if (planRestriction.kind === "missing_plan") {
+      return (
+        <div className="space-y-6 p-4 sm:p-6">
+          <SiteCorpPageHeader
+            title="Plan inicial pendiente de configuración"
+            description="La entidad requiere una configuración inicial de plan antes de gestionarse"
+          />
+          <SiteCorpCard title="Acceso pendiente de plan">
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sitecorp-secondary-orange/15 text-sitecorp-secondary-orange">
+                <Layers className="h-7 w-7" />
+              </span>
+              <h3 className="text-base font-bold text-ink">
+                Esta Cuenta SiteCorp aún no tiene un plan configurado
+              </h3>
+              <p className="max-w-md text-xs text-muted-foreground">
+                Debes realizar la primera configuración del plan para habilitar el acceso a los módulos de esta entidad.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                {isPlatformUser && entityId && (
+                  <SiteCorpButton
+                    type="button"
+                    className="border-transparent bg-sitecorp-secondary-orange text-white hover:bg-sitecorp-secondary-orange/90"
+                    onClick={() => {
+                      clearCurrentEntity()
+                      navigate(`/admin/plans?entityId=${entityId}`)
+                    }}
+                  >
+                    <Layers className="mr-1.5 h-4 w-4" />
+                    Configurar plan
+                  </SiteCorpButton>
+                )}
+                <SiteCorpButton variant="outline" onClick={handleExitEntity}>
+                  Volver a organizaciones
+                </SiteCorpButton>
+              </div>
+            </div>
+          </SiteCorpCard>
+        </div>
+      )
+    }
+
     return (
       <EntityLayout>
         <div className="space-y-6 p-4 sm:p-6">

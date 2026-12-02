@@ -37,6 +37,7 @@ import {
   type PendingBatchItem,
   DOCUMENT_TYPE_LABELS,
 } from "@/modules/document-generation"
+import { PendingContractDocumentsBanner } from "@/modules/contracts"
 import { showError, showSuccess } from "@/utils/toast"
 import {
   AlertTriangle,
@@ -58,9 +59,31 @@ const statusMeta = (status: PendingBatch["status"]) => {
 const EntityPendingDocuments = () => {
   const entityId = useActiveEntityId() ?? undefined
   const { has, loading: permissionsLoading } = useEntityPermissions(entityId)
-  const canView = has(["workers.view", "workers.manage"])
+  const canView = has([
+    "workers.view",
+    "workers.manage",
+    "contracts.view",
+    "contracts.manage",
+    "contract_addendums.manage",
+    "hiring.view",
+    "hiring.manage",
+    "vacations.view",
+    "vacations.manage",
+    "medical_certificates.view",
+    "medical_certificates.manage",
+  ])
+  const canViewBatches = has(["workers.view", "workers.manage"])
   const canManage = has(["workers.manage"])
+  const canManageIndividualDocs = has([
+    "workers.manage",
+    "contracts.manage",
+    "contract_addendums.manage",
+    "hiring.manage",
+    "vacations.manage",
+    "medical_certificates.manage",
+  ])
 
+  const [pendingJobsCount, setPendingJobsCount] = React.useState(0)
   const [batches, setBatches] = React.useState<PendingBatch[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -71,7 +94,7 @@ const EntityPendingDocuments = () => {
   const [itemsLoading, setItemsLoading] = React.useState(false)
 
   const load = React.useCallback(async () => {
-    if (!canView || !entityId) {
+    if (!canViewBatches || !entityId) {
       setBatches([])
       setLoading(false)
       return
@@ -85,7 +108,7 @@ const EntityPendingDocuments = () => {
     } finally {
       setLoading(false)
     }
-  }, [canView, entityId])
+  }, [canViewBatches, entityId])
 
   React.useEffect(() => {
     void load()
@@ -193,24 +216,39 @@ const EntityPendingDocuments = () => {
     <div className="space-y-6 p-4 sm:p-6">
       <SiteCorpPageHeader
         title="Documentos pendientes"
-        description="Documentos generados por movimientos masivos disponibles para descarga."
+        description="Documentos individuales pendientes por generar (se retiran al generarse) y lotes masivos en ZIP."
       />
 
       {error && <SiteCorpAlert type="danger">{error}</SiteCorpAlert>}
 
+      <PendingContractDocumentsBanner
+        entityId={entityId}
+        canManage={canManageIndividualDocs}
+        onCountChange={setPendingJobsCount}
+        onResolved={() => void load()}
+      />
+
       {batches.length === 0 ? (
-        <SiteCorpCard>
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <FileArchive className="h-10 w-10 text-sitecorp-primary/50" />
-            <p className="text-sm font-medium text-ink">No hay lotes documentales pendientes.</p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              Cuando un cambio masivo (por ejemplo, un cambio salarial) afecte a más de 5
-              trabajadores de esta entidad, aquí aparecerá el lote listo para descargar.
-            </p>
-          </div>
-        </SiteCorpCard>
+        pendingJobsCount === 0 && (
+          <SiteCorpCard>
+            <div className="flex flex-col items-center gap-3 py-10 text-center">
+              <FileArchive className="h-10 w-10 text-sitecorp-primary/50" />
+              <p className="text-sm font-medium text-ink">
+                No hay documentos pendientes ni lotes masivos por descargar.
+              </p>
+              <p className="max-w-md text-sm text-muted-foreground">
+                Aquí aparecerán los documentos individuales pendientes por generar (que desaparecen
+                automáticamente al generarse) y los lotes en ZIP cuando un movimiento masivo afecte a
+                más de 5 trabajadores de esta entidad.
+              </p>
+            </div>
+          </SiteCorpCard>
+        )
       ) : (
-        <SiteCorpCard>
+        <SiteCorpCard
+          title="Lotes masivos (ZIP)"
+          description="Generación y descarga masiva para movimientos que afectan a múltiples trabajadores."
+        >
           <div className="w-full min-w-0 overflow-x-auto">
             <table className="w-full min-w-[820px] text-sm">
               <thead>

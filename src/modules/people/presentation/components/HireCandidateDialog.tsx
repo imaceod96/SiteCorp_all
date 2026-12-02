@@ -39,6 +39,7 @@ import {
 } from "@/modules/people/application/hiring.commands"
 import { loadHiringWorkspace } from "@/modules/people/application/staffing.queries"
 import {
+  isCuadroJob,
   isDirectorJob,
   isSpecialDocumentRole,
   requiresResolution,
@@ -296,9 +297,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
        * RESOLUCIÓN (nunca un contrato). El comportamiento de Cuadro NO se modifica.
        */
       const isPrincipalSpecialist = requiresResolution(selected?.job)
-          const isCuadro = selected?.job?.is_cuadro === true
-          const isDirector = isDirectorJob(selected?.job)
-          const selectedType = contractTypes.find((t) => t.id === contractTypeId) || null
+      const isCuadro = isCuadroJob(selected?.job)
+      const isDirector = isDirectorJob(selected?.job)
+      const selectedType = contractTypes.find((t) => t.id === contractTypeId) || null
   const isDetermined = selectedType?.code === "DETERMINADO"
   const vacancies = selected
     ? Math.max(0, (selected.authorized_quantity || 0) - (occupancy[selected.id] || 0))
@@ -330,8 +331,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
     isDetermined && isCompleteIsoDate(contractEndDate) ? contractEndDate : null
 
   React.useEffect(() => {
-    if (!open) {
+    if (!open || isCuadro || isDirector || isPrincipalSpecialist) {
       setReadiness(null)
+      setReadinessLoading(false)
       return
     }
     let active = true
@@ -363,6 +365,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
     }
   }, [
     open,
+    isCuadro,
+    isDirector,
+    isPrincipalSpecialist,
     selectedCandidate?.id,
     selectedCandidate?.worker?.id,
     positionId,
@@ -378,7 +383,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
   // §16/§17: la contratación exige una plantilla documental activa aplicable.
   // Se valida ANTES de crear el contrato para no dejar contrataciones sin documento.
   React.useEffect(() => {
-    if (!open || !entityId || !selectedType || !validSignatureDate) {
+    if (!open || !entityId || !selectedType || !validSignatureDate || isCuadro || isDirector || isPrincipalSpecialist) {
       setTemplateAvailability(null)
       setTemplateChecking(false)
       return
@@ -399,7 +404,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
     return () => {
       active = false
     }
-  }, [open, entityId, selectedType, validSignatureDate])
+  }, [open, entityId, selectedType, validSignatureDate, isCuadro, isDirector, isPrincipalSpecialist])
 
   const templateBlocked =
     !!templateAvailability &&
@@ -411,37 +416,39 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
     setError(null)
 
     const specialDocumentRole = isSpecialDocumentRole(selected?.job)
-            const isPrincipalSpecialist = requiresResolution(selected?.job)
-            const isCuadro = selected?.job?.is_cuadro === true
-            const isDirector = isDirectorJob(selected?.job)
+    const isPrincipalSpecialist = requiresResolution(selected?.job)
+    const isCuadro = isCuadroJob(selected?.job)
+    const isDirector = isDirectorJob(selected?.job)
+    const isCuadroOrDirector = isCuadro || isDirector
 
     // Reglas del dominio: persona, puesto, fecha, vigencia del contrato, condiciones
     // formalizadas, preparación contractual, plantilla documental y representante.
     const invalid = validateHireInput({
-          hasCandidate: !!selectedCandidate,
-          positionId,
-          hireDate,
-          resolutionDocument: isPrincipalSpecialist,
-          skipsContractTerms: isCuadro || isDirector,
-          contractTypeId: isCuadro || isDirector ? null : contractTypeId,
-          signatureDate: isCuadro || isDirector ? null : signatureDate,
-          formalization: {
-            representativeAssignmentId: isCuadro || isDirector ? null : representativeAssignmentId,
-            signatureDate: isCuadro || isDirector ? null : signatureDate,
-            signaturePlace: isCuadro || isDirector ? null : signaturePlace,
-            paymentMethodId: isCuadro || isDirector ? null : paymentMethodId,
-            paymentScheduleText: isCuadro || isDirector ? null : paymentSchedule,
-            hasInvalidComponents: isCuadro || isDirector ? false : hasInvalidComponent(components),
-            blocking: (pending || EMPTY_FORMALIZATION_PENDING).blocking,
-          },
-          readiness,
-          templateBlockedMessage: templateBlocked
-            ? missingContractTemplateMessage(selectedType?.name || null)
-            : null,
-          isDetermined: isCuadro || isDirector ? false : isDetermined,
-          contractStartDate: isCuadro || isDirector ? null : contractStartDate,
-          contractEndDate: isCuadro || isDirector ? null : contractEndDate,
-        })
+      hasCandidate: !!selectedCandidate,
+      positionId,
+      hireDate,
+      resolutionDocument: isPrincipalSpecialist,
+      skipsContractTerms: isCuadroOrDirector,
+      contractTypeId: isCuadroOrDirector ? null : contractTypeId,
+      signatureDate: isCuadroOrDirector ? null : signatureDate,
+      formalization: {
+        representativeAssignmentId: isCuadroOrDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadroOrDirector ? null : signatureDate,
+        signaturePlace: isCuadroOrDirector ? null : signaturePlace,
+        paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
+        hasInvalidComponents: isCuadroOrDirector ? false : hasInvalidComponent(components),
+        blocking: (pending || EMPTY_FORMALIZATION_PENDING).blocking,
+      },
+      readiness: isCuadroOrDirector ? null : readiness,
+      templateBlockedMessage:
+        !isCuadroOrDirector && templateBlocked
+          ? missingContractTemplateMessage(selectedType?.name || null)
+          : null,
+      isDetermined: isCuadroOrDirector ? false : isDetermined,
+      contractStartDate: isCuadroOrDirector ? null : contractStartDate,
+      contractEndDate: isCuadroOrDirector ? null : contractEndDate,
+    })
     if (invalid) {
       setError(invalid)
       return
@@ -525,17 +532,17 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
         positionId,
         hireDate,
         notes,
-        contractTypeId,
-        contractStartDate,
-        contractEndDate,
-        isDetermined,
-        specialDocumentRole,
-        representativeAssignmentId,
-        signatureDate,
-        signaturePlace,
-        paymentMethodId,
-        paymentScheduleText: paymentSchedule,
-        compensationComponents: buildComponentsPayload(components),
+        contractTypeId: isCuadroOrDirector ? null : contractTypeId,
+        contractStartDate: isCuadroOrDirector ? null : contractStartDate,
+        contractEndDate: isCuadroOrDirector ? null : contractEndDate,
+        isDetermined: isCuadroOrDirector ? false : isDetermined,
+        specialDocumentRole: specialDocumentRole || isCuadroOrDirector,
+        representativeAssignmentId: isCuadroOrDirector ? null : representativeAssignmentId,
+        signatureDate: isCuadroOrDirector ? null : signatureDate,
+        signaturePlace: isCuadroOrDirector ? null : signaturePlace,
+        paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
+        paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
+        compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
       })
       const workerId = outcome.workerId || undefined
 
@@ -655,8 +662,16 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
           </DialogTitle>
           <DialogDescription>
             {positionFixed
-              ? "Seleccione la persona que ocupará el puesto, el tipo de contrato y la fecha de incorporación."
-              : "Se creará la asignación del puesto y el contrato laboral correspondiente."}
+              ? isPrincipalSpecialist
+                ? "Seleccione la persona que ocupará el puesto y complete la Resolución correspondiente."
+                : isCuadro || isDirector
+                  ? "Seleccione la persona que ocupará el puesto y la fecha de incorporación (sin contrato ni firma)."
+                  : "Seleccione la persona que ocupará el puesto, el tipo de contrato y la fecha de incorporación."
+              : isPrincipalSpecialist
+                ? "Se creará la asignación del puesto y la Resolución sustitutiva correspondiente."
+                : isCuadro || isDirector
+                  ? "Se creará la asignación del puesto y el movimiento de nómina de alta, sin contrato ni firma."
+                  : "Se creará la asignación del puesto y el contrato laboral correspondiente."}
           </DialogDescription>
         </DialogHeader>
 
@@ -756,9 +771,11 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
           <SiteCorpAlert type="info">
             <span className="flex items-start gap-2">
               <RefreshCw className="mt-0.5 h-4 w-4 shrink-0" />
-              Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se
-              creará un nuevo período laboral y un nuevo contrato, conservando su trayectoria y
-              documentos.
+              {isCuadro || isDirector
+                ? "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral sin contrato ni firma, conservando su trayectoria y documentos."
+                : isPrincipalSpecialist
+                  ? "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral y una nueva Resolución, conservando su trayectoria y documentos."
+                  : "Esta persona fue trabajador anteriormente. Se reincorporará con el mismo expediente: se creará un nuevo período laboral y un nuevo contrato, conservando su trayectoria y documentos."}
             </span>
           </SiteCorpAlert>
         )}
@@ -1137,7 +1154,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
                         (isPrincipalSpecialist
                           ? !resolutionValues || !resolutionValues.valid
                           : isCuadro || isDirector
-                            ? false
+                            ? !hireDate
                             : !contractTypeId ||
                               !signatureDate ||
                               !signaturePlace.trim() ||

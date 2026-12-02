@@ -356,27 +356,42 @@ export const TRANSITION_MOVEMENT_DOCUMENT: Record<
 // ---------------------------------------------------------------------------
 
 interface JobDocumentRole {
-  is_cuadro?: boolean
-  is_principal_specialist?: boolean
+  is_cuadro?: boolean | null
+  is_principal_specialist?: boolean | null
+  occupational_category?: { code?: string | null } | null
 }
 
 /** El Cargo destino se documenta con una RESOLUCIÓN, nunca con un contrato. */
 export const requiresResolution = (job: JobDocumentRole | null | undefined): boolean =>
   job?.is_principal_specialist === true
 
+/** ¿El cargo es Cuadro (por flag is_cuadro o categoría ocupacional CUADRO / CUADRO_DIRECTIVO)? */
+export const isCuadroJob = (
+  job: JobDocumentRole | null | undefined
+): boolean => {
+  if (!job) return false
+  if (job.is_cuadro === true) return true
+  const code = (job.occupational_category?.code ?? "").trim().toUpperCase()
+  return code === "CUADRO" || code === "CUADRO_DIRECTIVO"
+}
+
 /**
  * Cargo Cuadro o Especialista Principal: el alta no genera contrato ni documento
  * contractual alguno; la trayectoria del trabajador concluye ahí.
  */
 export const isSpecialDocumentRole = (job: JobDocumentRole | null | undefined): boolean =>
-  job?.is_cuadro === true || job?.is_principal_specialist === true
+  isCuadroJob(job) || job?.is_principal_specialist === true
 
 /** Identificador del cargo de Director (categoría ocupacional "Cuadro Directivo"). */
 export const DIRECTOR_CATEGORY_CODE = "CUADRO_DIRECTIVO"
 
 /** ¿El cargo es Director (Cuadro Directivo)? */
-export const isDirectorJob = (job: { occupational_category?: { code?: string | null } | null } | null | undefined): boolean =>
-  job?.occupational_category?.code === DIRECTOR_CATEGORY_CODE
+export const isDirectorJob = (
+  job: { occupational_category?: { code?: string | null } | null } | null | undefined
+): boolean => {
+  const code = (job?.occupational_category?.code ?? "").trim().toUpperCase()
+  return code === DIRECTOR_CATEGORY_CODE || code === "CUADRO"
+}
 
 // ---------------------------------------------------------------------------
 // Preparación contractual: etiquetas y mensaje humano
@@ -525,16 +540,16 @@ export interface HireValidationInput {
   resolutionDocument: boolean
   /** Cargo Cuadro o Especialista Principal: no exige tipo de contrato ni plantilla. */
   skipsContractTerms: boolean
-  contractTypeId: string
-  signatureDate: string
+  contractTypeId?: string | null
+  signatureDate?: string | null
   formalization: ContractFormalizationInput
   /** Preparación contractual evaluada por el backend. */
   readiness: ReadinessResult | null
   /** Mensaje de plantilla documental ausente, si el cargo exige contrato. */
   templateBlockedMessage: string | null
   isDetermined: boolean
-  contractStartDate: string
-  contractEndDate: string
+  contractStartDate?: string | null
+  contractEndDate?: string | null
 }
 
 export function validateHireInput(input: HireValidationInput): string | null {
@@ -542,6 +557,7 @@ export function validateHireInput(input: HireValidationInput): string | null {
   if (!input.positionId) return "Selecciona un puesto."
   if (!input.hireDate) return "La fecha de incorporación es obligatoria."
   if (input.resolutionDocument) return null
+  if (input.skipsContractTerms) return null
 
   if (!input.skipsContractTerms) {
     if (!input.contractTypeId) return "Selecciona un tipo de contrato."
@@ -565,7 +581,7 @@ export function validateHireInput(input: HireValidationInput): string | null {
 
   return validateContractEndDate({
     isDetermined: input.isDetermined,
-    endDate: input.contractEndDate,
+    endDate: input.contractEndDate || "",
     startDate: input.contractStartDate || input.hireDate,
     requiredMessage: "El contrato por tiempo determinado requiere una fecha final.",
     orderMessage: "La fecha final del contrato debe ser posterior a su inicio.",
@@ -584,12 +600,14 @@ export interface ReincorporationValidationInput {
    * condiciones del contrato NO aplican (las valida el formulario de Resolución).
    */
   resolutionDocument: boolean
-  contractTypeId: string
-  signatureDate: string
+  /** Cargo Cuadro o Especialista Principal: no exige tipo de contrato ni plantilla. */
+  skipsContractTerms?: boolean
+  contractTypeId?: string | null
+  signatureDate?: string | null
   formalization: ContractFormalizationInput
   isDetermined: boolean
-  contractStartDate: string
-  contractEndDate: string
+  contractStartDate?: string | null
+  contractEndDate?: string | null
 }
 
 const formatIsoToDisplay = (iso: string): string => {
@@ -606,6 +624,7 @@ export function validateReincorporationInput(
     return `La fecha de reincorporación debe ser posterior al fin del período laboral anterior (${formatIsoToDisplay(input.lastSeparationDate)}).`
   }
   if (input.resolutionDocument) return null
+  if (input.skipsContractTerms) return null
 
   if (!input.contractTypeId) return "Selecciona un tipo de contrato."
   if (!input.signatureDate) return "La fecha de firma del contrato es obligatoria."
@@ -848,6 +867,8 @@ export function validateWorkerPersonalData(
 export interface WorkerRegistrationValidationInput {
   positionId: string
   positionAvailable: boolean
+  /** Cargo Cuadro: no exige contrato, firma ni condiciones contractuales. */
+  skipsContractTerms?: boolean
   contractTypeId: string
   isDetermined: boolean
   contractStartDate: string
@@ -867,6 +888,7 @@ export function validateWorkerRegistrationInput(
   if (!input.positionAvailable) {
     return "El puesto seleccionado ya no tiene plazas disponibles. Selecciona otro puesto."
   }
+  if (input.skipsContractTerms) return null
   if (!input.contractTypeId) return "Debes seleccionar un tipo de contrato"
   if (input.isDetermined && !input.contractEndDate) {
     return "El contrato por tiempo determinado requiere una fecha de fin"

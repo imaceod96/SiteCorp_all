@@ -17,6 +17,7 @@ interface PendingContractDocumentsBannerProps {
   entityId: string | null | undefined
   canManage?: boolean
   onResolved?: () => void
+  onCountChange?: (count: number) => void
 }
 
 /**
@@ -28,17 +29,25 @@ export const PendingContractDocumentsBanner: React.FC<PendingContractDocumentsBa
   entityId,
   canManage = true,
   onResolved,
+  onCountChange,
 }) => {
   const [rows, setRows] = React.useState<PendingContractDocumentRow[]>([])
   const [retryingId, setRetryingId] = React.useState<string | null>(null)
+  const onCountChangeRef = React.useRef(onCountChange)
+
+  React.useEffect(() => {
+    onCountChangeRef.current = onCountChange
+  }, [onCountChange])
 
   const load = React.useCallback(async () => {
     if (!entityId) {
       setRows([])
+      onCountChangeRef.current?.(0)
       return
     }
     const list = await fetchPendingContractDocuments(entityId)
     setRows(list)
+    onCountChangeRef.current?.(list.length)
   }, [entityId])
 
   React.useEffect(() => {
@@ -119,8 +128,9 @@ export const PendingContractDocumentsBanner: React.FC<PendingContractDocumentsBa
               Documentos pendientes de generar ({rows.length})
             </h3>
             <p className="text-xs text-muted-foreground">
-              Estado en tiempo real de la cola de generación documental (contratos, anexos,
-              resoluciones, movimientos de nómina, vacaciones y certificados médicos).
+              Documentos individuales pendientes por generar (contratos, anexos, resoluciones,
+              movimientos de nómina, vacaciones y certificados médicos). Una vez generados
+              desaparecerán automáticamente de esta lista.
             </p>
           </div>
 
@@ -173,7 +183,9 @@ export const PendingContractDocumentsBanner: React.FC<PendingContractDocumentsBa
                           ? "Error al generar"
                           : isMissingTemplate
                             ? "Falta plantilla"
-                            : "Generando documento…"}
+                            : isRetrying || row.document_status === "GENERANDO"
+                              ? "Generando documento…"
+                              : "Pendiente por generar"}
                       </SiteCorpStatusBadge>
                     </div>
                     <p className="text-xs text-muted-foreground">

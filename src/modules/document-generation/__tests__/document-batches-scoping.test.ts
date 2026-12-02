@@ -1,3 +1,4 @@
+import fs from "fs"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { eqMock, orMock, orderMock, rpcMock, selectMock, fromMock } = vi.hoisted(() => {
@@ -85,5 +86,27 @@ describe("QA #1 — Aislamiento por entidad en Documentos pendientes", () => {
       p_event_id: "event-1",
       p_entity_id: "entity-qa-ficticia",
     })
+  })
+
+  it("Los documentos individuales pendientes se muestran en Documentos pendientes (y no en Resumen), dejando allí también los ZIP masivos", () => {
+    const entitySummarySource = fs.readFileSync(
+      "src/modules/entity-summary/presentation/pages/EntitySummary.tsx",
+      "utf8"
+    )
+    const pendingDocsSource = fs.readFileSync(
+      "src/modules/document-generation/presentation/pages/EntityPendingDocuments.tsx",
+      "utf8"
+    )
+    const contractDocsRepoSource = fs.readFileSync(
+      "src/modules/contracts/infrastructure/contract-documents.repository.ts",
+      "utf8"
+    )
+
+    expect(entitySummarySource).not.toContain("PendingContractDocumentsBanner")
+    expect(pendingDocsSource).toContain("PendingContractDocumentsBanner")
+    expect(pendingDocsSource).toContain("Lotes masivos (ZIP)")
+    expect(contractDocsRepoSource).toContain(
+      '.in("status", ["PENDIENTE", "GENERANDO", "ERROR", "SIN_PLANTILLA"])'
+    )
   })
 })

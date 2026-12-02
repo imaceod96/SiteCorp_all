@@ -44,6 +44,11 @@ import {
   OrganizationEntityDialog,
 } from "@/modules/organization-structure/presentation/components/organization-entity-dialog"
 import {
+  loadEntityPlansMap,
+  SITECORP_PLAN_CHANGED_EVENT,
+  type EntityPlan,
+} from "@/modules/entity-plans"
+import {
   Building2,
   ChevronDown,
   ChevronRight,
@@ -158,6 +163,9 @@ const Organizations = () => {
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   const [canDeleteCompanyClients, setCanDeleteCompanyClients] = React.useState(false)
   const [canEnterEntityWorkspace, setCanEnterEntityWorkspace] = React.useState(isPlatformSuperAdmin)
+  const [canAccessEntityPlans, setCanAccessEntityPlans] = React.useState(isPlatformSuperAdmin)
+  const [plansByEntityId, setPlansByEntityId] = React.useState<Record<string, EntityPlan>>({})
+  const [plansLoaded, setPlansLoaded] = React.useState(false)
   
     const loadData = React.useCallback(async () => {
     try {
@@ -167,15 +175,18 @@ const Organizations = () => {
       // Es una lectura de LISTA: no se sustituye por lecturas unitarias. Los clientes
       // los devuelve su dominio y las entidades el de estructura organizativa (con el
       // alias de la columna del cliente propietario ya resuelto).
-      const [companyClientList, entityRows] = await Promise.all([
+      const [companyClientList, entityRows, plansMap] = await Promise.all([
         loadCompanyClients(),
         loadVisibleEntities(),
+        loadEntityPlansMap().catch(() => ({}) as Record<string, EntityPlan>),
       ])
 
       const companyClientRows = companyClientList.map(toCompanyClientRecord)
 
       setCompanyClients(companyClientRows)
       setEntities(entityRows)
+      setPlansByEntityId(plansMap)
+      setPlansLoaded(true)
       setExpanded((current) => {
         if (Object.keys(current).length > 0) return current
         return entityRows.reduce<Record<string, boolean>>((map, entity) => {
@@ -195,6 +206,21 @@ const Organizations = () => {
   }, [loadData])
 
   React.useEffect(() => {
+    const handlePlanChanged = () => {
+      void loadEntityPlansMap()
+        .then((map) => {
+          setPlansByEntityId(map)
+          setPlansLoaded(true)
+        })
+        .catch(() => undefined)
+    }
+    window.addEventListener(SITECORP_PLAN_CHANGED_EVENT, handlePlanChanged)
+    return () => {
+      window.removeEventListener(SITECORP_PLAN_CHANGED_EVENT, handlePlanChanged)
+    }
+  }, [])
+
+  React.useEffect(() => {
     const checkPermissions = async () => {
       // Los CÓDIGOS DE PERMISO son el contrato del backend: no se traducen aquí.
       const [
@@ -204,6 +230,8 @@ const Organizations = () => {
         settingsManage,
         modulesView,
         modulesManage,
+        plansView,
+        plansManage,
       ] = await Promise.all([
         hasPlatformPermission("organizations.delete"),
         hasPlatformPermission("tenants.delete"),
@@ -211,6 +239,8 @@ const Organizations = () => {
         hasPlatformPermission("entity_settings.manage"),
         hasPlatformPermission("entity_modules.view"),
         hasPlatformPermission("entity_modules.manage"),
+        hasPlatformPermission("entity_plans.view"),
+        hasPlatformPermission("entity_plans.manage"),
       ])
 
       setCanDeleteEntities(entitiesPermission)
@@ -218,6 +248,7 @@ const Organizations = () => {
       setCanEnterEntityWorkspace(
         isPlatformSuperAdmin || settingsView || settingsManage || modulesView || modulesManage
       )
+      setCanAccessEntityPlans(isPlatformSuperAdmin || plansView || plansManage)
     }
 
     checkPermissions()
@@ -575,9 +606,34 @@ const Organizations = () => {
                             <Plus className="mr-1 h-3.5 w-3.5" /> UEB
                           </SiteCorpButton>
                         )}
-                        {/* Gestionar solo existe cuando la entidad es Cuenta SiteCorp y el usuario tiene acceso interno */}
+                        {/* Plan inicial destacado cuando es Cuenta SiteCorp sin configuración previa */}
+                        {entity.is_sitecorp_account &&
+                          plansLoaded &&
+                          !plansByEntityId[entity.id] &&
+                          canAccessEntityPlans && (
+                            <SiteCorpButton
+                              type="button"
+                              size="sm"
+                              className="border-transparent bg-sitecorp-secondary-orange text-white shadow-sm hover:bg-sitecorp-secondary-orange/90"
+                              onClick={() => navigate(`/admin/plans?entityId=${entity.id}`)}
+                            >
+                              <Layers className="mr-1 h-3.5 w-3.5" /> Plan
+                            </SiteCorpButton>
+                          )}
+                        {/* Gestionar solo existe cuando la entidad es Cuenta SiteCorp y queda deshabilitado hasta configurar su primer plan */}
                         {entity.is_sitecorp_account && canEnterEntityWorkspace && (
-                          <SiteCorpButton size="sm" variant="outline" onClick={() => enterEntity(entity)}>
+                          <SiteCorpButton
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!plansLoaded || !plansByEntityId[entity.id]}
+                            title={
+                              plansLoaded && !plansByEntityId[entity.id]
+                                ? "Configura el plan inicial de esta entidad antes de gestionarla."
+                                : undefined
+                            }
+                            onClick={() => enterEntity(entity)}
+                          >
                             <LogIn className="mr-1 h-3.5 w-3.5" /> Gestionar
                           </SiteCorpButton>
                         )}
