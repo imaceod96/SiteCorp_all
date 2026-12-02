@@ -64,6 +64,7 @@ export async function fetchEntityVacationOverview(entityId: string): Promise<Vac
     projected_balance: Number(row.projected_balance) || 0,
     scheduled_future_days: Number(row.scheduled_future_days) || 0,
     reconciliation_required: !!row.reconciliation_required,
+    has_half_day_saturday: !!row.has_half_day_saturday,
   }))
 }
 
@@ -103,6 +104,7 @@ export async function fetchWorkerVacationSummary(
     reconciliation_required: !!s.reconciliation_required,
     unassigned_movements: Number(s.unassigned_movements) || 0,
     unassigned_days: Number(s.unassigned_days) || 0,
+    has_half_day_saturday: !!s.has_half_day_saturday,
   }
 }
 

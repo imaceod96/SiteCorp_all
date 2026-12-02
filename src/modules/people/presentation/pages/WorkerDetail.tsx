@@ -563,6 +563,7 @@ const WorkerDetail = () => {
       municipality: editForm.municipality || null,
       phone: editForm.phone || null,
       email: editForm.email || null,
+      political_affiliation: editForm.political_affiliation || null,
     }
 
     try {
@@ -958,6 +959,10 @@ const WorkerDetail = () => {
                     ? maritalStatuses.find(m => m.id === worker.marital_status_id)?.name
                     : "—"}
                 </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Afiliación política</dt>
+                <dd className="text-sm text-ink">{worker.political_affiliation || "—"}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Nivel educacional</dt>
@@ -2031,17 +2036,30 @@ const WorkerDetail = () => {
                 </SiteCorpSelect>
               </div>
               <div className="space-y-2">
-                <Label>Nivel educacional</Label>
+                <Label>Afiliación política</Label>
                 <SiteCorpSelect
-                  value={editForm.education_level_id || ""}
-                  onValueChange={(v) => setEditForm(f => ({ ...f, education_level_id: v }))}
+                  value={editForm.political_affiliation || ""}
+                  onValueChange={(v) => setEditForm(f => ({ ...f, political_affiliation: v }))}
                 >
                   <option value="">Seleccionar</option>
-                  {educationLevels.map(e => (
-                    <option key={e.id} value={e.id}>{e.name}</option>
-                  ))}
+                  <option value="PCC">PCC</option>
+                  <option value="UJC">UJC</option>
+                  <option value="Ninguna">Ninguna</option>
                 </SiteCorpSelect>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Nivel educacional</Label>
+              <SiteCorpSelect
+                value={editForm.education_level_id || ""}
+                onValueChange={(v) => setEditForm(f => ({ ...f, education_level_id: v }))}
+              >
+                <option value="">Seleccionar</option>
+                {educationLevels.map(e => (
+                  <option key={e.id} value={e.id}>{e.name}</option>
+                ))}
+              </SiteCorpSelect>
             </div>
 
             <div className="space-y-2">

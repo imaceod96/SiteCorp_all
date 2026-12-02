@@ -76,6 +76,7 @@ const WorkerVacationsTab = ({
         full_name: activeContractLabel ? `${workerName} · ${activeContractLabel}` : workerName,
         balance: data?.summary.balance ?? 0,
         assignmentId,
+        hasHalfDaySaturday: data?.summary.has_half_day_saturday ?? false,
       },
     ],
     [workerId, assignmentId, workerName, activeContractLabel, data]
@@ -182,6 +183,7 @@ const WorkerVacationsTab = ({
         preselectedWorkerName={workerOptions[0]?.full_name ?? workerName}
         preselectedBalance={data.summary.balance}
         preselectedAssignmentId={assignmentId}
+        preselectedHasHalfDaySaturday={data.summary.has_half_day_saturday}
         onSuccess={() => query.refetch()}
       />
     </div>

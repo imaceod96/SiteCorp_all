@@ -23,32 +23,40 @@ export const formatVacationDays = (value: number | null | undefined): string =>
 
 /**
  * Previsualización de consumo (SIN tocar la BD): días naturales, domingos y días a
- * descontar. Réplica EXACTA de la regla backend (`charged = natural − domingos`,
- * `1 ≤ natural ≤ 15`), usada solo para el diálogo; la validación definitiva es del
- * backend.
+ * descontar. Réplica de la regla backend: domingos no computan y sábados de puesto
+ * con jornada <= 4 horas cuentan como media jornada (0,5 días).
  */
-export function previewVacationConsumption(startDate: string, endDate: string): {
+export function previewVacationConsumption(
+  startDate: string,
+  endDate: string,
+  hasHalfDaySaturday?: boolean
+): {
   naturalDays: number
   sundays: number
+  saturdays: number
   chargedDays: number
   valid: boolean
 } {
-  if (!startDate || !endDate) return { naturalDays: 0, sundays: 0, chargedDays: 0, valid: false }
+  if (!startDate || !endDate) return { naturalDays: 0, sundays: 0, saturdays: 0, chargedDays: 0, valid: false }
   const start = new Date(`${startDate}T00:00:00Z`)
   const end = new Date(`${endDate}T00:00:00Z`)
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
-    return { naturalDays: 0, sundays: 0, chargedDays: 0, valid: false }
+    return { naturalDays: 0, sundays: 0, saturdays: 0, chargedDays: 0, valid: false }
   }
   const naturalDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1
   let sundays = 0
+  let saturdays = 0
   for (let i = 0; i < naturalDays; i += 1) {
     const day = new Date(start.getTime() + i * 86400000).getUTCDay()
     if (day === 0) sundays += 1
+    if (day === 6) saturdays += 1
   }
+  const chargedDays = naturalDays - sundays - (hasHalfDaySaturday ? saturdays * 0.5 : 0)
   return {
     naturalDays,
     sundays,
-    chargedDays: naturalDays - sundays,
+    saturdays,
+    chargedDays,
     valid:
       naturalDays >= VACATION_MIN_NATURAL_DAYS && naturalDays <= VACATION_MAX_NATURAL_DAYS,
   }

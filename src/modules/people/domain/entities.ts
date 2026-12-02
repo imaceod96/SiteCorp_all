@@ -1044,6 +1044,7 @@ export interface WorkerExpedienteInput {
   municipality: string | null
   phone: string | null
   email: string | null
+  political_affiliation?: string | null
   /** Solo la edición del expediente desde el alta (`WorkerForm`) modifica la fecha de incorporación. */
   hire_date?: string | null
 }
@@ -1070,6 +1071,7 @@ export interface NewWorkerInput {
     municipality: string
     phone: string
     email: string
+    political_affiliation?: string
   }
   positionId: string
   hireDate: string

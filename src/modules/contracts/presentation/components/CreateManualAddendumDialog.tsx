@@ -71,12 +71,12 @@ const numberText = (value: string): string => {
 }
 
 const sameComponents = (
-  a: { component_type: string; description: string; amount: number }[],
-  b: { component_type: string; description: string; amount: number }[]
+  a: { component_type: string; description: string; amount?: number }[],
+  b: { component_type: string; description: string; amount?: number }[]
 ): boolean => {
   if (a.length !== b.length) return false
-  const key = (row: { component_type: string; description: string; amount: number }) =>
-    `${row.component_type}|${row.description.trim()}|${Number(row.amount).toFixed(2)}`
+  const key = (row: { component_type: string; description: string }) =>
+    `${row.component_type}|${row.description.trim()}`
   const left = a.map(key).sort()
   const right = b.map(key).sort()
   return left.every((value, index) => value === right[index])
@@ -257,18 +257,20 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
       })
     }
 
-    // Conceptos retributivos: el backend registra sus filas y recalcula el total
+    // Conceptos retributivos: el backend registra sus descripciones
     if (componentsChanged) {
-      const previousTotal = baseComponents.reduce((total, row) => total + Number(row.amount), 0)
-      const newTotal = componentsTotal(components)
       const previousByType = (type: string) =>
         baseComponents
           .filter((row) => row.component_type === type)
-          .reduce((total, row) => total + Number(row.amount), 0)
+          .map((row) => row.description.trim())
+          .filter(Boolean)
+          .join(", ") || "No aplica"
       const newByType = (type: string) =>
         componentsPayload
           .filter((row) => row.component_type === type)
-          .reduce((total, row) => total + Number(row.amount), 0)
+          .map((row) => row.description.trim())
+          .filter(Boolean)
+          .join(", ") || "No aplica"
 
       const typeRows: { code: string; order: number }[] = [
         { code: "ADDITIONAL_PAYMENT", order: 13 },
@@ -282,26 +284,13 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
         if (before === after) return
         rows.push({
           field_code: row.code,
-          old_value: String(before),
-          new_value: String(after),
-          old_display_value: formatContractMoney(before, currency),
-          new_display_value: formatContractMoney(after, currency),
+          old_value: before,
+          new_value: after,
+          old_display_value: before,
+          new_display_value: after,
           display_order: row.order,
         })
       })
-
-      const beforeTotal = (formalized?.salary_amount ?? 0) + previousTotal
-      const afterTotal = (formalized?.salary_amount ?? 0) + newTotal
-      if (beforeTotal !== afterTotal) {
-        rows.push({
-          field_code: "TOTAL_COMPENSATION",
-          old_value: String(beforeTotal),
-          new_value: String(afterTotal),
-          old_display_value: formatContractMoney(beforeTotal, currency),
-          new_display_value: formatContractMoney(afterTotal, currency),
-          display_order: 16,
-        })
-      }
     }
 
     return rows.sort((a, b) => a.display_order - b.display_order)
@@ -314,12 +303,10 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
     weeklyHours,
     monthlyHours,
     workSchedule,
-    components,
     componentsPayload,
     componentsChanged,
     baseComponents,
     formalized,
-    currency,
   ])
 
   const handleSubmit = async () => {
@@ -347,7 +334,7 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
     }
     if (hasInvalidComponent(components)) {
       setError(
-        "Revisa los conceptos retributivos: cada uno necesita descripción e importe válido (mayor o igual que 0)."
+        "Revisa los conceptos retributivos: cada uno necesita una descripción."
       )
       return
     }

@@ -111,6 +111,7 @@ export interface WorkerEditingData {
   municipality: string | null
   phone: string | null
   email: string | null
+  political_affiliation: string | null
   hire_date: string
   employment_status: string
 }
@@ -157,6 +158,7 @@ interface WorkerFormState {
   municipality: string
   phone: string
   email: string
+  political_affiliation: string
   hire_date: string
   has_pre_employment_check: boolean
   has_criminal_record_check: boolean
@@ -183,6 +185,7 @@ const emptyForm: WorkerFormState = {
   municipality: "",
   phone: "",
   email: "",
+  political_affiliation: "",
   hire_date: "",
   has_pre_employment_check: false,
   has_criminal_record_check: false,
@@ -225,6 +228,7 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
           municipality: editingWorker.municipality || "",
           phone: editingWorker.phone || "",
           email: editingWorker.email || "",
+          political_affiliation: editingWorker.political_affiliation || "",
           hire_date: editingWorker.hire_date || "",
           has_pre_employment_check: false,
           has_criminal_record_check: false,

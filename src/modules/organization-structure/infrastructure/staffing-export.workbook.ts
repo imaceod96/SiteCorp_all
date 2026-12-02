@@ -7,7 +7,7 @@ import { buildAnexo14BFileName, formatService } from "../domain/formatters"
 const COLUMN_WIDTHS = [5, 34, 18, 30, 7, 15, 18, 11, 13, 12, 11, 16, 17, 15, 11]
 
 /** Índices (1-based) de las columnas monetarias. */
-const MONEY_COLUMNS = [9, 10, 11, 12, 13, 15]
+const MONEY_COLUMNS = [9, 10, 11, 12, 13, 14, 15]
 
 const CI_COLUMN = 6
 const FIRST_SALARY_COLUMN = 9
@@ -70,7 +70,7 @@ function groupByArea(rows: StaffingExportRow[]): AreaGroup[] {
  * si ningún concepto tiene valor, la celda queda vacía.
  */
 function computeTotal(row: StaffingExportRow): number | null {
-  const components = [row.salary, row.cla_amount, row.academic_amount].filter(
+  const components = [row.salary, row.cla_amount, row.tenure_amount, row.academic_amount].filter(
     (value): value is number => value !== null && value !== undefined
   )
   if (components.length === 0) return null
@@ -222,7 +222,7 @@ export async function buildStaffingWorkbookBlob(
         row.cla_amount,
         null, // Turnos Nocturnos y Mixtos: sin fuente estructural definida todavía.
         row.academic_amount,
-        formatService(row.service_start, meta.generatedAt),
+        row.tenure_amount,
         null, // Otros: pendiente de definición de conceptos.
       ]
 
@@ -255,7 +255,6 @@ export async function buildStaffingWorkbookBlob(
       excelRow.getCell(3).alignment = { vertical: "middle", wrapText: true }
       excelRow.getCell(4).alignment = { vertical: "middle", wrapText: true }
       excelRow.getCell(7).alignment = { vertical: "middle", wrapText: true }
-      excelRow.getCell(14).alignment = { vertical: "middle", horizontal: "center" }
 
       for (let column = 1; column <= LAST_COLUMN; column += 1) {
         excelRow.getCell(column).border = THIN_BORDER
