@@ -10,9 +10,10 @@ describe("Anexo 14B — Exportación con valor monetario de Antigüedad", () => 
     const mockRow: StaffingExportRow = {
       area_id: "area-1",
       area_name: "Dirección",
+      job_id: "job-1",
+      job_name: "Especialista",
       position_id: "pos-1",
       position_name: "Especialista Principal",
-      job_name: "Especialista",
       occupational_category: "Técnicos",
       worker_id: "w-1",
       worker_name: "Juan Pérez López",
@@ -22,10 +23,12 @@ describe("Anexo 14B — Exportación con valor monetario de Antigüedad", () => 
       salary_group_sequence: 15,
       salary: 5000,
       cla_amount: 300,
-      academic_amount: 500,
       tenure_amount: 450,
-      is_covered: true,
-      worker_status: "active",
+      academic_amount: 500,
+      academic_category: null,
+      service_start: "2020-01-01",
+      has_masters_degree: false,
+      has_doctorate_degree: false,
     }
 
     const blob = await buildStaffingWorkbookBlob([mockRow], {
