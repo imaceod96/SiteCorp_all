@@ -171,3 +171,82 @@ export function validateTenureScaleContinuity(
 
   return null
 }
+
+function parseIsoDateParts(value: string | null | undefined): { year: number; month: number; day: number } | null {
+  if (!value) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return { year, month, day }
+}
+
+/**
+ * Calcula los meses completos transcurridos entre `startIso` y `refIso`
+ * usando diferencias de calendario equivalentes a `age(refIso, startIso)` en PostgreSQL.
+ */
+export function completedMonthsBetweenDates(
+  startIso: string | null | undefined,
+  refIso: string | null | undefined
+): number | null {
+  const start = parseIsoDateParts(startIso)
+  const ref = parseIsoDateParts(refIso)
+  if (!start || !ref) return null
+
+  if (
+    start.year > ref.year ||
+    (start.year === ref.year && start.month > ref.month) ||
+    (start.year === ref.year && start.month === ref.month && start.day > ref.day)
+  ) {
+    return null
+  }
+
+  let years = ref.year - start.year
+  let months = ref.month - start.month
+
+  if (months < 0) {
+    years -= 1
+    months += 12
+  }
+
+  if (ref.day < start.day) {
+    months -= 1
+    if (months < 0) {
+      years -= 1
+      months += 12
+    }
+  }
+
+  return years * MONTHS_PER_YEAR + months
+}
+
+/**
+ * Resuelve el importe monetario de la escala de antigüedad aplicable a un trabajador.
+ * Devuelve `null` si la entidad no tiene tramos activos o si no hay fecha válida;
+ * devuelve `0` si hay tramos configurados pero el trabajador aún no alcanza el tramo inicial.
+ */
+export function resolveTenureScaleAmountForWorker(
+  startIso: string | null | undefined,
+  refIso: string | null | undefined,
+  ranges: TenureScaleRange[]
+): number | null {
+  const activeRanges = ranges.filter((r) => r.is_active !== false)
+  if (activeRanges.length === 0) return null
+
+  const totalMonths = completedMonthsBetweenDates(startIso, refIso)
+  if (totalMonths === null) return null
+
+  const matched = activeRanges
+    .filter(
+      (r) =>
+        totalMonths >= Number(r.from_months) &&
+        (r.to_months === null || r.to_months === undefined || totalMonths < Number(r.to_months))
+    )
+    .sort((a, b) => Number(b.from_months) - Number(a.from_months))[0]
+
+  return matched ? Number(matched.amount) : 0
+}
+
