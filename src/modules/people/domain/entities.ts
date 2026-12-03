@@ -986,6 +986,7 @@ export interface WorkerExpediente {
   municipality: string | null
   phone: string | null
   email: string | null
+  political_affiliation?: string | null
   hire_date: string
   employment_start_date: string | null
   employment_status: string
