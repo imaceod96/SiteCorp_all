@@ -1451,7 +1451,15 @@ begin
     end as salary,
     null::numeric as cla_amount,
     CASE
-      WHEN o.worker_id IS NOT NULL AND o.service_start_date IS NOT NULL AND o.service_start_date <= public.cuba_current_date() THEN
+      WHEN o.worker_id IS NOT NULL
+           AND o.service_start_date IS NOT NULL
+           AND o.service_start_date <= public.cuba_current_date()
+           AND EXISTS (
+             SELECT 1
+             FROM public.tenure_payment_scales t0
+             WHERE t0.organization_entity_id = p_entity_id
+               AND t0.is_active = true
+           ) THEN
         COALESCE((
           SELECT t.amount
           FROM public.tenure_payment_scales t

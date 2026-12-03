@@ -64,10 +64,9 @@ function groupByArea(rows: StaffingExportRow[]): AreaGroup[] {
 }
 
 /**
- * TOTAL salarial estructural del registro: suma ÚNICAMENTE los conceptos
- * monetarios realmente disponibles (Escala + CLA + categoría académica).
- * No suma «Años de Servicios» (es tiempo, no importe) y no inventa conceptos:
- * si ningún concepto tiene valor, la celda queda vacía.
+ * TOTAL salarial estructural del registro: suma los conceptos monetarios
+ * realmente disponibles (Escala + CLA + Antigüedad + Categoría académica)
+ * y no inventa conceptos: si ningún concepto tiene valor, la celda queda vacía.
  */
 function computeTotal(row: StaffingExportRow): number | null {
   const components = [row.salary, row.cla_amount, row.tenure_amount, row.academic_amount].filter(

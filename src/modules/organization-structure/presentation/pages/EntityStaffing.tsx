@@ -447,7 +447,8 @@ const EntityStaffing = () => {
     if (!entityId || exporting) return
     setExporting(true)
     try {
-      const rows = exportRows.length > 0 ? exportRows : await fetchStaffingExportRows(entityId)
+      const rows = await fetchStaffingExportRows(entityId)
+      setExportRows(rows)
       if (rows.length === 0) {
         showNotice("info", "Esta entidad todavía no tiene puestos configurados en su plantilla.")
         return
