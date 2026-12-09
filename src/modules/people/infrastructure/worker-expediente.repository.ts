@@ -384,7 +384,7 @@ const toNullableText = (value: string | null | undefined): string | null => {
  * se duplica: si ya existe, el backend lo rechaza y el mensaje lo explica).
  */
 export async function createWorkerWithPosition(input: NewWorkerInput): Promise<string> {
-  const { data, error } = await supabase.rpc("create_worker_with_position", {
+  const params: Record<string, unknown> = {
     p_entity_id: input.entityId,
     p_worker: input.person,
     p_position_id: input.positionId,
@@ -399,7 +399,12 @@ export async function createWorkerWithPosition(input: NewWorkerInput): Promise<s
     p_payment_method_id: toNullableText(input.paymentMethodId),
     p_compensation_components: input.compensationComponents,
     p_payment_schedule_text: toNullableText(input.paymentScheduleText),
-  })
+  }
+  if (toNullableText(input.positionWorkContentId)) {
+    params.p_position_work_content_id = toNullableText(input.positionWorkContentId)
+  }
+
+  const { data, error } = await supabase.rpc("create_worker_with_position", params)
   if (error) throw error
 
   const workerId = (data as { worker_id?: string } | null)?.worker_id

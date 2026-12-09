@@ -32,7 +32,10 @@ import {
   type ContractFormalizationPending,
   type PaymentMethodOption,
 } from "@/modules/contracts"
-import type { PositionScheduleSegment } from "@/modules/organization-structure"
+import {
+  PositionWorkContentSelect,
+  type PositionScheduleSegment,
+} from "@/modules/organization-structure"
 import { DrivingLicenseSelector } from "@/modules/people/presentation/components/DrivingLicenseSelector"
 import { AcademicDegreeCheckboxes } from "@/modules/people/presentation/components/AcademicDegreeCheckboxes"
 // `fetchPersonCatalogs` se publica directamente desde la infraestructura del módulo (catálogos
@@ -263,6 +266,7 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
         }
   )
   const [positionId, setPositionId] = React.useState<string>("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState<string>("")
   const [genders, setGenders] = React.useState<Catalog[]>([])
   const [maritalStatuses, setMaritalStatuses] = React.useState<Catalog[]>([])
   const [educationLevels, setEducationLevels] = React.useState<Catalog[]>([])
@@ -574,6 +578,7 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
           paymentMethodId: isCuadroSelected ? "" : paymentMethodId,
           compensationComponents: isCuadroSelected ? [] : buildComponentsPayload(components),
           paymentScheduleText: isCuadroSelected ? null : paymentSchedule.trim() || null,
+          positionWorkContentId: positionWorkContentId || null,
         }
 
         await createWorkerExpediente({
@@ -933,6 +938,15 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
                 No hay puestos vacantes disponibles. Configura un puesto antes de añadir un trabajador.
               </p>
             )}
+
+            <div className="pt-2">
+              <PositionWorkContentSelect
+                positionId={positionId}
+                value={positionWorkContentId}
+                onChange={(id) => setPositionWorkContentId(id)}
+                disabled={submitting}
+              />
+            </div>
           </div>
         )}
 

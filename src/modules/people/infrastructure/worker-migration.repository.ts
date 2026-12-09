@@ -113,7 +113,8 @@ export async function rpcMigrationCreateSingleWorker(
 export async function rpcLinkWorkerToPosition(
   workerId: string,
   positionId: string,
-  startDate?: string | null
+  startDate?: string | null,
+  positionWorkContentId?: string | null
 ): Promise<WorkerMigrationLinkedWorker> {
   let resolvedStartDate = startDate?.slice(0, 10) || null
 
@@ -138,11 +139,16 @@ export async function rpcLinkWorkerToPosition(
     }
   }
 
-  const { data, error } = await supabase.rpc("link_worker_to_position", {
+  const params: Record<string, unknown> = {
     p_worker_id: workerId,
     p_position_id: positionId,
     p_start_date: resolvedStartDate,
-  })
+  }
+  if (positionWorkContentId?.trim()) {
+    params.p_position_work_content_id = positionWorkContentId.trim()
+  }
+
+  const { data, error } = await supabase.rpc("link_worker_to_position", params)
   if (error) throw error
   return data as WorkerMigrationLinkedWorker
 }

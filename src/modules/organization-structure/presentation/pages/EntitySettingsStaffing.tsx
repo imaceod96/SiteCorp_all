@@ -1445,12 +1445,17 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
                 <dd className="text-sm text-ink">{position.schedule_notes}</dd>
               </div>
             )}
-            {position.work_content && (
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-muted-foreground">Funciones / contenido de trabajo</dt>
-                <dd className="whitespace-pre-line text-sm text-ink">{position.work_content}</dd>
-              </div>
-            )}
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-muted-foreground">Funciones / contenido de trabajo</dt>
+              <dd className="text-sm text-ink">
+                <a
+                  href={`/settings/work-contents?positionId=${position.id}`}
+                  className="font-medium text-sitecorp-primary hover:underline"
+                >
+                  Gestionar perfiles de funciones de este puesto en Ajustes
+                </a>
+              </dd>
+            </div>
           </dl>
         </div>
       )}

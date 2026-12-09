@@ -115,13 +115,17 @@ describe("Resoluciones: r.emp opcional fuera de UEB y funciones en Puesto", () =
     )
   })
 
-  it("mueve work_content fuera de JobForm hacia PositionForm y elimina el menú desplegable de Áreas", () => {
+  it("centraliza work_content en Ajustes (EntitySettingsWorkContents), fuera de JobForm y PositionForm", () => {
     const jobFormSrc = fs.readFileSync(
       "src/modules/organization-structure/presentation/components/JobForm.tsx",
       "utf8"
     )
     const positionFormSrc = fs.readFileSync(
       "src/modules/organization-structure/presentation/components/PositionForm.tsx",
+      "utf8"
+    )
+    const workContentsPageSrc = fs.readFileSync(
+      "src/modules/organization-structure/presentation/pages/EntitySettingsWorkContents.tsx",
       "utf8"
     )
     const resolutionFormSrc = fs.readFileSync(
@@ -135,15 +139,134 @@ describe("Resoluciones: r.emp opcional fuera de UEB y funciones en Puesto", () =
 
     expect(jobFormSrc).not.toContain('name="work_content"')
     expect(jobFormSrc).not.toContain("job-work-content")
-    expect(positionFormSrc).toContain('id="position-work-content"')
-    expect(positionFormSrc).toContain("Funciones / contenido de trabajo")
+    expect(positionFormSrc).not.toContain('id="position-work-content"')
+    expect(workContentsPageSrc).toContain("Funciones / contenido de trabajo")
+    expect(workContentsPageSrc).toContain("createPositionWorkContent")
+    expect(workContentsPageSrc).toContain("updatePositionWorkContent")
 
     expect(resolutionFormSrc).toContain("isUeb && needs(\"r.emp\") && !parentCompany")
     expect(resolutionFormSrc).toContain("{isUeb && (")
+    expect(resolutionFormSrc).toContain("positionWorkContentId")
 
     expect(staffingPageSrc).not.toContain("MoreHorizontal")
     expect(staffingPageSrc).not.toContain("<Popover")
     expect(staffingPageSrc).toContain("<span>Subárea</span>")
     expect(staffingPageSrc).toContain("<span>Editar</span>")
+    expect(staffingPageSrc).toContain("/settings/work-contents")
+  })
+
+  it("resuelve {{c.fun}} desde position.work_content en contratos", () => {
+    const contractData = {
+      document_type: "CONTRACT" as const,
+      contract_id: "c-1",
+      contract_type_code: "INDETERMINADO",
+      contract_type_name: "Tiempo Indeterminado",
+      entity: {
+        name: "Empresa Central",
+        organism: "MINDUS",
+        branch: "Industria",
+        labor_code: "123",
+        address: "Calle 1",
+        province: "La Habana",
+        municipality: "Plaza",
+        revolution_year: "68",
+      },
+      representative: { name: "María López", position: "Directora" },
+      worker: {
+        full_name: "Carlos Gómez",
+        identification: "88010112345",
+        birth_date: "1988-01-01",
+        profession: "Ingeniero",
+        address: "Calle 2",
+        province: "La Habana",
+        municipality: "Plaza",
+      },
+      job: {
+        name: "Especialista",
+        occupational_category: "Técnico",
+        salary_group_sequence: 12,
+      },
+      position: {
+        name: "Especialista A",
+        code: "ESP-A",
+        work_location: "Sede Central",
+        work_content: "Elaborar informes mensuales y atender auditorías.",
+      },
+      schedule: {
+        daily_hours: 8,
+        weekly_hours: 40,
+        monthly_hours: 174,
+        break_minutes: 30,
+        text: "Lunes a Viernes 8:00-16:30",
+      },
+      contract: {
+        type_name: "Tiempo Indeterminado",
+        type_code: "INDETERMINADO",
+        start_date: "2026-12-01",
+        end_date: null,
+        signature_date: "2026-12-01",
+        signature_place: "La Habana",
+        payment_method: "A tiempo",
+        payment_schedule: "Mensual",
+      },
+      compensation: {
+        base_salary: 5500,
+        additional_payments: null,
+        abnormal_conditions_payments: null,
+        other_payments: null,
+        total: 5500,
+        currency: "CUP",
+      },
+      formalized_addendums: [],
+    }
+
+    const resolved = resolveAllDocumentVariables(contractData)
+    expect(resolved.values["c.fun"]).toBe("Elaborar informes mensuales y atender auditorías.")
+
+    const resolvedEmpty = resolveAllDocumentVariables({
+      ...contractData,
+      position: { ...contractData.position, work_content: null },
+    })
+    expect(resolvedEmpty.values["c.fun"]).toBeUndefined()
+  })
+
+  it("organiza Ajustes en 4 grupos, integra PositionWorkContentSelect en el ciclo laboral y mantiene paridad de migración", () => {
+    const settingsSrc = fs.readFileSync(
+      "src/modules/organization-structure/presentation/pages/EntitySettings.tsx",
+      "utf8"
+    )
+    expect(settingsSrc).toContain("Organización y Personal")
+    expect(settingsSrc).toContain("Salarios y Calendario")
+    expect(settingsSrc).toContain("Contratos y Documentación")
+    expect(settingsSrc).toContain("Accesos y Ayuda")
+    expect(settingsSrc).toContain("/settings/work-contents")
+
+    const lifecycleComponents = [
+      "src/modules/people/presentation/components/HireCandidateDialog.tsx",
+      "src/modules/people/presentation/components/WorkerForm.tsx",
+      "src/modules/people/presentation/components/LinkWorkerToPositionDialog.tsx",
+      "src/modules/people/presentation/components/ChangePositionDialog.tsx",
+      "src/modules/people/presentation/components/ReincorporateWorkerDialog.tsx",
+      "src/modules/people/presentation/components/PluriemployContractDialog.tsx",
+    ]
+    for (const filePath of lifecycleComponents) {
+      const src = fs.readFileSync(filePath, "utf8")
+      expect(src, `Expected PositionWorkContentSelect in ${filePath}`).toContain(
+        "PositionWorkContentSelect"
+      )
+      expect(src, `Expected positionWorkContentId in ${filePath}`).toContain(
+        "positionWorkContentId"
+      )
+    }
+
+    const supaMig = fs.readFileSync(
+      "supabase/migrations/20261204000003_position_work_contents_catalog.sql",
+      "utf8"
+    )
+    const dbMig = fs.readFileSync(
+      "src/db/migrations/20261204000003_position_work_contents_catalog.sql",
+      "utf8"
+    )
+    expect(supaMig).toBe(dbMig)
   })
 })

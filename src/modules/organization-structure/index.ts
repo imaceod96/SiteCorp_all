@@ -169,6 +169,22 @@ export {
 export type { PositionHierarchyEntry } from "./infrastructure/positions.repository"
 export { fetchEntityPositionHierarchy } from "./infrastructure/positions.repository"
 
+// --- Funciones / contenido de trabajo por puesto (1:N) ---
+export type {
+  PositionWorkContentItem,
+  PositionWorkContentOption,
+} from "./infrastructure/position-work-contents.repository"
+export {
+  createPositionWorkContent,
+  deletePositionWorkContent,
+  fetchEntityPositionWorkContents,
+  fetchPositionActiveWorkContents,
+  setPositionWorkContentActive,
+  setWorkerAssignmentWorkContentRpc,
+  updatePositionWorkContent,
+} from "./infrastructure/position-work-contents.repository"
+export { PositionWorkContentSelect } from "./presentation/components/PositionWorkContentSelect"
+
 // --- Plantilla operativa: entidad y cargos ---
 export type { EntityStaffingJob } from "./infrastructure/entity-staffing.repository"
 export {

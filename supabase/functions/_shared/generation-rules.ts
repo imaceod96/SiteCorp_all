@@ -219,6 +219,8 @@ const VARIABLE_FIX_HINTS: Record<string, string> = {
   "entity.revolution_year": "Datos contractuales de la entidad",
   "representative.name": "Datos contractuales de la entidad (representantes)",
   "representative.position": "Datos contractuales de la entidad (representantes)",
+  "c.fun": "Ajustes · Funciones / contenido de trabajo",
+  "r.fun": "Ajustes · Funciones / contenido de trabajo",
 }
 
 export const documentVariableHint = (key: string): string | null => VARIABLE_FIX_HINTS[key] ?? null

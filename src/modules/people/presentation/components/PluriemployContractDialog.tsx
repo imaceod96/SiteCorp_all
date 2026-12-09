@@ -19,6 +19,7 @@ import {
   fetchEntityScheduleSegments,
   fetchSalaryValuesForGroups,
   formatSalary,
+  PositionWorkContentSelect,
   resolveApplicableScaleId,
   salaryForGroup,
   type PositionScheduleSegment,
@@ -105,6 +106,7 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
   const [positionId, setPositionId] = React.useState("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
   const [hireDate, setHireDate] = React.useState("")
   const [contractTypeId, setContractTypeId] = React.useState("")
   const [contractStartDate, setContractStartDate] = React.useState("")
@@ -156,6 +158,7 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
   React.useEffect(() => {
     if (!open) return
     setPositionId("")
+    setPositionWorkContentId("")
     setHireDate("")
     setContractTypeId("")
     setContractStartDate("")
@@ -249,6 +252,7 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
         paymentMethodId,
         paymentScheduleText: paymentSchedule,
         compensationComponents: buildComponentsPayload(components),
+        positionWorkContentId: positionWorkContentId || null,
       })
 
       invalidateContractAlertData(queryClient)
@@ -332,6 +336,13 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
               </SiteCorpSelect>
             )}
           </div>
+
+          <PositionWorkContentSelect
+            positionId={positionId}
+            value={positionWorkContentId}
+            onChange={(id) => setPositionWorkContentId(id)}
+            disabled={submitting}
+          />
 
           {selected && (
             <div className="rounded-xl border border-border p-4">

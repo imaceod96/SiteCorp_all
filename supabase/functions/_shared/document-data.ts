@@ -45,6 +45,7 @@ export interface ContractDocumentData {
     name: string | null
     code: string | null
     work_location: string | null
+    work_content?: string | null
   }
   schedule: {
     daily_hours: number | null
