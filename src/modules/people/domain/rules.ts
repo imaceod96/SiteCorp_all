@@ -106,6 +106,61 @@ export const isPendingCandidate = (
   !hasLinkedWorker(candidate) &&
   !index.withAnyWorker.has((candidate.identification ?? "").trim())
 
+/**
+ * Garantiza que dentro de una misma entidad nunca aparezcan dos candidatos con el mismo
+ * carnet de identidad. Si existen varias filas para la misma persona (por ejemplo por una
+ * asignación multi-entidad o metadatos históricos), conserva únicamente la fila canónica:
+ *   1. Prioriza la fila cuya `organization_entity_id` coincide con la entidad consultada.
+ *   2. Luego prioriza una fila ya vinculada a trabajador (`worker_id` / `worker`).
+ *   3. A igualdad de prioridad, conserva la más reciente.
+ */
+export function deduplicateEntityCandidatesByCi<
+  T extends {
+    id: string
+    identification?: string | null
+    organization_entity_id?: string | null
+    worker_id?: string | null
+    worker?: { id?: string | null } | null
+    updated_at?: string | null
+    created_at?: string | null
+  },
+>(rows: T[], entityId: string): T[] {
+  const byKey = new Map<string, T>()
+
+  const score = (row: T): number => {
+    let s = 0
+    if (row.organization_entity_id === entityId) s += 10
+    if (row.worker_id || row.worker?.id) s += 5
+    return s
+  }
+
+  for (const row of rows) {
+    const ci = (row.identification ?? "").trim()
+    const key = ci ? `ci:${ci}` : `id:${row.id}`
+    const existing = byKey.get(key)
+    if (!existing) {
+      byKey.set(key, row)
+      continue
+    }
+
+    const existingScore = score(existing)
+    const candidateScore = score(row)
+    if (candidateScore > existingScore) {
+      byKey.set(key, row)
+      continue
+    }
+    if (candidateScore === existingScore) {
+      const existingTs = existing.updated_at || existing.created_at || ""
+      const candidateTs = row.updated_at || row.created_at || ""
+      if (candidateTs > existingTs) {
+        byKey.set(key, row)
+      }
+    }
+  }
+
+  return Array.from(byKey.values())
+}
+
 /** 2. Trabajador: fila de trabajador con relación laboral vigente. */
 export const isActiveWorker = (worker: { employment_status: string | null }): boolean =>
   worker.employment_status === EMPLOYMENT_STATUS.active

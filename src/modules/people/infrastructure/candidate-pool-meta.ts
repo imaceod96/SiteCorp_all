@@ -1,12 +1,15 @@
 import { supabase } from "@/lib/supabase"
+import { selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
 
 /**
  * Persistencia de metadatos de la Bolsa Global de Candidatos (`area_id` y postulación
  * multi-entidad) sobre `public.candidate_pool_metadata` en Supabase.
  *
- * Incluye caché en memoria con deduplicación de peticiones en vuelo para evitar consultas
- * repetidas al cargar listados de candidatos, y compatibilidad de lectura con registros
- * históricos en `public.candidate_additional_info`.
+ * Regla de aislamiento por cliente (`company_client_id`):
+ *   Cada fila de `candidates` pertenece a un único `company_client_id`, por lo que su
+ *   `entity_ids` en `candidate_pool_metadata` solo puede contener entidades del MISMO
+ *   cliente. Esto evita que un candidato asignado a entidades de distintos clientes
+ *   aparezca duplicado dentro de la misma entidad.
  */
 
 export const AREA_META_PREFIX = "__SITECORP_AREA__:"
@@ -18,10 +21,12 @@ interface PoolMetaSnapshot {
   fetchedAt: number
   areaByCandidateId: Map<string, string>
   entitiesByCandidateId: Map<string, string[]>
+  clientByCandidateId: Map<string, string>
 }
 
 let memorySnapshot: PoolMetaSnapshot | null = null
 let inflightSnapshotPromise: Promise<PoolMetaSnapshot> | null = null
+const entityClientCache = new Map<string, string | null>()
 
 /** Notifica a las vistas activas que la lista de candidatos cambió. */
 export function notifyCandidatesChanged(): void {
@@ -34,6 +39,27 @@ export function notifyCandidatesChanged(): void {
 export function invalidatePoolMetaCache(): void {
   memorySnapshot = null
   inflightSnapshotPromise = null
+}
+
+/** Resuelve y cachea el `company_client_id` (cliente) al que pertenece una entidad. */
+export async function resolveEntityCompanyClientId(entityId: string): Promise<string | null> {
+  if (!entityId) return null
+  if (entityClientCache.has(entityId)) {
+    return entityClientCache.get(entityId) ?? null
+  }
+  try {
+    const { data, error } = await supabase
+      .from("organization_entities")
+      .select(selectQuery(`id, ${selectColumn("clientId")}`))
+      .eq("id", entityId)
+      .maybeSingle()
+    if (error) return null
+    const clientId = (data as { tenant_id?: string | null } | null)?.tenant_id ?? null
+    entityClientCache.set(entityId, clientId)
+    return clientId
+  } catch {
+    return null
+  }
 }
 
 /** Carga en una sola consulta todos los metadatos de bolsa desde Supabase y los mantiene en caché. */
@@ -49,12 +75,13 @@ async function loadPoolMetaSnapshot(forceRefresh = false): Promise<PoolMetaSnaps
   inflightSnapshotPromise = (async () => {
     const areaByCandidateId = new Map<string, string>()
     const entitiesByCandidateId = new Map<string, string[]>()
+    const clientByCandidateId = new Map<string, string>()
 
     try {
       const [metaRes, legacyRes] = await Promise.allSettled([
         supabase
           .from("candidate_pool_metadata")
-          .select("candidate_id, area_id, entity_ids, updated_at")
+          .select("candidate_id, company_client_id, area_id, entity_ids, updated_at")
           .order("updated_at", { ascending: true }),
         supabase
           .from("candidate_additional_info")
@@ -90,9 +117,13 @@ async function loadPoolMetaSnapshot(forceRefresh = false): Promise<PoolMetaSnaps
       if (metaRes.status === "fulfilled" && !metaRes.value.error && metaRes.value.data) {
         for (const row of metaRes.value.data as {
           candidate_id: string
+          company_client_id?: string | null
           area_id?: string | null
           entity_ids?: string[] | null
         }[]) {
+          if (row.company_client_id) {
+            clientByCandidateId.set(row.candidate_id, row.company_client_id)
+          }
           if (row.area_id) {
             areaByCandidateId.set(row.candidate_id, row.area_id)
           } else {
@@ -114,6 +145,7 @@ async function loadPoolMetaSnapshot(forceRefresh = false): Promise<PoolMetaSnaps
       fetchedAt: Date.now(),
       areaByCandidateId,
       entitiesByCandidateId,
+      clientByCandidateId,
     }
     memorySnapshot = snapshot
     inflightSnapshotPromise = null
@@ -133,15 +165,23 @@ export function isInternalCandidateMetaText(text: string | null | undefined): bo
 export async function saveCandidateAreaMeta(
   candidateId: string,
   organizationEntityId: string,
-  areaId: string | null | undefined
+  areaId: string | null | undefined,
+  companyClientId?: string | null
 ): Promise<void> {
   const normalizedAreaId = (areaId ?? "").trim() || null
+  const resolvedClientId =
+    companyClientId ??
+    memorySnapshot?.clientByCandidateId.get(candidateId) ??
+    (await resolveEntityCompanyClientId(organizationEntityId))
 
   if (memorySnapshot) {
     if (normalizedAreaId) {
       memorySnapshot.areaByCandidateId.set(candidateId, normalizedAreaId)
     } else {
       memorySnapshot.areaByCandidateId.delete(candidateId)
+    }
+    if (resolvedClientId) {
+      memorySnapshot.clientByCandidateId.set(candidateId, resolvedClientId)
     }
   }
 
@@ -153,6 +193,7 @@ export async function saveCandidateAreaMeta(
     const { error: upsertErr } = await supabase.from("candidate_pool_metadata").upsert(
       {
         candidate_id: candidateId,
+        ...(resolvedClientId ? { company_client_id: resolvedClientId } : {}),
         organization_entity_id: organizationEntityId,
         area_id: normalizedAreaId,
         entity_ids: existingEntities,
@@ -185,18 +226,27 @@ export async function saveCandidateAreaMeta(
 }
 
 /**
- * Guarda la lista explícita de entidades a las que está postulado un candidato en `public.candidate_pool_metadata`.
- * Un arreglo vacío (`[]`) indica que el candidato está en la Bolsa Global sin entidad asignada.
+ * Guarda la lista explícita de entidades (del mismo cliente) a las que está postulado un
+ * candidato en `public.candidate_pool_metadata`. Un arreglo vacío (`[]`) indica que el
+ * candidato permanece en la Bolsa Global sin entidad asignada en ese cliente.
  */
 export async function saveCandidateEntitiesMeta(
   candidateId: string,
   organizationEntityId: string,
-  entityIds: string[]
+  entityIds: string[],
+  companyClientId?: string | null
 ): Promise<void> {
   const uniqueIds = Array.from(new Set(entityIds.map((id) => id.trim()).filter(Boolean)))
+  const resolvedClientId =
+    companyClientId ??
+    memorySnapshot?.clientByCandidateId.get(candidateId) ??
+    (await resolveEntityCompanyClientId(organizationEntityId))
 
   if (memorySnapshot) {
     memorySnapshot.entitiesByCandidateId.set(candidateId, uniqueIds)
+    if (resolvedClientId) {
+      memorySnapshot.clientByCandidateId.set(candidateId, resolvedClientId)
+    }
   }
 
   try {
@@ -204,6 +254,7 @@ export async function saveCandidateEntitiesMeta(
     const { error: upsertErr } = await supabase.from("candidate_pool_metadata").upsert(
       {
         candidate_id: candidateId,
+        ...(resolvedClientId ? { company_client_id: resolvedClientId } : {}),
         organization_entity_id: organizationEntityId,
         area_id: existingAreaId,
         entity_ids: uniqueIds,
@@ -262,9 +313,13 @@ export async function fetchCandidatesPoolMeta(
 
 /**
  * Obtiene las asignaciones globales de candidatos para saber qué candidatos adicionales
- * están postulados a una entidad o cuáles fueron desasignados de su entidad base.
+ * (del mismo cliente) están postulados a una entidad o cuáles fueron desasignados de su
+ * entidad base.
  */
-export async function fetchEntityPoolCandidateOverrides(entityId: string): Promise<{
+export async function fetchEntityPoolCandidateOverrides(
+  entityId: string,
+  entityCompanyClientId?: string | null
+): Promise<{
   assignedCandidateIds: string[]
   excludedCandidateIds: Set<string>
 }> {
@@ -274,7 +329,10 @@ export async function fetchEntityPoolCandidateOverrides(entityId: string): Promi
   const snapshot = await loadPoolMetaSnapshot()
   for (const [candId, list] of snapshot.entitiesByCandidateId.entries()) {
     if (list.includes(entityId)) {
-      assignedSet.add(candId)
+      const candClientId = snapshot.clientByCandidateId.get(candId)
+      if (!entityCompanyClientId || !candClientId || candClientId === entityCompanyClientId) {
+        assignedSet.add(candId)
+      }
     } else {
       excludedSet.add(candId)
     }

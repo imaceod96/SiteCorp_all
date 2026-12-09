@@ -87,6 +87,7 @@ export {
   buildEmploymentIndex,
   hasLinkedWorker,
   isPendingCandidate,
+  deduplicateEntityCandidatesByCi,
   isActiveWorker,
   isReentryWorker,
   filterUnlinkedCandidates,

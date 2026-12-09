@@ -24,6 +24,7 @@ import CandidateForm from "@/modules/people/presentation/components/CandidateFor
 import {
   CANDIDATES_CHANGED_EVENT,
   fetchCandidatesPoolMeta,
+  invalidatePoolMetaCache,
   notifyCandidatesChanged,
   saveCandidateAreaMeta,
   saveCandidateEntitiesMeta,
@@ -159,6 +160,7 @@ export default function AdminCandidates() {
       setGlobalAreas(dedupAreas)
 
       const validEntityIds = new Set(fetchedEntities.map((e) => e.id))
+      const entityTenantById = new Map(fetchedEntities.map((e) => [e.id, e.tenant_id]))
 
       const mapped: AdminCandidateItem[] = pendingCandidates.map((c) => {
         const resolvedAreaId = poolMeta.areaByCandidateId.get(c.id) ?? c.area_id ?? null
@@ -167,7 +169,11 @@ export default function AdminCandidates() {
         const explicitEntities = poolMeta.entitiesByCandidateId.get(c.id)
         const postulatedEntityIds =
           explicitEntities !== undefined
-            ? explicitEntities.filter((id) => validEntityIds.has(id))
+            ? explicitEntities.filter(
+                (id) =>
+                  validEntityIds.has(id) &&
+                  (!c.tenant_id || entityTenantById.get(id) === c.tenant_id)
+              )
             : validEntityIds.has(c.organization_entity_id)
               ? [c.organization_entity_id]
               : []
@@ -320,6 +326,7 @@ export default function AdminCandidates() {
     try {
       const uniqueTargets = Array.from(new Set(targetEntityIds.filter(Boolean)))
       const primaryRecord = assignModalGroup.records[0]
+      const normalizedCi = (assignModalGroup.identification ?? "").trim()
 
       // 1. Agrupar las entidades seleccionadas por cliente (tenant_id)
       const targetEntitiesByTenant = new Map<string, string[]>()
@@ -327,74 +334,186 @@ export default function AdminCandidates() {
         const ent = entityMap.get(entId)
         if (!ent) continue
         const list = targetEntitiesByTenant.get(ent.tenant_id) || []
-        list.push(entId)
+        if (!list.includes(entId)) list.push(entId)
         targetEntitiesByTenant.set(ent.tenant_id, list)
       }
 
-      // 2. Actualizar todas las filas existentes de este candidato
-      const existingByTenant = new Map<string, AdminCandidateItem>()
-      for (const rec of assignModalGroup.records) {
-        existingByTenant.set(rec.tenant_id, rec)
-        const tenantTargets = targetEntitiesByTenant.get(rec.tenant_id) || []
-        const preferredHostEntityId = tenantTargets[0] || rec.organization_entity_id
+      // 2. Comprobar que la persona no esté ya registrada como trabajador (activo o en reingresos)
+      //    en alguna de las entidades destino (no pueden coexistir dos registros con el mismo CI en una entidad)
+      if (normalizedCi && uniqueTargets.length > 0) {
+        const { data: conflictingWorkers } = await supabase
+          .from("workers")
+          .select("id, organization_entity_id, employment_status")
+          .eq("identification", normalizedCi)
+          .in("organization_entity_id", uniqueTargets)
 
-        if (preferredHostEntityId !== rec.organization_entity_id) {
-          await supabase
-            .from("candidates")
-            .update({
-              organization_entity_id: preferredHostEntityId,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", rec.id)
-        }
+        const existingWorker = (
+          (conflictingWorkers || []) as {
+            id: string
+            organization_entity_id: string
+            employment_status: string | null
+          }[]
+        )[0]
 
-        await saveCandidateEntitiesMeta(rec.id, preferredHostEntityId, uniqueTargets)
-        if (assignModalGroup.area_id) {
-          await saveCandidateAreaMeta(rec.id, preferredHostEntityId, assignModalGroup.area_id)
+        if (existingWorker) {
+          const conflictEntityName =
+            entityMap.get(existingWorker.organization_entity_id)?.name || "la entidad seleccionada"
+          setAssignError(
+            existingWorker.employment_status === "active"
+              ? `Esta persona (CI ${normalizedCi}) ya está registrada como trabajador activo en "${conflictEntityName}". No se puede duplicar en la misma entidad.`
+              : `Esta persona (CI ${normalizedCi}) ya tiene expediente en Reingresos en "${conflictEntityName}". Debe gestionarla desde Reingresos en lugar de duplicarla como candidato.`
+          )
+          return
         }
       }
 
-      // 3. Si se postuló a una entidad de otro cliente donde aún no tenía fila en `candidates`, crearla
-      for (const [tenantId, entIds] of targetEntitiesByTenant.entries()) {
-        if (!existingByTenant.has(tenantId) && entIds.length > 0 && primaryRecord) {
-          const hostEntityId = entIds[0]
-          try {
-            const { insertCandidate } = await import(
-              "@/modules/people/infrastructure/candidate-registration.repository"
-            )
-            const newId = await insertCandidate({
-              companyClientId: tenantId,
-              entityId: hostEntityId,
-              first_name: primaryRecord.first_name,
-              first_surname: primaryRecord.first_surname,
-              second_surname: primaryRecord.second_surname,
-              identification: primaryRecord.identification,
-              birth_date: primaryRecord.birth_date,
-              gender_id: primaryRecord.gender_id,
-              marital_status_id: primaryRecord.marital_status_id,
-              phone: primaryRecord.phone,
-              email: primaryRecord.email,
-              address: primaryRecord.address,
-              municipality: primaryRecord.municipality,
-              province: primaryRecord.province,
-              education_level_id: primaryRecord.education_level_id,
-              specialty: primaryRecord.specialty,
-              area_id: assignModalGroup.area_id,
-              has_masters_degree: Boolean(primaryRecord.has_masters_degree),
-              has_doctorate_degree: Boolean(primaryRecord.has_doctorate_degree),
-              profession_or_trade: primaryRecord.profession_or_trade,
-              skin_color_id: primaryRecord.skin_color_id,
-              political_affiliation: primaryRecord.political_affiliation,
-              is_retired_or_rehired: Boolean(primaryRecord.is_retired_or_rehired),
-              has_disciplinary_measures: Boolean(primaryRecord.has_disciplinary_measures),
-            })
-            await saveCandidateEntitiesMeta(newId, hostEntityId, uniqueTargets)
-          } catch (crossErr) {
-            console.warn("No se pudo crear réplica en otro cliente:", crossErr)
+      // 3. Agrupar las filas existentes por cliente y elegir UNA sola fila canónica por cliente.
+      //    Cada fila solo guarda en `entity_ids` las entidades de SU PROPIO cliente para evitar
+      //    que un mismo candidato aparezca duplicado al abrir una entidad.
+      const recordsByTenant = new Map<string, AdminCandidateItem[]>()
+      for (const rec of assignModalGroup.records) {
+        const list = recordsByTenant.get(rec.tenant_id) || []
+        list.push(rec)
+        recordsByTenant.set(rec.tenant_id, list)
+      }
+
+      const handledTenants = new Set<string>()
+      for (const [tenantId, tenantRecords] of recordsByTenant.entries()) {
+        handledTenants.add(tenantId)
+        const tenantTargets = targetEntitiesByTenant.get(tenantId) || []
+
+        // Preferir la fila que ya reside en una de las entidades objetivo de este cliente
+        const canonical =
+          tenantRecords.find((r) => tenantTargets.includes(r.organization_entity_id)) ||
+          tenantRecords[0]
+        const preferredHostEntityId = tenantTargets[0] || canonical.organization_entity_id
+
+        if (preferredHostEntityId !== canonical.organization_entity_id) {
+          // Verificar que en `preferredHostEntityId` no exista ya otra fila con el mismo CI
+          const collisionInTarget = tenantRecords.some(
+            (r) => r.id !== canonical.id && r.organization_entity_id === preferredHostEntityId
+          )
+          if (!collisionInTarget) {
+            const { error: moveErr } = await supabase
+              .from("candidates")
+              .update({
+                organization_entity_id: preferredHostEntityId,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", canonical.id)
+            if (moveErr) throw moveErr
           }
         }
+
+        await saveCandidateEntitiesMeta(canonical.id, preferredHostEntityId, tenantTargets, tenantId)
+        if (assignModalGroup.area_id) {
+          await saveCandidateAreaMeta(
+            canonical.id,
+            preferredHostEntityId,
+            assignModalGroup.area_id,
+            tenantId
+          )
+        }
+
+        // Cualquier fila secundaria del mismo cliente se deja sin entidades asignadas para
+        // garantizar cero duplicados visibles dentro del cliente.
+        for (const extraRec of tenantRecords) {
+          if (extraRec.id === canonical.id) continue
+          await saveCandidateEntitiesMeta(extraRec.id, extraRec.organization_entity_id, [], tenantId)
+        }
       }
 
+      // 4. Para clientes destino donde el candidato aún no tenía fila en `assignModalGroup.records`,
+      //    primero verificar si ya existe una fila en `candidates` con ese mismo CI en ese cliente
+      //    (para reutilizarla y nunca duplicarla); si no existe, crear una sola fila nueva.
+      for (const [tenantId, entIds] of targetEntitiesByTenant.entries()) {
+        if (handledTenants.has(tenantId) || entIds.length === 0 || !primaryRecord) continue
+        const hostEntityId = entIds[0]
+
+        let existingInTenant: { id: string; organization_entity_id: string; worker_id: string | null } | null =
+          null
+        if (normalizedCi) {
+          const { data: existingRows } = await supabase
+            .from("candidates")
+            .select("id, organization_entity_id, worker_id")
+            .eq("company_client_id", tenantId)
+            .eq("identification", normalizedCi)
+            .order("created_at", { ascending: false })
+
+          const matches = (existingRows || []) as {
+            id: string
+            organization_entity_id: string
+            worker_id: string | null
+          }[]
+          existingInTenant =
+            matches.find((r) => entIds.includes(r.organization_entity_id)) || matches[0] || null
+        }
+
+        if (existingInTenant) {
+          // Si la fila existente ya está vinculada a un trabajador en este cliente, no crear duplicado
+          if (existingInTenant.worker_id) {
+            const entName =
+              entityMap.get(existingInTenant.organization_entity_id)?.name || "la entidad seleccionada"
+            setAssignError(
+              `Esta persona (CI ${normalizedCi}) ya tiene expediente laboral en "${entName}". No se puede duplicar como candidato.`
+            )
+            return
+          }
+
+          if (existingInTenant.organization_entity_id !== hostEntityId) {
+            await supabase
+              .from("candidates")
+              .update({
+                organization_entity_id: hostEntityId,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", existingInTenant.id)
+          }
+          await saveCandidateEntitiesMeta(existingInTenant.id, hostEntityId, entIds, tenantId)
+          if (assignModalGroup.area_id) {
+            await saveCandidateAreaMeta(
+              existingInTenant.id,
+              hostEntityId,
+              assignModalGroup.area_id,
+              tenantId
+            )
+          }
+          continue
+        }
+
+        const { insertCandidate } = await import(
+          "@/modules/people/infrastructure/candidate-registration.repository"
+        )
+        const newId = await insertCandidate({
+          companyClientId: tenantId,
+          entityId: hostEntityId,
+          first_name: primaryRecord.first_name,
+          first_surname: primaryRecord.first_surname,
+          second_surname: primaryRecord.second_surname,
+          identification: primaryRecord.identification,
+          birth_date: primaryRecord.birth_date,
+          gender_id: primaryRecord.gender_id,
+          marital_status_id: primaryRecord.marital_status_id,
+          phone: primaryRecord.phone,
+          email: primaryRecord.email,
+          address: primaryRecord.address,
+          municipality: primaryRecord.municipality,
+          province: primaryRecord.province,
+          education_level_id: primaryRecord.education_level_id,
+          specialty: primaryRecord.specialty,
+          area_id: assignModalGroup.area_id,
+          has_masters_degree: Boolean(primaryRecord.has_masters_degree),
+          has_doctorate_degree: Boolean(primaryRecord.has_doctorate_degree),
+          profession_or_trade: primaryRecord.profession_or_trade,
+          skin_color_id: primaryRecord.skin_color_id,
+          political_affiliation: primaryRecord.political_affiliation,
+          is_retired_or_rehired: Boolean(primaryRecord.is_retired_or_rehired),
+          has_disciplinary_measures: Boolean(primaryRecord.has_disciplinary_measures),
+        })
+        await saveCandidateEntitiesMeta(newId, hostEntityId, entIds, tenantId)
+      }
+
+      invalidatePoolMetaCache()
       notifyCandidatesChanged()
       setAssignModalGroup(null)
       setActionSuccess("Asignación de entidades actualizada correctamente.")

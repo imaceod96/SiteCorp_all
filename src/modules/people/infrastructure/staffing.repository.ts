@@ -1,7 +1,12 @@
 import { supabase } from "@/lib/supabase"
 import { todayIsoInCuba } from "@/utils/cuba-date"
-import { fetchEntityPoolCandidateOverrides } from "./candidate-pool-meta"
+import { selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
+import {
+  fetchEntityPoolCandidateOverrides,
+  resolveEntityCompanyClientId,
+} from "./candidate-pool-meta"
 import { EMPLOYMENT_STATUS } from "../domain/entities"
+import { deduplicateEntityCandidatesByCi } from "../domain/rules"
 import type {
   ContractTypeOption,
   EmploymentLink,
@@ -320,6 +325,10 @@ interface RawHireablePersonRow {
   identification: string
   email: string | null
   phone: string | null
+  organization_entity_id?: string | null
+  tenant_id?: string | null
+  created_at?: string | null
+  updated_at?: string | null
   worker: EmploymentLink[] | EmploymentLink | null
 }
 
@@ -329,21 +338,44 @@ interface RawHireablePersonRow {
  * trabajadora y no se ofrece para contratar. La identidad de persona no se duplica.
  */
 export async function fetchEntityHireablePeople(entityId: string): Promise<HireablePerson[]> {
-  const [{ data, error }, overrides] = await Promise.all([
+  const entityCompanyClientId = await resolveEntityCompanyClientId(entityId)
+  const selectFields = selectQuery(
+    `id, first_name, first_surname, second_surname, identification, email, phone,
+     organization_entity_id, created_at, updated_at, ${selectColumn("clientId")},
+     worker:workers(id, code, employment_status)`
+  )
+
+  const [{ data, error }, overrides, { data: entityWorkersData }] = await Promise.all([
     supabase
       .from("candidates")
-      .select(
-        `id, first_name, first_surname, second_surname, identification, email, phone,
-         worker:workers(id, code, employment_status)`
-      )
+      .select(selectFields)
       .eq("organization_entity_id", entityId)
       .order("first_surname", { ascending: true })
       .order("first_name", { ascending: true }),
-    fetchEntityPoolCandidateOverrides(entityId),
+    fetchEntityPoolCandidateOverrides(entityId, entityCompanyClientId),
+    supabase
+      .from("workers")
+      .select("id, code, employment_status, identification")
+      .eq("organization_entity_id", entityId),
   ])
   if (error) throw error
 
-  const baseRows = ((data as RawHireablePersonRow[] | null) || []).filter(
+  const workerByCi = new Map<string, EmploymentLink>()
+  for (const w of (entityWorkersData as (EmploymentLink & { identification?: string | null })[] | null) ||
+    []) {
+    const ci = (w.identification ?? "").trim()
+    if (!ci) continue
+    const prev = workerByCi.get(ci)
+    if (!prev || w.employment_status === EMPLOYMENT_STATUS.active) {
+      workerByCi.set(ci, {
+        id: w.id,
+        code: w.code,
+        employment_status: w.employment_status,
+      })
+    }
+  }
+
+  const baseRows = ((data as unknown as RawHireablePersonRow[] | null) || []).filter(
     (row) => !overrides.excludedCandidateIds.has(row.id)
   )
   const baseIds = new Set(baseRows.map((r) => r.id))
@@ -353,17 +385,26 @@ export async function fetchEntityHireablePeople(entityId: string): Promise<Hirea
   if (extraIds.length > 0) {
     const { data: extraData } = await supabase
       .from("candidates")
-      .select(
-        `id, first_name, first_surname, second_surname, identification, email, phone,
-         worker:workers(id, code, employment_status)`
-      )
+      .select(selectFields)
       .in("id", extraIds)
       .order("first_surname", { ascending: true })
       .order("first_name", { ascending: true })
-    extraRows = (extraData as RawHireablePersonRow[] | null) || []
+    const fetchedExtra = (extraData as unknown as RawHireablePersonRow[] | null) || []
+    extraRows = entityCompanyClientId
+      ? fetchedExtra.filter((row) => !row.tenant_id || row.tenant_id === entityCompanyClientId)
+      : fetchedExtra
   }
 
-  return [...baseRows, ...extraRows].map((row) => ({
+  const normalized = [...baseRows, ...extraRows].map((row) => {
+    const ci = (row.identification ?? "").trim()
+    const resolvedWorker = firstOrSelf(row.worker) ?? (ci ? workerByCi.get(ci) ?? null : null)
+    return {
+      ...row,
+      worker: resolvedWorker,
+    }
+  })
+
+  return deduplicateEntityCandidatesByCi(normalized, entityId).map((row) => ({
     id: row.id,
     first_name: row.first_name,
     first_surname: row.first_surname,
@@ -371,7 +412,7 @@ export async function fetchEntityHireablePeople(entityId: string): Promise<Hirea
     identification: row.identification,
     email: row.email,
     phone: row.phone,
-    worker: firstOrSelf(row.worker),
+    worker: row.worker,
   }))
 }
 

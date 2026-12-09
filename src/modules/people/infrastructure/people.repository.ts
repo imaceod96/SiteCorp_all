@@ -4,10 +4,12 @@ import { fetchDrivingLicenseCategories, fetchSkinColors } from "./catalogs.repos
 import {
   fetchCandidatesPoolMeta,
   fetchEntityPoolCandidateOverrides,
+  resolveEntityCompanyClientId,
 } from "./candidate-pool-meta"
 import { columnName, selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
 import {
   buildEmploymentIndex,
+  deduplicateEntityCandidatesByCi,
   emptyEmploymentIndex,
   filterActiveWorkers,
   filterReentryWorkers,
@@ -50,6 +52,7 @@ import type {
 export async function fetchEntityCandidates(entityId: string): Promise<PersonCandidate[]> {
   // `*` más el alias de la frontera: la fila llega con la clave de JavaScript que el
   // modelo ya consume (`tenant_id`) aunque el nombre físico sea otro.
+  const entityCompanyClientId = await resolveEntityCompanyClientId(entityId)
   const [{ data, error }, overrides] = await Promise.all([
     filterUnlinkedCandidates(
       supabase
@@ -57,7 +60,7 @@ export async function fetchEntityCandidates(entityId: string): Promise<PersonCan
         .select(selectQuery(`*, ${selectColumn("clientId")}`))
         .eq("organization_entity_id", entityId)
     ).order("created_at", { ascending: false }),
-    fetchEntityPoolCandidateOverrides(entityId),
+    fetchEntityPoolCandidateOverrides(entityId, entityCompanyClientId),
   ])
 
   if (error) throw error
@@ -76,10 +79,13 @@ export async function fetchEntityCandidates(entityId: string): Promise<PersonCan
         .select(selectQuery(`*, ${selectColumn("clientId")}`))
         .in("id", extraIds)
     ).order("created_at", { ascending: false })
-    extraRows = (extraData as PersonCandidate[]) || []
+    const fetchedExtra = (extraData as PersonCandidate[]) || []
+    extraRows = entityCompanyClientId
+      ? fetchedExtra.filter((c) => !c.tenant_id || c.tenant_id === entityCompanyClientId)
+      : fetchedExtra
   }
 
-  const combined = [...baseRows, ...extraRows]
+  const combined = deduplicateEntityCandidatesByCi([...baseRows, ...extraRows], entityId)
   if (combined.length === 0) return []
 
   const poolMeta = await fetchCandidatesPoolMeta(combined.map((c) => c.id))
