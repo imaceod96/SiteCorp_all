@@ -467,7 +467,7 @@ async function loadSourceAndData(supabase: any, job: DocumentJobRow, todayCuba: 
     entityId: String(certRow.organization_entity_id || worker?.organization_entity_id || job.organization_entity_id),
     workerId: String(certRow.worker_id),
     referenceDate: certRow.start_date || todayCuba,
-    documentTypeCode: "SC_4_04",
+    documentTypeCode: "SC_4_04_MEDICAL_CERTIFICATE",
     pinnedVersionId: null,
     formalized: true,
     documentData,

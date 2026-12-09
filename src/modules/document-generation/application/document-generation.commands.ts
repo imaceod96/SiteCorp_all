@@ -80,7 +80,7 @@ const runGeneration = async (
         missingVariables: precheck.missingVariables.map(({ key, label }) => ({ key, label })),
       })
     }
-    return failed(blockedMessageFor(precheck.blockedReason))
+    return failed(blockedMessageFor(precheck.blockedReason, precheck.documentTypeLabel))
   }
 
   const versionId = precheck.template.versionId as string
