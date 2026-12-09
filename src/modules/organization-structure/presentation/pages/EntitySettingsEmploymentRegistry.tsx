@@ -42,8 +42,6 @@ import {
   formatPeriodOriginLabel,
   loadEntityEmploymentRegistryView,
   resolveOfficialSeparationColumn,
-  updateEmploymentPeriodHireNumber,
-  updateEmploymentPeriodSeparationNumber,
   updateEmploymentPeriodSourceOrigin,
   type EmploymentPeriodRow,
   type EmploymentRegistryFilterState,
@@ -52,8 +50,6 @@ import {
   type PeriodStatusFilter,
   type SeparationReason,
 } from "@/modules/people"
-
-type EditableFieldKind = "HIRE_NUMBER" | "SOURCE_ORIGIN" | "SEPARATION_NUMBER"
 
 const INITIAL_FILTERS: EmploymentRegistryFilterState = {
   search: "",
@@ -85,9 +81,8 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
   const [page, setPage] = React.useState(1)
   const [pageSize, setPageSize] = React.useState(25)
 
-  // Estado de edición en línea de Número de alta, Procedencia y Número de baja (solo en CLOSED)
+  // Estado de edición en línea de Procedencia (los números de alta y baja son automáticos)
   const [editingPeriodId, setEditingPeriodId] = React.useState<string | null>(null)
-  const [editingField, setEditingField] = React.useState<EditableFieldKind | null>(null)
   const [editingValue, setEditingValue] = React.useState("")
   const [savingField, setSavingField] = React.useState(false)
 
@@ -154,97 +149,40 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
     setFilters(INITIAL_FILTERS)
   }
 
-  const handleStartEditField = (
-    row: EmploymentPeriodRow,
-    field: EditableFieldKind
-  ) => {
+  const handleStartEditSourceOrigin = (row: EmploymentPeriodRow) => {
     if (!canManageWorkers) return
-    if (field === "SEPARATION_NUMBER" && row.status !== "CLOSED") return
     setEditingPeriodId(row.id)
-    setEditingField(field)
-    if (field === "HIRE_NUMBER") {
-      setEditingValue(row.hireNumber ?? "")
-    } else if (field === "SOURCE_ORIGIN") {
-      setEditingValue(row.sourceOrigin ?? "")
-    } else {
-      setEditingValue(row.separationNumber ?? "")
-    }
+    setEditingValue(row.sourceOrigin ?? "")
   }
 
-  const handleCancelEditField = () => {
+  const handleCancelEditSourceOrigin = () => {
     setEditingPeriodId(null)
-    setEditingField(null)
     setEditingValue("")
   }
 
-  const handleSaveField = async (
-    row: EmploymentPeriodRow,
-    field: EditableFieldKind
-  ) => {
+  const handleSaveSourceOrigin = async (row: EmploymentPeriodRow) => {
     if (!canManageWorkers || savingField) return
-    if (field === "SEPARATION_NUMBER" && row.status !== "CLOSED") {
-      showError("El número de baja solo puede editarse en períodos laborales cerrados.")
-      return
-    }
 
     const normalized = editingValue.trim() || null
     setSavingField(true)
     try {
-      if (field === "HIRE_NUMBER") {
-        const updated = await updateEmploymentPeriodHireNumber({
-          periodId: row.id,
-          hireNumber: normalized,
-        })
-        setPeriods((prev) =>
-          prev.map((item) =>
-            item.id === row.id
-              ? {
-                  ...item,
-                  hireNumber: updated.hire_number,
-                  updatedAt: updated.updated_at,
-                }
-              : item
-          )
+      const updated = await updateEmploymentPeriodSourceOrigin({
+        periodId: row.id,
+        sourceOrigin: normalized,
+      })
+      setPeriods((prev) =>
+        prev.map((item) =>
+          item.id === row.id
+            ? {
+                ...item,
+                sourceOrigin: updated.source_origin,
+                updatedAt: updated.updated_at,
+              }
+            : item
         )
-        showSuccess("Número de alta actualizado correctamente.")
-      } else if (field === "SOURCE_ORIGIN") {
-        const updated = await updateEmploymentPeriodSourceOrigin({
-          periodId: row.id,
-          sourceOrigin: normalized,
-        })
-        setPeriods((prev) =>
-          prev.map((item) =>
-            item.id === row.id
-              ? {
-                  ...item,
-                  sourceOrigin: updated.source_origin,
-                  updatedAt: updated.updated_at,
-                }
-              : item
-          )
-        )
-        showSuccess("Procedencia actualizada correctamente.")
-      } else if (field === "SEPARATION_NUMBER") {
-        const updated = await updateEmploymentPeriodSeparationNumber({
-          periodId: row.id,
-          separationNumber: normalized,
-        })
-        setPeriods((prev) =>
-          prev.map((item) =>
-            item.id === row.id
-              ? {
-                  ...item,
-                  separationNumber: updated.separation_number,
-                  updatedAt: updated.updated_at,
-                }
-              : item
-          )
-        )
-        showSuccess("Número de baja actualizado correctamente.")
-      }
-
+      )
+      showSuccess("Procedencia actualizada correctamente.")
       setEditingPeriodId(null)
-      setEditingField(null)
       setEditingValue("")
     } catch (err) {
       const msg =
@@ -668,12 +606,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                 </TableHeader>
                 <TableBody>
                   {paginatedPeriods.map((row) => {
-                    const isEditingHireNumber =
-                      editingPeriodId === row.id && editingField === "HIRE_NUMBER"
-                    const isEditingSourceOrigin =
-                      editingPeriodId === row.id && editingField === "SOURCE_ORIGIN"
-                    const isEditingSeparationNumber =
-                      editingPeriodId === row.id && editingField === "SEPARATION_NUMBER"
+                    const isEditingSourceOrigin = editingPeriodId === row.id
 
                     const resolution = resolveOfficialSeparationColumn(row)
                     const officialColDef = OFFICIAL_SEPARATION_CAUSE_COLUMNS.find(
@@ -695,73 +628,17 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                           {formatDateDisplay(row.hireDate)}
                         </TableCell>
 
-                        {/* 2. Número de alta (editable en línea con workers.manage) */}
+                        {/* 2. Número de alta (consecutivo automático, no editable) */}
                         <TableCell className="whitespace-nowrap">
-                          {isEditingHireNumber ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={editingValue}
-                                onChange={(e) => setEditingValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    void handleSaveField(row, "HIRE_NUMBER")
-                                  } else if (e.key === "Escape") {
-                                    handleCancelEditField()
-                                  }
-                                }}
-                                aria-label={`Número de alta para ${row.workerFullName}`}
-                                placeholder="Ej. 0042"
-                                className="h-8 w-28 rounded-md border border-input bg-background px-2 font-mono text-xs tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary"
-                                autoFocus
-                                disabled={savingField}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveField(row, "HIRE_NUMBER")}
-                                disabled={savingField}
-                                title="Guardar número de alta"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-sitecorp-primary text-white hover:bg-sitecorp-primary/90 disabled:opacity-50"
-                              >
-                                {savingField ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Check className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleCancelEditField}
-                                disabled={savingField}
-                                title="Cancelar"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-ink"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={
-                                  row.hireNumber
-                                    ? "font-mono text-xs font-medium tabular-nums text-ink"
-                                    : "text-xs text-muted-foreground"
-                                }
-                              >
-                                {row.hireNumber || "Sin asignar"}
-                              </span>
-                              {canManageWorkers && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEditField(row, "HIRE_NUMBER")}
-                                  title="Editar número de alta"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          )}
+                          <span
+                            className={
+                              row.hireNumber
+                                ? "font-mono text-xs font-medium tabular-nums text-ink"
+                                : "text-xs text-muted-foreground"
+                            }
+                          >
+                            {row.hireNumber || "—"}
+                          </span>
                         </TableCell>
 
                         {/* 3. Trabajador y cargo */}
@@ -802,9 +679,9 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                                   onChange={(e) => setEditingValue(e.target.value)}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") {
-                                      void handleSaveField(row, "SOURCE_ORIGIN")
+                                      void handleSaveSourceOrigin(row)
                                     } else if (e.key === "Escape") {
-                                      handleCancelEditField()
+                                      handleCancelEditSourceOrigin()
                                     }
                                   }}
                                   aria-label={`Procedencia para ${row.workerFullName}`}
@@ -815,7 +692,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => void handleSaveField(row, "SOURCE_ORIGIN")}
+                                  onClick={() => void handleSaveSourceOrigin(row)}
                                   disabled={savingField}
                                   title="Guardar procedencia"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-sitecorp-primary text-white hover:bg-sitecorp-primary/90 disabled:opacity-50"
@@ -828,7 +705,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={handleCancelEditField}
+                                  onClick={handleCancelEditSourceOrigin}
                                   disabled={savingField}
                                   title="Cancelar"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-ink"
@@ -850,7 +727,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                                 {canManageWorkers && (
                                   <button
                                     type="button"
-                                    onClick={() => handleStartEditField(row, "SOURCE_ORIGIN")}
+                                    onClick={() => handleStartEditSourceOrigin(row)}
                                     title="Editar procedencia del trabajador"
                                     className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
                                   >
@@ -874,78 +751,22 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                             : "—"}
                         </TableCell>
 
-                        {/* 7. Número de baja (editable únicamente en períodos CLOSED con workers.manage) */}
+                        {/* 7. Número de baja (consecutivo independiente automático, no editable) */}
                         <TableCell className="whitespace-nowrap">
                           {row.status !== "CLOSED" ? (
                             <span className="font-mono text-xs tabular-nums text-muted-foreground">
                               —
                             </span>
-                          ) : isEditingSeparationNumber ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={editingValue}
-                                onChange={(e) => setEditingValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    void handleSaveField(row, "SEPARATION_NUMBER")
-                                  } else if (e.key === "Escape") {
-                                    handleCancelEditField()
-                                  }
-                                }}
-                                aria-label={`Número de baja para ${row.workerFullName}`}
-                                placeholder="Ej. B-0018"
-                                className="h-8 w-28 rounded-md border border-input bg-background px-2 font-mono text-xs tabular-nums text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary"
-                                autoFocus
-                                disabled={savingField}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveField(row, "SEPARATION_NUMBER")}
-                                disabled={savingField}
-                                title="Guardar número de baja"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-sitecorp-primary text-white hover:bg-sitecorp-primary/90 disabled:opacity-50"
-                              >
-                                {savingField ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Check className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleCancelEditField}
-                                disabled={savingField}
-                                title="Cancelar"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-ink"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
                           ) : (
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={
-                                  row.separationNumber
-                                    ? "font-mono text-xs font-medium tabular-nums text-ink"
-                                    : "text-xs text-muted-foreground"
-                                }
-                              >
-                                {row.separationNumber || "Sin asignar"}
-                              </span>
-                              {canManageWorkers && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleStartEditField(row, "SEPARATION_NUMBER")
-                                  }
-                                  title="Editar número de baja"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
+                            <span
+                              className={
+                                row.separationNumber
+                                  ? "font-mono text-xs font-medium tabular-nums text-ink"
+                                  : "text-xs text-muted-foreground"
+                              }
+                            >
+                              {row.separationNumber || "—"}
+                            </span>
                           )}
                         </TableCell>
 

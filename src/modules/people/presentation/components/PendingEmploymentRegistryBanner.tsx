@@ -88,9 +88,8 @@ export const PendingEmploymentRegistryBanner: React.FC<
               <strong className="font-mono font-semibold tabular-nums text-ink">
                 {count}
               </strong>{" "}
-              {label} de Altas y Bajas con información pendiente de completar. Revisa los
-              números de alta, procedencia, números de baja o motivos pendientes de
-              validación.
+              {label} de Altas y Bajas con información pendiente de completar. Revisa la
+              procedencia o los motivos de baja pendientes de validación.
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs text-muted-foreground">
               {incompleteSummary.missingHireNumberCount > 0 && (

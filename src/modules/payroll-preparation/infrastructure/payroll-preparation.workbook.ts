@@ -1,6 +1,4 @@
 import type { Workbook } from "exceljs"
-import { academicCategoryLabel } from "@/modules/organization-structure/domain/academic-payment.rules"
-import { formatDateDMY, formatTenureLabel } from "../domain/formatters"
 import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
@@ -16,27 +14,13 @@ type ExcelJSModule = {
 export const PRENOMINA_EXPORT_HEADERS = [
   "No.",
   "Trabajador",
-  "Identificación",
-  "Área",
-  "Cargo",
-  "Puesto",
-  "Grupo Escala",
   "Salario Escala",
   "Tarifa por Hora",
-  "Días Trabajados",
   "Horas Trabajadas",
   "Pago Salario Escala",
-  "Fecha de Incorporación",
-  "Antigüedad",
-  "Tramo de Antigüedad",
-  "Importe Base Antigüedad",
-  "Tarifa Antigüedad/Hora",
   "Pago Antigüedad",
-  "Nocturnidad 19–23",
-  "Nocturnidad 23–07",
   "Total Nocturnidad",
   "CLA",
-  "Categoría académica",
   "Pago categoría académica",
   "Total Trabajador",
 ] as const
@@ -44,11 +28,6 @@ export const PRENOMINA_EXPORT_HEADERS = [
 export const HOLIDAY_PRENOMINA_EXPORT_HEADERS = [
   "No.",
   "Trabajador",
-  "Identificación",
-  "Área",
-  "Cargo",
-  "Puesto",
-  "Grupo Escala",
   "Salario Escala",
   "Tarifa por Hora",
   "Días Feriados",
@@ -57,25 +36,19 @@ export const HOLIDAY_PRENOMINA_EXPORT_HEADERS = [
   "Antigüedad Aplicada",
   "Horas Pagadas",
   "Pago Salario Escala",
-  "Importe Base Antigüedad",
-  "Tarifa Antigüedad/Hora",
   "Pago Antigüedad",
   "Total Trabajador",
 ] as const
 
-const COLUMN_WIDTHS = [
-  6, 32, 18, 22, 26, 26, 14, 14, 14, 14, 14, 18, 20, 18, 20, 20, 18, 16, 16, 16, 16, 14, 18, 18, 16,
-]
+const COLUMN_WIDTHS = [6, 32, 16, 16, 16, 18, 16, 16, 14, 22, 16]
 
-const HOLIDAY_COLUMN_WIDTHS = [
-  6, 32, 18, 22, 26, 26, 14, 14, 14, 28, 18, 16, 18, 14, 18, 20, 18, 16, 16,
-]
+const HOLIDAY_COLUMN_WIDTHS = [6, 32, 16, 16, 28, 18, 16, 18, 14, 18, 16, 16]
 
 /** Números monetarios/numerados: índices (1-based) de columnas numéricas del Excel ordinario. */
-const NUMERIC_COLUMNS = [8, 9, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 24, 25]
+const NUMERIC_COLUMNS = [3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 /** Columnas numéricas del Excel de días feriados (1-based). */
-const HOLIDAY_NUMERIC_COLUMNS = [8, 9, 14, 15, 16, 17, 18, 19]
+const HOLIDAY_NUMERIC_COLUMNS = [3, 4, 9, 10, 11, 12]
 
 const sanitizeFileToken = (raw: string, fallback: string): string =>
   (raw || fallback)
@@ -113,6 +86,8 @@ export async function buildPrenominaWorkbookBlob(
   nightsByEntry: Record<string, PrenominaNightEntry[]>,
   meta: PrenominaExportMeta
 ): Promise<Blob> {
+  void nightsByEntry
+
   const mod: ExcelJSModule = await import("exceljs")
   const ExcelJS = mod?.default ?? mod
 
@@ -181,11 +156,6 @@ export async function buildPrenominaWorkbookBlob(
       const row = sheet.addRow([
         index + 1,
         entry.worker_name_snapshot,
-        entry.identification_snapshot,
-        entry.area_name_snapshot,
-        entry.job_name_snapshot,
-        entry.position_name_snapshot,
-        entry.salary_group_sequence,
         entry.salary_scale_amount,
         entry.hourly_scale_rate,
         holidaySummary,
@@ -194,16 +164,9 @@ export async function buildPrenominaWorkbookBlob(
         tenureMultLabel,
         entry.worked_hours,
         entry.scale_salary_payment,
-        entry.tenure_base_amount,
-        entry.tenure_hourly_rate,
         entry.tenure_payment,
         entry.total_payment,
       ])
-      const idCell = row.getCell(3)
-      idCell.numFmt = "@"
-      if (entry.identification_snapshot !== null && entry.identification_snapshot !== undefined) {
-        idCell.value = String(entry.identification_snapshot)
-      }
       HOLIDAY_NUMERIC_COLUMNS.forEach((col) => {
         row.getCell(col).numFmt = "#,##0.00"
       })
@@ -223,15 +186,8 @@ export async function buildPrenominaWorkbookBlob(
       "",
       "",
       "",
-      "",
-      "",
-      "",
-      "",
-      "",
       Math.round(totalHours * 100) / 100,
       Math.round(totalScale * 100) / 100,
-      "",
-      "",
       Math.round(totalTenure * 100) / 100,
       Math.round(totalAll * 100) / 100,
     ])
@@ -271,57 +227,24 @@ export async function buildPrenominaWorkbookBlob(
   let totalScale = 0
   let totalTenure = 0
   let totalAcademic = 0
-  let total19 = 0
-  let total23 = 0
   let totalNight = 0
   let totalCla = 0
   let totalAll = 0
 
   entries.forEach((entry, index) => {
-    const nights = nightsByEntry[entry.id] || []
-    const p19 = nights.reduce((acc, n) => acc + Number(n.payment_19_23 || 0), 0)
-    const p23 = nights.reduce((acc, n) => acc + Number(n.payment_23_07 || 0), 0)
-    const tenureLabel =
-      entry.tenure_status === "NO_START_DATE"
-        ? "Sin fecha de incorporación"
-        : formatTenureLabel(entry.tenure_years, entry.tenure_months)
-    const bandLabel =
-      entry.tenure_status === "NO_BAND"
-        ? "Sin tramo de antigüedad configurado"
-        : entry.tenure_band_label || "—"
     const row = sheet.addRow([
       index + 1,
       entry.worker_name_snapshot,
-      entry.identification_snapshot,
-      entry.area_name_snapshot,
-      entry.job_name_snapshot,
-      entry.position_name_snapshot,
-      entry.salary_group_sequence,
       entry.salary_scale_amount,
       entry.hourly_scale_rate,
-      entry.worked_days,
       entry.worked_hours,
       entry.scale_salary_payment,
-      formatDateDMY(entry.employment_start_date_snapshot),
-      tenureLabel,
-      bandLabel,
-      entry.tenure_base_amount,
-      entry.tenure_hourly_rate,
       entry.tenure_payment,
-      p19,
-      p23,
       entry.total_night_payment,
       entry.cla_total_payment,
-      academicCategoryLabel(entry.academic_category),
       entry.academic_payment,
       entry.total_payment,
     ])
-    // Identificación como texto (nunca notación científica)
-    const idCell = row.getCell(3)
-    idCell.numFmt = "@"
-    if (entry.identification_snapshot !== null && entry.identification_snapshot !== undefined) {
-      idCell.value = String(entry.identification_snapshot)
-    }
     NUMERIC_COLUMNS.forEach((col) => {
       row.getCell(col).numFmt = "#,##0.00"
     })
@@ -329,8 +252,6 @@ export async function buildPrenominaWorkbookBlob(
     totalScale += Number(entry.scale_salary_payment || 0)
     totalTenure += Number(entry.tenure_payment || 0)
     totalAcademic += Number(entry.academic_payment || 0)
-    total19 += p19
-    total23 += p23
     totalNight += Number(entry.total_night_payment || 0)
     totalCla += Number(entry.cla_total_payment || 0)
     totalAll += Number(entry.total_payment || 0)
@@ -343,24 +264,10 @@ export async function buildPrenominaWorkbookBlob(
     "",
     "",
     "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
     Math.round(totalScale * 100) / 100,
-    "",
-    "",
-    "",
-    "",
-    "",
     Math.round(totalTenure * 100) / 100,
-    Math.round(total19 * 100) / 100,
-    Math.round(total23 * 100) / 100,
     Math.round(totalNight * 100) / 100,
     Math.round(totalCla * 100) / 100,
-    "",
     Math.round(totalAcademic * 100) / 100,
     Math.round(totalAll * 100) / 100,
   ])
