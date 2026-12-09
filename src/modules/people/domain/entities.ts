@@ -454,6 +454,7 @@ export interface CandidateHireInput {
   paymentMethodId: string | null
   paymentScheduleText: string | null
   compensationComponents: CompensationComponentPayload[] | null
+  positionWorkContentId?: string | null
 }
 
 /** Alta de una persona como trabajadora (`hire_candidate`, vía Resolución). */
@@ -463,6 +464,7 @@ export interface CandidateHireWithResolutionInput {
   hireDate: string
   notes: string | null
   resolution: ResolutionFormalizationInput
+  positionWorkContentId?: string | null
 }
 
 /** Reincorporación directa de un trabajador inactivo (`reincorporate_worker`, vía contrato). */
@@ -480,6 +482,7 @@ export interface WorkerReincorporationInput {
   paymentMethodId: string | null
   paymentScheduleText: string | null
   compensationComponents: CompensationComponentPayload[] | null
+  positionWorkContentId?: string | null
 }
 
 /** Reincorporación directa hacia un Cargo Especialista Principal (vía Resolución). */
@@ -488,6 +491,7 @@ export interface WorkerReincorporationWithResolutionInput {
   positionId: string
   reincorporationDate: string
   resolution: ResolutionFormalizationInput
+  positionWorkContentId?: string | null
 }
 
 /**
@@ -512,6 +516,7 @@ export interface PluriemployContractInput {
   paymentMethodId: string
   paymentScheduleText: string
   compensationComponents: CompensationComponentPayload[]
+  positionWorkContentId?: string | null
 }
 
 /** Resultado del alta por Pluriempleo (asignación y contrato creados). */
@@ -590,6 +595,7 @@ export interface WorkerPositionChangeInput {
    * tiene DOS contratos vigentes: con uno solo la RPC resuelve el contrato vigente.
    */
   targetAssignmentId?: string | null
+  positionWorkContentId?: string | null
 }
 
 /** Diferencia contractual detectada por el backend entre dos condiciones. */
@@ -1086,6 +1092,7 @@ export interface NewWorkerInput {
   paymentMethodId: string
   compensationComponents: CompensationComponentPayload[]
   paymentScheduleText: string | null
+  positionWorkContentId?: string | null
 }
 
 /** Condiciones formalizadas del contrato que registra el expediente del trabajador. */

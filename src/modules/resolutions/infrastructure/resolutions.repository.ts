@@ -26,13 +26,18 @@ export const fetchResolutionContext = async (input: {
   positionId: string
   resolutionDate?: string | null
   representativeAssignmentId?: string | null
+  positionWorkContentId?: string | null
 }): Promise<ResolutionContext> => {
-  const { data, error } = await supabase.rpc("resolution_worker_context", {
+  const params: Record<string, unknown> = {
     p_worker_id: input.workerId ?? null,
     p_position_id: input.positionId,
     p_resolution_date: input.resolutionDate ?? null,
     p_representative_assignment_id: input.representativeAssignmentId ?? null,
-  })
+  }
+  if (input.positionWorkContentId?.trim()) {
+    params.p_position_work_content_id = input.positionWorkContentId.trim()
+  }
+  const { data, error } = await supabase.rpc("resolution_worker_context", params)
   if (error) throw error
   return data as ResolutionContext
 }

@@ -227,6 +227,7 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
   { key: "c.puesto", label: "Contrato · Puesto de trabajo", category: "Cargo y Puesto", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Puesto que ocupa el trabajador." },
   { key: "c.cod_puesto", label: "Contrato · Código del puesto", category: "Cargo y Puesto", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Código del puesto formalizado (tras anexos de cambio de puesto)." },
   { key: "c.lug_trab", label: "Contrato · Lugar de trabajo", category: "Cargo y Puesto", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Lugar de trabajo según condiciones formalizadas." },
+  { key: "c.fun", label: "Contrato · Funciones / contenido de trabajo", category: "Cargo y Puesto", documentTypes: ["CONTRACT"], dataType: "text", kind: "SOURCE", description: "Funciones / contenido de trabajo seleccionadas para el trabajador en el puesto." },
 
   { key: "c.horas_dia", label: "Contrato · Horas diarias", category: "Jornada", documentTypes: ["CONTRACT"], dataType: "hours", kind: "SOURCE", description: "Horas de trabajo al día." },
   { key: "c.horas_sem", label: "Contrato · Horas semanales", category: "Jornada", documentTypes: ["CONTRACT"], dataType: "hours", kind: "SOURCE", description: "Horas de trabajo a la semana." },
@@ -302,7 +303,7 @@ export const DOCUMENT_VARIABLES: DocumentVariableDefinition[] = [
   { key: "r.emp", label: "Resolución · Empresa", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "SOURCE", description: "Empresa a la que pertenece la UEB (vacío si la entidad no es UEB)." },
   { key: "r.sal", label: "Resolución · Salario", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "amount", kind: "SOURCE", description: "Salario correspondiente al nuevo Cargo." },
   { key: "r.ge", label: "Resolución · Grupo Escala", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "SOURCE", description: "Grupo Escala del nuevo Cargo (valor real, p. ej. XI)." },
-  { key: "r.fun", label: "Resolución · Funciones / contenido de trabajo", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "SOURCE", description: "Funciones / contenido de trabajo del Puesto." },
+  { key: "r.fun", label: "Resolución · Funciones / contenido de trabajo", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "SOURCE", description: "Funciones / contenido de trabajo del perfil seleccionado para el puesto." },
   { key: "r.mun", label: "Resolución · Municipio", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "SOURCE", description: "Municipio donde se firma (dirección contractual de la entidad)." },
   { key: "r.dia", label: "Resolución · Día de firma", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "CALCULATED", description: "Día de la fecha de Resolución." },
   { key: "r.mes", label: "Resolución · Mes de firma", category: "Resolución", documentTypes: ["RESOLUTION"], dataType: "text", kind: "CALCULATED", description: "Mes de la fecha de Resolución en español." },

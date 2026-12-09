@@ -89,6 +89,7 @@ export async function reincorporateWorkerWithContract(
     paymentMethodId: isSpecial ? null : input.paymentMethodId,
     compensationComponents: isSpecial ? null : input.compensationComponents,
     paymentScheduleText: isSpecial ? null : input.paymentScheduleText,
+    positionWorkContentId: input.positionWorkContentId ?? null,
   })
 
   return { workerId: result.workerId, documentWarning: null }
@@ -113,6 +114,7 @@ export async function reincorporateWorkerWithResolution(
     compensationComponents: null,
     paymentScheduleText: null,
     resolutionDate: input.resolution.resolutionDate,
+    positionWorkContentId: input.positionWorkContentId ?? null,
   })
 
   return { workerId: result.workerId, documentWarning: null }
@@ -149,6 +151,7 @@ export async function changeWorkerPosition(
     requireFormalized: formalizeNow,
     resolutionDate: input.resolutionDate ?? null,
     targetAssignmentId: input.targetAssignmentId ?? null,
+    positionWorkContentId: input.positionWorkContentId ?? null,
   })
 
   return { ...result, documentWarning: null }

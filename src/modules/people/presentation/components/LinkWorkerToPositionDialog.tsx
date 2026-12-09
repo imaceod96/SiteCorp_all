@@ -1,7 +1,10 @@
 import * as React from "react"
 import { useActiveEntityId } from "@/contexts/CurrentEntityContext"
 import { linkMigratedWorker } from "@/modules/people/application/worker-migration.commands"
-import { fetchEntityPositionHierarchy } from "@/modules/organization-structure"
+import {
+  fetchEntityPositionHierarchy,
+  PositionWorkContentSelect,
+} from "@/modules/organization-structure"
 import type { WorkerPositionOption } from "@/modules/people/presentation/components/WorkerForm"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
 import { Button } from "@/shared/components/ui/sitecorp-button"
@@ -30,6 +33,7 @@ interface SuggestedPosition {
 export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onCancel }: Props) {
   const entityId = useActiveEntityId()
   const [positionId, setPositionId] = React.useState("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState("")
   const [hierarchy, setHierarchy] = React.useState<Record<string, { area: string; job: string }>>({})
@@ -84,6 +88,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     setMode(value as "manual" | "auto")
     // Reset states when switching modes
     setPositionId("")
+    setPositionWorkContentId("")
     setSuggestedPositions([])
     setError("")
   }
@@ -113,7 +118,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     setError("")
     
     try {
-      await linkMigratedWorker(workerId, positionId)
+      await linkMigratedWorker(workerId, positionId, null, positionWorkContentId || null)
       onSuccess()
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : typeof cause === "object" && cause !== null && "message" in cause ? String((cause as { message?: unknown }).message) : "No se pudo vincular al puesto."
@@ -229,6 +234,13 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
         })()}
       </div>
     )}
+
+    <PositionWorkContentSelect
+      positionId={positionId}
+      value={positionWorkContentId}
+      onChange={(id) => setPositionWorkContentId(id)}
+      disabled={busy}
+    />
 
     {!available.length && <SiteCorpAlert type="warning">No hay puestos activos con capacidad disponible.</SiteCorpAlert>}
 

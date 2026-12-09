@@ -133,6 +133,7 @@ const rawValueFor = (
       case "c.puesto": return textOrNull(data.position.name)
       case "c.cod_puesto": return textOrNull(data.position.code)
       case "c.lug_trab": return textOrNull(data.position.work_location)
+      case "c.fun": return textOrNull(data.position.work_content)
       case "c.horas_dia": return data.schedule.daily_hours
       case "c.horas_sem": return data.schedule.weekly_hours
       case "c.horas_mes": return data.schedule.monthly_hours

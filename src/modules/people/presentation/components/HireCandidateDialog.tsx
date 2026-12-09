@@ -24,6 +24,7 @@ import {
   fetchSalaryValuesForGroups,
   salaryForGroup,
   formatSalary,
+  PositionWorkContentSelect,
   type SalaryValue,
 } from "@/modules/organization-structure"
 import { RepresentativeSelect } from "@/modules/representatives/presentation/components/RepresentativeSelect"
@@ -31,7 +32,6 @@ import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
 import { ResolutionSummary } from "@/modules/resolutions/presentation/components/ResolutionSummary"
-import { updatePositionWorkContent } from "@/modules/resolutions"
 import { checkHiringReadiness } from "@/modules/people/application/contract-readiness.queries"
 import {
   hireCandidateWithContract,
@@ -141,6 +141,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
   const [positionId, setPositionId] = React.useState("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
   const [selectedCandidateId, setSelectedCandidateId] = React.useState("")
   const [candidateSearch, setCandidateSearch] = React.useState("")
   const [hireDate, setHireDate] = React.useState("")
@@ -224,6 +225,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
   React.useEffect(() => {
     if (!open) return
     setPositionId(presetPositionId || "")
+    setPositionWorkContentId("")
     setSelectedCandidateId(candidate?.id || "")
     setCandidateSearch("")
     setHireDate("")
@@ -464,15 +466,6 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
       }
       setSubmitting(true)
       try {
-        // Las funciones pertenecen al Puesto: se persisten en su fuente de verdad.
-        if (resolutionValues.workContentChanged && positionId) {
-          try {
-            await updatePositionWorkContent(positionId, resolutionValues.workContent || "")
-          } catch {
-            /* best-effort: el snapshot conserva el valor introducido */
-          }
-        }
-
         // Caso de uso: alta hacia un Cargo Especialista Principal. Si la persona ya tuvo
         // expediente, la misma operación la reincorpora sin duplicarla.
         setProcessStage("Generando Resolución…")
@@ -485,6 +478,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
             representativeAssignmentId: resolutionValues.representativeAssignmentId,
             resolutionDate: resolutionValues.resolutionDate,
           },
+          positionWorkContentId: positionWorkContentId || null,
         })
         const workerId = outcome.workerId || undefined
 
@@ -543,6 +537,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
         paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
         paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
         compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
+        positionWorkContentId: positionWorkContentId || null,
       })
       const workerId = outcome.workerId || undefined
 
@@ -915,6 +910,14 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
           </div>
         )}
 
+        {/* ---------- Funciones / contenido de trabajo ---------- */}
+        <PositionWorkContentSelect
+          positionId={positionId}
+          value={positionWorkContentId}
+          onChange={(id) => setPositionWorkContentId(id)}
+          disabled={submitting}
+        />
+
         {/* ---------- Contrato ---------- */}
         {/* ---------- Movimiento de Nómina (automático para todos) ---------- */}
         <div className="rounded-xl border border-border bg-muted/30 p-4">
@@ -947,6 +950,7 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
             key={`${positionId}-${hireDate}`}
             entityId={entityId}
             positionId={positionId}
+            positionWorkContentId={positionWorkContentId || null}
             workerId={selectedCandidate?.worker?.id ?? null}
             personName={selectedCandidate?.fullName ?? null}
             initialResolutionDate={hireDate}

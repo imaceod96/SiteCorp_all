@@ -52,6 +52,7 @@ export interface HireCandidateRpcPayload {
   paymentScheduleText: string | null
   /** Sólo en la vía de Resolución (Cargo Especialista Principal). */
   resolutionDate?: string | null
+  positionWorkContentId?: string | null
 }
 
 export interface ReincorporateWorkerRpcPayload {
@@ -70,6 +71,7 @@ export interface ReincorporateWorkerRpcPayload {
   paymentScheduleText: string | null
   /** Sólo en la vía de Resolución (Cargo Especialista Principal). */
   resolutionDate?: string | null
+  positionWorkContentId?: string | null
 }
 
 export interface RegisterSeparationRpcPayload {
@@ -113,6 +115,7 @@ export interface ChangeWorkerPositionRpcPayload {
   resolutionDate: string | null
   /** Asignación afectada (pluriempleo). `null` = comportamiento actual. */
   targetAssignmentId?: string | null
+  positionWorkContentId?: string | null
 }
 
 const toNullableText = (value: string | null | undefined): string | null => {
@@ -160,6 +163,9 @@ export async function hireCandidateRpc(
   if (toNullableText(payload.resolutionDate)) {
     params.p_resolution_date = toNullableText(payload.resolutionDate)
   }
+  if (toNullableText(payload.positionWorkContentId)) {
+    params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
+  }
 
   const { data, error } = await supabase.rpc("hire_candidate", params)
   if (error) throw error
@@ -198,6 +204,9 @@ export async function reincorporateWorkerRpc(
   }
   if (toNullableText(payload.resolutionDate)) {
     params.p_resolution_date = toNullableText(payload.resolutionDate)
+  }
+  if (toNullableText(payload.positionWorkContentId)) {
+    params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
   }
 
   const { data, error } = await supabase.rpc("reincorporate_worker", params)
@@ -321,6 +330,9 @@ export async function changeWorkerPositionRpc(
     "p_target_assignment_id",
     payload.targetAssignmentId
   )
+  if (toNullableText(payload.positionWorkContentId)) {
+    params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
+  }
 
   const { data, error } = await supabase.rpc("change_worker_position", params)
   if (error) throw error
@@ -338,7 +350,7 @@ export async function changeWorkerPositionRpc(
 export async function createWorkerPluriemployRpc(
   payload: PluriemployContractInput
 ): Promise<PluriemployResult> {
-  const { data, error } = await supabase.rpc("create_worker_pluriemploy", {
+  const params: Record<string, unknown> = {
     p_worker_id: payload.workerId,
     p_position_id: payload.positionId,
     p_hire_date: toNullableText(payload.hireDate),
@@ -352,7 +364,12 @@ export async function createWorkerPluriemployRpc(
     p_payment_method_id: toNullableText(payload.paymentMethodId),
     p_compensation_components: payload.compensationComponents,
     p_payment_schedule_text: toNullableText(payload.paymentScheduleText),
-  })
+  }
+  if (toNullableText(payload.positionWorkContentId)) {
+    params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
+  }
+
+  const { data, error } = await supabase.rpc("create_worker_pluriemploy", params)
   if (error) throw error
 
   const result = (data || {}) as { assignment_id?: string | null; contract_id?: string | null }

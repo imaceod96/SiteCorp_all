@@ -19,9 +19,10 @@ const visibleVariablesForType = (docType: DocumentTypeCode) =>
   )
 
 describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de Variables", () => {
-  it("C2: reconoce las 45 variables visibles del catálogo de Contrato de Trabajo y reconcilia respuestas desactualizadas del backend", () => {
+  it("C2: reconoce las 46 variables visibles del catálogo de Contrato de Trabajo (incluyendo c.fun) y reconcilia respuestas desactualizadas del backend", () => {
     const contractVars = visibleVariablesForType("CONTRACT")
-    expect(contractVars).toHaveLength(45)
+    expect(contractVars).toHaveLength(46)
+    expect(contractVars.some((v) => v.key === "c.fun")).toBe(true)
 
     const allOccurrences = contractVars.map((v) => ({
       key: v.key,
@@ -29,7 +30,7 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
       split_runs: 0,
     }))
 
-    // Simulamos que el RPC de BD (antes de la migración) devolvió solo 4 reconocidas y 41 como "unknown_variables"
+    // Simulamos que el RPC de BD (antes de la migración) devolvió solo 4 reconocidas y 42 como "unknown_variables"
     const staleBackendAnalysis: DocumentTemplateAnalysis = {
       analyzed_at: "2026-01-01T00:00:00Z",
       file_path: "entity/qa/templates/t-1/v1/CONFIGURED.docx",
@@ -55,7 +56,7 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
       staleBackendAnalysis,
       "CONTRACT"
     )
-    expect(reconciledAnalysis.recognized).toHaveLength(45)
+    expect(reconciledAnalysis.recognized).toHaveLength(46)
     expect(reconciledAnalysis.unknown_variables).toHaveLength(0)
     expect(reconciledAnalysis.incompatible_variables).toHaveLength(0)
 
@@ -91,12 +92,12 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
         no_simultaneous_active: true,
       },
       analysis: staleBackendAnalysis,
-      variables_found: 45,
+      variables_found: 46,
       variables_valid: 4,
-      variables_unknown: 41,
+      variables_unknown: 42,
       variables_incompatible: 0,
-      occurrences_total: 45,
-      occurrences_invalid: 41,
+      occurrences_total: 46,
+      occurrences_invalid: 42,
       required_variables: allOccurrences.slice(0, 4).map((item) => item.key),
       recognized: allOccurrences.slice(0, 4),
       unknown_variables: allOccurrences.slice(4).map((item) => ({ key: item.key, count: item.count })),
@@ -108,10 +109,10 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
     const reconciledValidation = reconcileTemplateValidationWithCatalog(staleValidation)
     expect(reconciledValidation.ready).toBe(true)
     expect(reconciledValidation.server_catalog_out_of_sync).toBe(true)
-    expect(reconciledValidation.variables_valid).toBe(45)
+    expect(reconciledValidation.variables_valid).toBe(46)
     expect(reconciledValidation.variables_unknown).toBe(0)
     expect(reconciledValidation.unknown_variables).toHaveLength(0)
-    expect(reconciledValidation.required_variables).toHaveLength(45)
+    expect(reconciledValidation.required_variables).toHaveLength(46)
 
     const syncedValidation = reconcileTemplateValidationWithCatalog({
       ...reconciledValidation,

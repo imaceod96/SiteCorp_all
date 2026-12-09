@@ -19,6 +19,7 @@ import { showSuccess, showError } from "@/utils/toast"
 import {
   salaryForGroup,
   formatSalary,
+  PositionWorkContentSelect,
   type SalaryValue,
 } from "@/modules/organization-structure"
 import { ArrowRight, AlertTriangle, FileSignature, Info, RefreshCw } from "lucide-react"
@@ -44,7 +45,6 @@ import {
 import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
-import { updatePositionWorkContent } from "@/modules/resolutions"
 import type { WorkerCurrentSituation } from "@/shared/components/worker-action-contracts"
 
 // El modelo de vista y las props del flujo son un contrato compartido con la página de
@@ -92,6 +92,7 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
   const [canManageContractData, setCanManageContractData] = React.useState(false)
 
   const [selectedPositionId, setSelectedPositionId] = React.useState("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
   const [effectiveDate, setEffectiveDate] = React.useState("")
   const [reason, setReason] = React.useState("")
   const [notes, setNotes] = React.useState("")
@@ -149,6 +150,7 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
   React.useEffect(() => {
     if (!open) return
     setSelectedPositionId("")
+    setPositionWorkContentId("")
     setEffectiveDate("")
     setReason("")
     setNotes("")
@@ -312,14 +314,6 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
       }
       setSubmitting(true)
       try {
-        if (resolutionValues.workContentChanged && selectedPositionId) {
-          try {
-            await updatePositionWorkContent(selectedPositionId, resolutionValues.workContent || "")
-          } catch {
-            /* best-effort: el snapshot conserva el valor introducido */
-          }
-        }
-
         // Caso de uso: movimiento formal hacia un Cargo Especialista Principal. La
         // Resolución es su documento sustitutivo y se genera en la misma operación,
         // junto con el movimiento de nómina de la reubicación.
@@ -334,6 +328,7 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
           resolutionDate: resolutionValues.resolutionDate,
           // Pluriempleo: con dos contratos vigentes se identifica la asignación afectada.
           targetAssignmentId: current.targetAssignmentId ?? null,
+          positionWorkContentId: positionWorkContentId || null,
         })
 
         invalidateContractAlertData(queryClient)
@@ -385,6 +380,7 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
           : undefined,
         // Pluriempleo: con dos contratos vigentes se identifica la asignación afectada.
         targetAssignmentId: current.targetAssignmentId ?? null,
+        positionWorkContentId: positionWorkContentId || null,
       })
 
       const addendumStatus = result.addendum?.addendum_status
@@ -535,6 +531,13 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
               </SiteCorpSelect>
             )}
           </div>
+
+          <PositionWorkContentSelect
+            positionId={selectedPositionId}
+            value={positionWorkContentId}
+            onChange={(id) => setPositionWorkContentId(id)}
+            disabled={submitting}
+          />
 
           {/* Comparación Actual / Nueva */}
           {selected && (
@@ -783,6 +786,7 @@ const ChangePositionDialog: React.FC<ChangePositionDialogProps> = ({
               key={`${selectedPositionId}-${effectiveDate}`}
               entityId={entityId}
               positionId={selectedPositionId}
+              positionWorkContentId={positionWorkContentId || null}
               workerId={workerId}
               initialResolutionDate={effectiveDate}
               canManageContractData={canManageContractData}

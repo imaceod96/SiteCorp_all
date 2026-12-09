@@ -61,6 +61,7 @@ import EntitySettingsSalary from "@/modules/organization-structure/presentation/
 import EntitySettingsTenureScale from "@/modules/organization-structure/presentation/pages/EntitySettingsTenureScale"
 import EntitySettingsGoverningDocuments from "@/modules/organization-structure/presentation/pages/EntitySettingsGoverningDocuments"
 import EntitySettingsStaffing from "@/modules/organization-structure/presentation/pages/EntitySettingsStaffing"
+import EntitySettingsWorkContents from "@/modules/organization-structure/presentation/pages/EntitySettingsWorkContents"
 import EntitySettingsContractData from "@/modules/organization-structure/presentation/pages/EntitySettingsContractData"
 import EntitySettingsDocumentTemplates from "@/modules/document-templates/presentation/pages/EntitySettingsDocumentTemplates"
 import EntitySettingsDocumentTemplateDetail from "@/modules/document-templates/presentation/pages/EntitySettingsDocumentTemplateDetail"
@@ -383,6 +384,7 @@ const AppRoutes = () => {
           <Route path="/documents/pending" element={<EntityPendingDocuments />} />
           <Route path="/settings" element={<EntitySettings />} />
           <Route path="/settings/staffing" element={<EntitySettingsStaffing />} />
+          <Route path="/settings/work-contents" element={<EntitySettingsWorkContents />} />
           <Route path="/settings/initial-import" element={<EntitySettingsInitialImport />} />
           <Route path="/settings/altas-bajas" element={<EntitySettingsEmploymentRegistry />} />
           <Route path="/settings/employment-registry" element={<EntitySettingsEmploymentRegistry />} />

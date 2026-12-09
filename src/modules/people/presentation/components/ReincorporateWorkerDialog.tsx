@@ -45,12 +45,12 @@ import {
 } from "@/modules/contracts"
 import {
   fetchEntityScheduleSegments,
+  PositionWorkContentSelect,
   type PositionScheduleSegment,
 } from "@/modules/organization-structure"
 import ResolutionForm, {
   type ResolutionFormValues,
 } from "@/modules/resolutions/presentation/components/ResolutionForm"
-import { updatePositionWorkContent } from "@/modules/resolutions"
 import { loadTransitionWorkspace } from "@/modules/people/application/staffing.queries"
 import { loadWorkerLastSeparation } from "@/modules/people/application/people.queries"
 import {
@@ -108,6 +108,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
 
   const [worker, setWorker] = React.useState<WorkerIdentity | null>(null)
   const [positionId, setPositionId] = React.useState("")
+  const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
   const [reincorporationDate, setReincorporationDate] = React.useState("")
   const [contractTypeId, setContractTypeId] = React.useState("")
   const [contractStartDate, setContractStartDate] = React.useState("")
@@ -184,6 +185,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
   React.useEffect(() => {
     if (!open) return
     setPositionId("")
+    setPositionWorkContentId("")
     setReincorporationDate("")
     setContractTypeId("")
     setContractStartDate("")
@@ -281,14 +283,6 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
 
       setSubmitting(true)
       try {
-        if (resolutionValues.workContentChanged && positionId) {
-          try {
-            await updatePositionWorkContent(positionId, resolutionValues.workContent || "")
-          } catch {
-            /* best-effort: el snapshot conserva el valor introducido */
-          }
-        }
-
         // Caso de uso: reactiva al trabajador (vuelve a Trabajadores) y genera la
         // Resolución sustitutiva del contrato.
         setProcessStage("Generando Resolución…")
@@ -300,6 +294,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
             representativeAssignmentId: resolutionValues.representativeAssignmentId,
             resolutionDate: resolutionValues.resolutionDate,
           },
+          positionWorkContentId: positionWorkContentId || null,
         })
 
         invalidateContractAlertData(queryClient)
@@ -346,6 +341,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
         paymentMethodId: isCuadroOrDirector ? null : paymentMethodId,
         paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
         compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
+        positionWorkContentId: positionWorkContentId || null,
       })
 
       invalidateContractAlertData(queryClient)
@@ -460,6 +456,13 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
             )}
           </div>
 
+          <PositionWorkContentSelect
+            positionId={positionId}
+            value={positionWorkContentId}
+            onChange={(id) => setPositionWorkContentId(id)}
+            disabled={submitting}
+          />
+
           {/* Situación derivada */}
           {selected && (
             <div className="rounded-xl border border-border bg-sitecorp-primary/5 p-4">
@@ -560,6 +563,7 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
               key={`${positionId}-${reincorporationDate}`}
               entityId={entityId}
               positionId={positionId}
+              positionWorkContentId={positionWorkContentId || null}
               workerId={workerId}
               personName={worker?.fullName || null}
               initialResolutionDate={reincorporationDate}

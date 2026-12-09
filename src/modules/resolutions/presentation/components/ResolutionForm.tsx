@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Link } from "react-router-dom"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
 import { SiteCorpInput } from "@/shared/components/ui/sitecorp-input"
 import { Label } from "@/shared/components/ui/label"
@@ -49,6 +50,7 @@ export interface ResolutionFormValues {
 interface ResolutionFormProps {
   entityId: string
   positionId: string
+  positionWorkContentId?: string | null
   workerId?: string | null
   personName?: string | null
   initialResolutionDate?: string
@@ -62,6 +64,7 @@ const currencyLabel = (amount: number | null, currency: string | null) =>
 const ResolutionForm: React.FC<ResolutionFormProps> = ({
   entityId,
   positionId,
+  positionWorkContentId = null,
   workerId = null,
   personName = null,
   initialResolutionDate = "",
@@ -90,7 +93,12 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
     if (!entityId || !positionId) return
     let active = true
     setLoading(true)
-    fetchResolutionContext({ workerId, positionId, resolutionDate: resolutionDate || null })
+    fetchResolutionContext({
+      workerId,
+      positionId,
+      resolutionDate: resolutionDate || null,
+      positionWorkContentId: positionWorkContentId || null,
+    })
       .then((ctx) => {
         if (!active) return
         setContext(ctx)
@@ -109,9 +117,9 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
     return () => {
       active = false
     }
-    // El contexto se recalcula al cambiar de puesto/entidad, no al cambiar la fecha.
+    // El contexto se recalcula al cambiar de puesto, perfil de funciones o entidad.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entityId, positionId, workerId])
+  }, [entityId, positionId, workerId, positionWorkContentId])
 
   React.useEffect(() => {
     if (!entityId) return
@@ -172,7 +180,7 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
     if (salary == null) return "No se pudo resolver el salario del Cargo destino."
     if (groupSequence == null) return "No se pudo resolver el Grupo Escala del Cargo destino."
     if (needs("r.fun") && !workContent.trim())
-      return "El Puesto no tiene configuradas las funciones/contenido de trabajo."
+      return "Seleccione un perfil de Funciones / contenido de trabajo o configúrelo en Ajustes."
     if (needs("r.mun") && !municipality.trim())
       return "La entidad no tiene configurado el municipio contractual."
     if (needs("r.rev") && !revolutionYear.trim())
@@ -354,19 +362,26 @@ const ResolutionForm: React.FC<ResolutionFormProps> = ({
 
           {needs("r.fun") && (
             <div className="space-y-2">
-              <Label>Funciones / contenido de trabajo *</Label>
-              <textarea
-                value={workContent}
-                onChange={(e) => setWorkContent(e.target.value)}
-                rows={4}
-                disabled={!context?.can_edit_job}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary disabled:bg-muted"
-                placeholder="Funciones / contenido de trabajo del Puesto"
-              />
+              <Label>Funciones / contenido de trabajo (Resolución) *</Label>
+              {workContent.trim() ? (
+                <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm whitespace-pre-line text-ink">
+                  {workContent}
+                </div>
+              ) : (
+                <div className="rounded-md border border-amber-300/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                  La plantilla de Resolución requiere <code>{"{{r.fun}}"}</code>. Configura o
+                  selecciona las funciones del puesto en{" "}
+                  <Link
+                    to={`/settings/work-contents?positionId=${positionId}`}
+                    className="font-medium underline underline-offset-2"
+                  >
+                    Ajustes · Funciones / contenido de trabajo
+                  </Link>
+                  .
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">
-                Las funciones pertenecen al Puesto: si las completa, se guardan en el Puesto (fuente
-                de verdad).
-                {!context?.can_edit_job && " No tiene permiso para editar el Puesto."}
+                Se toma automáticamente del perfil de funciones seleccionado para este puesto.
               </p>
             </div>
           )}

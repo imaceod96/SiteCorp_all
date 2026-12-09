@@ -79,9 +79,6 @@ export const PositionForm: React.FC<PositionFormProps> = ({
   const [description, setDescription] = React.useState<string>(
     editingPosition?.description || ""
   )
-  const [workContent, setWorkContent] = React.useState<string>(
-    editingPosition?.work_content || ""
-  )
   // Fase 11A.3
   const [workLocation, setWorkLocation] = React.useState<string>(
     editingPosition?.work_location || ""
@@ -273,7 +270,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         jobId: selectedJobId,
         name,
         description: description.trim() || null,
-        workContent: workContent.trim() || null,
+        workContent: editingPosition?.work_content ?? null,
         authorizedQuantity: validation.quantity,
         workLocation: workLocation.trim() || null,
         dailyHours: validation.dailyHours,
@@ -661,29 +658,6 @@ export const PositionForm: React.FC<PositionFormProps> = ({
           </div>
         </div>
       )}
-
-      {/* CONTENIDO DE TRABAJO */}
-      <div className="space-y-4 border-t border-border pt-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Contenido de trabajo
-        </p>
-
-        <div className="space-y-2">
-          <Label htmlFor="position-work-content">Funciones / contenido de trabajo</Label>
-          <Textarea
-            id="position-work-content"
-            name="work_content"
-            value={workContent}
-            onChange={(e) => setWorkContent(e.target.value)}
-            placeholder="Funciones y responsabilidades específicas correspondientes a este puesto"
-            rows={5}
-          />
-          <p className="text-xs text-muted-foreground">
-            Este contenido es propio del puesto: permite distinguir funciones dentro de un mismo
-            cargo y área, y se utiliza en las Resoluciones correspondientes.
-          </p>
-        </div>
-      </div>
 
       <div className="flex justify-end gap-2 pt-2">
         <SiteCorpButton variant="outline" type="button" onClick={onCancel}>
