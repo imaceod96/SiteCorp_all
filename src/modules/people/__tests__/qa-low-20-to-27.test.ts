@@ -47,6 +47,9 @@ describe("QA Bajos #20 a #27", () => {
     it("formatea la secuencia del grupo salarial en números romanos y normaliza el prefijo Grupo sin duplicarlo", () => {
       expect(`Grupo ${toRomanNumeral(1)}`).toBe("Grupo I")
       expect(`Grupo ${toRomanNumeral(2)}`).toBe("Grupo II")
+      expect(toRomanNumeral(9992)).toBe("9992")
+      expect(toRomanNumeral(0)).toBe("0")
+      expect(toRomanNumeral(Number.NaN)).toBe("—")
 
       const groupLabelFromCaller = "Grupo I"
       const normalized = /^grupo\b/i.test(groupLabelFromCaller.trim())

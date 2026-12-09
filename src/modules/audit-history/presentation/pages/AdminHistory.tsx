@@ -3,24 +3,31 @@ import { useAuth } from "@/contexts/AuthContext"
 import {
   AUDIT_MODULES,
   AUDIT_MODULE_LABELS,
+  AUDIT_OPERATION_CATEGORIES,
+  AUDIT_OPERATION_LABELS,
   AUDIT_PAGE_SIZE,
   AUDIT_RESULT_LABELS,
   AUDIT_SCOPE_LABELS,
   auditActorLabel,
+  auditEntityTypeLabel,
   auditModuleLabel,
   auditTotalPages,
   availableAuditYears,
   countActiveAuditFilters,
   emptyAuditFilters,
   formatAuditDateTime,
+  formatAuditDescription,
   loadAuditEntityOptions,
   loadAuditHistory,
   exportAuditEventsToCsv,
+  resolveAuditAction,
+  resolveAuditEventModule,
   type AuditEntityOption,
   type AuditEvent,
   type AuditHistoryFilters,
   type AuditHistoryPage,
   type AuditModule,
+  type AuditOperationCategory,
   type AuditResult,
   type AuditScope,
 } from "@/modules/audit-history"
@@ -54,6 +61,18 @@ import { ChevronLeft, ChevronRight, Download, Eye, Filter, History, Search, X } 
 
 /** Valor de «sin filtro» para los selectores (Radix no admite `""` como valor). */
 const ANY = "__any__"
+
+const OPERATION_TEXT_TONE: Record<AuditOperationCategory, string> = {
+  create: "text-emerald-700 dark:text-emerald-400",
+  update: "text-blue-700 dark:text-blue-400",
+  delete: "text-red-700 dark:text-red-400",
+  movement: "text-indigo-700 dark:text-indigo-400",
+  status: "text-amber-700 dark:text-amber-400",
+  document: "text-sky-700 dark:text-sky-400",
+  import: "text-violet-700 dark:text-violet-400",
+  read: "text-muted-foreground",
+  other: "text-muted-foreground",
+}
 
 function extractAuditFailureDetail(event: AuditEvent): {
   message: string
@@ -239,27 +258,35 @@ const AdminHistory = () => {
     )
   }
 
-  const rows = result.events.map((event) => ({
-    occurred_at: (
-      <span className="whitespace-nowrap text-sm text-ink">
-        {formatAuditDateTime(event.occurred_at)}
-      </span>
-    ),
-    event: (
-      <div className="min-w-0 max-w-md">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-sm font-medium text-ink">
-            {auditModuleLabel(event.module)}
+  const rows = result.events.map((event) => {
+    const resolvedModule = resolveAuditEventModule(event)
+    const resolvedAction = resolveAuditAction(event)
+    const cleanDescription = formatAuditDescription(event)
+
+    return {
+      occurred_at: (
+        <span className="whitespace-nowrap text-sm tabular-nums text-ink">
+          {formatAuditDateTime(event.occurred_at)}
+        </span>
+      ),
+      event: (
+        <div className="min-w-0 max-w-md">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm leading-snug">
+            <span className="font-semibold text-ink">
+              {auditModuleLabel(resolvedModule)}
+            </span>
+            <span aria-hidden="true" className="text-muted-foreground/50">
+              ·
+            </span>
+            <span className={`font-medium ${OPERATION_TEXT_TONE[resolvedAction.category]}`}>
+              {resolvedAction.summary}
+            </span>
+          </div>
+          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+            {cleanDescription}
           </p>
-          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-            {event.action}
-          </span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-          {event.description}
-        </p>
-      </div>
-    ),
+      ),
     actor: (
       <span className="text-sm text-ink">{auditActorLabel(event)}</span>
     ),
@@ -288,7 +315,8 @@ const AdminHistory = () => {
         <Eye className="h-4 w-4" />
       </SiteCorpButton>
     ),
-  }))
+    }
+  })
 
   const entityOptions = entities.map((entity) => (
     <option key={entity.id} value={entity.id}>
@@ -370,15 +398,33 @@ const AdminHistory = () => {
               ))}
             </SiteCorpSelect>
 
+            <SiteCorpSelect
+              label="Operación"
+              value={draftFilters.operation || ANY}
+              onValueChange={(value) =>
+                updateDraft(
+                  "operation",
+                  (value === ANY ? "" : value) as AuditOperationCategory | ""
+                )
+              }
+            >
+              <option value={ANY}>Todas</option>
+              {AUDIT_OPERATION_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {AUDIT_OPERATION_LABELS[category]}
+                </option>
+              ))}
+            </SiteCorpSelect>
+
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-ink" htmlFor="audit-action">
-                Tipo de acción
+                Buscar acción
               </label>
               <SiteCorpInput
                 id="audit-action"
                 value={draftFilters.action}
                 onChange={(event) => updateDraft("action", event.target.value)}
-                placeholder="Ej.: role_assigned"
+                placeholder="Ej.: creó, modificó, eliminó, plan, baja..."
               />
             </div>
 
@@ -497,7 +543,7 @@ const AdminHistory = () => {
             />
 
             <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs tabular-nums text-muted-foreground">
                 Mostrando {firstRow}–{lastRow} de {result.total} evento(s) · Página {result.page}{" "}
                 de {totalPages}
               </p>
@@ -538,6 +584,11 @@ const AdminHistory = () => {
 
           {selectedEvent && (() => {
             const failureDetail = extractAuditFailureDetail(selectedEvent)
+            const resolvedModule = resolveAuditEventModule(selectedEvent)
+            const resolvedAction = resolveAuditAction(selectedEvent)
+            const cleanDescription = formatAuditDescription(selectedEvent)
+            const entityTypeDisplay = auditEntityTypeLabel(selectedEvent.entity_type)
+
             return (
               <div className="space-y-4">
                 {failureDetail && (
@@ -573,19 +624,31 @@ const AdminHistory = () => {
                     ["Fecha y hora", formatAuditDateTime(selectedEvent.occurred_at)],
                     ["Ámbito", AUDIT_SCOPE_LABELS[selectedEvent.scope]],
                     ["Entidad", selectedEvent.entity_name || "—"],
-                    ["Módulo", auditModuleLabel(selectedEvent.module)],
-                    ["Acción", selectedEvent.action],
+                    ["Módulo", auditModuleLabel(resolvedModule)],
+                    ["Operación", resolvedAction.operationLabel],
+                    ["Acción", resolvedAction.summary],
                     ["Resultado", AUDIT_RESULT_LABELS[selectedEvent.result]],
                     ["Ejecutor", auditActorLabel(selectedEvent)],
                     ["ID del ejecutor", selectedEvent.actor_user_id || "—"],
-                    ["Tipo de registro", selectedEvent.entity_type || "—"],
+                    ["Tipo de registro", entityTypeDisplay],
                     ["Registro afectado", selectedEvent.record_id || "—"],
+                    ["Código técnico", selectedEvent.action],
                   ].map(([label, value]) => (
                     <div key={label} className="min-w-0">
                       <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         {label}
                       </dt>
-                      <dd className="break-words text-sm text-ink">{value}</dd>
+                      <dd
+                        className={`break-words text-sm ${
+                          label === "Código técnico"
+                            ? "font-mono text-xs text-muted-foreground"
+                            : label === "Acción"
+                              ? `font-medium ${OPERATION_TEXT_TONE[resolvedAction.category]}`
+                              : "text-ink"
+                        }`}
+                      >
+                        {value}
+                      </dd>
                     </div>
                   ))}
                 </dl>
@@ -595,7 +658,7 @@ const AdminHistory = () => {
                     Descripción
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
-                    {selectedEvent.description}
+                    {cleanDescription}
                   </p>
                 </div>
 

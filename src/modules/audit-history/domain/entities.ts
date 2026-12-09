@@ -40,12 +40,25 @@ export interface AuditEvent {
   result: AuditResult
 }
 
+/** Categoría de operación para distinguir creación, modificación, eliminación y acciones de negocio. */
+export type AuditOperationCategory =
+  | "create"
+  | "update"
+  | "delete"
+  | "movement"
+  | "status"
+  | "document"
+  | "import"
+  | "read"
+  | "other"
+
 /** Filtros combinables de la consulta. Todos opcionales. */
 export interface AuditHistoryFilters {
   scope: AuditScope | ""
   entityId: string
   actor: string
   module: string
+  operation: AuditOperationCategory | ""
   action: string
   recordId: string
   year: string

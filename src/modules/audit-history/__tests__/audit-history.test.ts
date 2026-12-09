@@ -213,6 +213,7 @@ import {
   AUDIT_MODULE_LABELS,
   AUDIT_PAGE_SIZE,
   auditActorLabel,
+  auditEntityTypeLabel,
   auditModuleLabel,
   auditTotalPages,
   clampAuditPage,
@@ -220,6 +221,9 @@ import {
   emptyAuditFilters,
   formatAuditDate,
   formatAuditDateTime,
+  formatAuditDescription,
+  resolveAuditAction,
+  resolveAuditEventModule,
 } from "../domain/rules"
 import {
   selectAuditEvents,
@@ -273,6 +277,150 @@ describe("audit-history · Reglas de dominio", () => {
     )
     expect(auditActorLabel({ actor_full_name: null, actor_username: "admin" })).toBe("admin")
     expect(auditActorLabel({ actor_full_name: null, actor_username: null })).toBe("Sistema")
+  })
+
+  it("reclasifica eventos históricos de 'system' o 'users' hacia su módulo real", () => {
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "save_entity_plan",
+        entity_type: "operation",
+      })
+    ).toBe("entities")
+
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "sst_worker_epp_deliverie_created",
+        entity_type: "sst_worker_epp_deliveries",
+      })
+    ).toBe("sst")
+
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "training_session_created",
+        entity_type: "training_sessions",
+      })
+    ).toBe("training")
+
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "position_work_content_updated",
+        entity_type: "position_work_contents",
+      })
+    ).toBe("positions")
+
+    expect(
+      resolveAuditEventModule({
+        module: "users",
+        action: "process_document_jobs",
+        entity_type: "user_account",
+      })
+    ).toBe("documents")
+
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "tenure_payment_scale_created",
+        entity_type: "tenure_payment_scales",
+      })
+    ).toBe("salary")
+
+    expect(
+      resolveAuditEventModule({
+        module: "system",
+        action: "entity_annual_holiday_created",
+        entity_type: "entity_annual_holidays",
+      })
+    ).toBe("entity_settings")
+
+    expect(auditModuleLabel("sst")).toBe("Seguridad y Salud (SST)")
+    expect(auditModuleLabel("training")).toBe("Capacitación")
+    expect(auditEntityTypeLabel("position_work_contents")).toBe("Perfil de funciones")
+  })
+
+  it("identifica con exactitud si creó, modificó, eliminó o ejecutó una acción de negocio", () => {
+    const created = resolveAuditAction({
+      action: "position_work_content_created",
+      entity_type: "position_work_contents",
+      old_values: null,
+      new_values: null,
+    })
+    expect(created.category).toBe("create")
+    expect(created.verb).toBe("Creó")
+    expect(created.summary).toBe("Creó perfil de funciones")
+
+    const updated = resolveAuditAction({
+      action: "save_entity_plan",
+      entity_type: "operation",
+      old_values: null,
+      new_values: null,
+    })
+    expect(updated.category).toBe("update")
+    expect(updated.verb).toBe("Modificó")
+    expect(updated.summary).toBe("Modificó plan de entidad")
+
+    const deleted = resolveAuditAction({
+      action: "organization_job_preparation_level_deleted",
+      entity_type: "organization_job_preparation_levels",
+      old_values: null,
+      new_values: null,
+    })
+    expect(deleted.category).toBe("delete")
+    expect(deleted.verb).toBe("Eliminó")
+    expect(deleted.summary).toBe("Eliminó nivel de preparación del cargo")
+
+    const roleCreated = resolveAuditAction({
+      action: "save_entity_role",
+      entity_type: "role",
+      old_values: null,
+      new_values: { p_name: "Nuevo Rol" },
+    })
+    expect(roleCreated.category).toBe("create")
+    expect(roleCreated.summary).toBe("Creó rol de entidad")
+
+    const roleUpdated = resolveAuditAction({
+      action: "save_entity_role",
+      entity_type: "role",
+      old_values: null,
+      new_values: { p_role_id: "role-1", p_name: "Rol Editado" },
+    })
+    expect(roleUpdated.category).toBe("update")
+    expect(roleUpdated.summary).toBe("Modificó rol de entidad")
+  })
+
+  it("limpia descripciones históricas con códigos técnicos de tablas o RPCs", () => {
+    expect(
+      formatAuditDescription({
+        action: "save_entity_plan",
+        entity_type: "operation",
+        description: 'Ejecución de operación "save_entity_plan"',
+        old_values: null,
+        new_values: null,
+      })
+    ).toBe("Modificó plan de entidad")
+
+    expect(
+      formatAuditDescription({
+        action: "sst_epp_catalog_created",
+        entity_type: "sst_epp_catalog",
+        description: 'Creación de sst_epp_catalog "Botas de goma" en Empresa Demo',
+        old_values: null,
+        new_values: null,
+      })
+    ).toBe('Creación de artículo de catálogo EPP "Botas de goma" en Empresa Demo')
+
+    expect(
+      formatAuditDescription({
+        action: "prenomina_reopen_period",
+        entity_type: "prenomina",
+        description: "Operación de prenómina (prenomina_reopen_period) en Empresa Demo",
+        old_values: null,
+        new_values: null,
+      })
+    ).toBe("Reabrió período de prenómina en Empresa Demo")
   })
 })
 
@@ -409,6 +557,40 @@ describe("audit-history · Repositorio y Casos de Uso", () => {
     expect(recorded?.organization_entity_id).toBe(entityUuid)
     expect(recorded?.description).toContain("Error de prueba en puesto")
     expect((recorded?.new_values as Record<string, unknown> | null)?.error).toBeDefined()
+  })
+
+  it("filtra por módulo resuelto, categoría de operación y búsqueda en español", async () => {
+    const uniqueRec = `PLAN-QA-${Date.now()}`
+    await insertAuditEvent({
+      actor_user_id: "usr-admin-1",
+      actor_full_name: "Administrador SiteCorp",
+      actor_username: "admin",
+      scope: "ENTITY",
+      organization_entity_id: "6926ce6d-bd88-438e-91d7-291601e1c827",
+      entity_name: "Empresa QA Ficticia",
+      company_client_id: null,
+      module: "system",
+      action: "save_entity_plan",
+      entity_type: "operation",
+      record_id: uniqueRec,
+      description: 'Ejecución de operación "save_entity_plan"',
+      old_values: null,
+      new_values: { p_plan_code: "PRO" },
+      result: "SUCCESS",
+    })
+
+    const byModuleAndOp = await selectAuditEvents({
+      filters: {
+        ...emptyAuditFilters(),
+        module: "entities",
+        operation: "update",
+        action: "modificó plan",
+      },
+      page: 1,
+      pageSize: 20,
+    })
+
+    expect(byModuleAndOp.events.some((e) => e.record_id === uniqueRec)).toBe(true)
   })
 })
 
