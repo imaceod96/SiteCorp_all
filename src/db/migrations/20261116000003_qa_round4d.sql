@@ -284,17 +284,4 @@ BEGIN
 END;
 $function$;
 
--- 6. Test SQL block
-DO $$
-DECLARE
-  v_ent_id uuid;
-  v_cnt integer;
-BEGIN
-  SELECT id INTO v_ent_id FROM public.organization_entities LIMIT 1;
-  IF v_ent_id IS NOT NULL THEN
-    SELECT count(*) INTO v_cnt FROM public.entity_vacation_overview(v_ent_id);
-    RAISE NOTICE 'QA-Round4d Test: entity_vacation_overview returned % rows', v_cnt;
-  END IF;
-END $$;
-
 COMMIT;
