@@ -6,8 +6,8 @@
  * @returns Roman numeral string
  */
 export function toRomanNumeral(num: number): string {
-  if (num < 1 || num > 3999) {
-    throw new Error("Number must be between 1 and 3999")
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 3999) {
+    return Number.isFinite(num) ? String(num) : "—"
   }
 
   const romanNumerals = [
