@@ -3,7 +3,13 @@ import type {
   AuditResult,
   AuditScope,
 } from "../domain/entities"
-import type { AuditModule } from "../domain/rules"
+import {
+  auditModuleLabel,
+  formatAuditDescription,
+  resolveAuditAction,
+  resolveAuditEventModule,
+  type AuditModule,
+} from "../domain/rules"
 import {
   insertAuditEvent,
   exportStoredAuditEvents,
@@ -63,7 +69,9 @@ export async function exportAuditEventsToCsv(): Promise<string> {
     "Ámbito",
     "Entidad",
     "Módulo",
+    "Operación",
     "Acción",
+    "Código de acción",
     "Ejecutor",
     "Usuario ejecutor",
     "Tipo registro",
@@ -72,20 +80,27 @@ export async function exportAuditEventsToCsv(): Promise<string> {
     "Descripción",
   ]
 
-  const rows = events.map((e) => [
-    `"${e.id}"`,
-    `"${e.occurred_at}"`,
-    `"${e.scope}"`,
-    `"${(e.entity_name || "").replace(/"/g, '""')}"`,
-    `"${e.module}"`,
-    `"${e.action}"`,
-    `"${(e.actor_full_name || "").replace(/"/g, '""')}"`,
-    `"${e.actor_username || ""}"`,
-    `"${e.entity_type || ""}"`,
-    `"${e.record_id || ""}"`,
-    `"${e.result}"`,
-    `"${(e.description || "").replace(/"/g, '""')}"`,
-  ])
+  const rows = events.map((e) => {
+    const resolvedMod = resolveAuditEventModule(e)
+    const resolvedAct = resolveAuditAction(e)
+    const cleanDesc = formatAuditDescription(e)
+    return [
+      `"${e.id}"`,
+      `"${e.occurred_at}"`,
+      `"${e.scope}"`,
+      `"${(e.entity_name || "").replace(/"/g, '""')}"`,
+      `"${auditModuleLabel(resolvedMod).replace(/"/g, '""')}"`,
+      `"${resolvedAct.operationLabel.replace(/"/g, '""')}"`,
+      `"${resolvedAct.summary.replace(/"/g, '""')}"`,
+      `"${e.action}"`,
+      `"${(e.actor_full_name || "").replace(/"/g, '""')}"`,
+      `"${e.actor_username || ""}"`,
+      `"${e.entity_type || ""}"`,
+      `"${e.record_id || ""}"`,
+      `"${e.result}"`,
+      `"${cleanDesc.replace(/"/g, '""')}"`,
+    ]
+  })
 
   return [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
 }

@@ -15,18 +15,23 @@ export type {
   AuditEvent,
   AuditHistoryFilters,
   AuditHistoryPage,
+  AuditOperationCategory,
   AuditResult,
   AuditScope,
 } from "./domain/entities"
 
-export type { AuditModule } from "./domain/rules"
+export type { AuditModule, ResolvedAuditAction } from "./domain/rules"
 export {
+  AUDIT_ENTITY_TYPE_LABELS,
   AUDIT_MODULES,
   AUDIT_MODULE_LABELS,
+  AUDIT_OPERATION_CATEGORIES,
+  AUDIT_OPERATION_LABELS,
   AUDIT_PAGE_SIZE,
   AUDIT_RESULT_LABELS,
   AUDIT_SCOPE_LABELS,
   auditActorLabel,
+  auditEntityTypeLabel,
   auditModuleLabel,
   auditTotalPages,
   availableAuditYears,
@@ -34,6 +39,9 @@ export {
   emptyAuditFilters,
   formatAuditDate,
   formatAuditDateTime,
+  formatAuditDescription,
+  resolveAuditAction,
+  resolveAuditEventModule,
 } from "./domain/rules"
 
 export {

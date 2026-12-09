@@ -6,6 +6,11 @@ import type {
   AuditHistoryFilters,
   AuditHistoryPage,
 } from "../domain/entities"
+import {
+  formatAuditDescription,
+  resolveAuditAction,
+  resolveAuditEventModule,
+} from "../domain/rules"
 
 /**
  * Historial — Repositorio e Interceptor Universal de Auditoría (infraestructura).
@@ -847,6 +852,7 @@ const READ_ONLY_RPC_NAMES = new Set([
   "contract_expiry_alerts",
   "entity_staffing_export",
   "entity_vacation_overview",
+  "entity_positions_anexo14",
   "salary_change_impact",
   "position_change_preview",
   "resolution_worker_context",
@@ -861,6 +867,10 @@ const READ_ONLY_RPC_NAMES = new Set([
   "list_platform_user_emails",
   "contract_formalized_conditions",
   "contract_formalized_totals",
+  "worker_formalized_conditions",
+  "worker_vacation_summary",
+  "run_worker_vacation_catchup",
+  "migration_validate_rows",
   "claim_due_document_generation_jobs",
   "mark_document_generation_job_result",
   "enqueue_document_generation_job",
@@ -874,40 +884,90 @@ function isReadOnlyRpc(rpcName: string): boolean {
 }
 
 const TABLE_TO_MODULE: Record<string, { module: string; label: string }> = {
+  // Entidades y planes
   organization_entities: { module: "entities", label: "entidad organizativa" },
+  company_clients: { module: "entities", label: "cliente empresarial" },
+  tenants: { module: "entities", label: "cliente empresarial" },
+  entity_plans: { module: "entities", label: "plan de entidad" },
+  entity_plan_history: { module: "entities", label: "historial de plan de entidad" },
+
+  // Configuración de empresa
   organization_areas: { module: "entity_settings", label: "área organizativa" },
-  organization_jobs: { module: "positions", label: "cargo" },
-  organization_job_cla_night_segments: { module: "positions", label: "horario CLA de cargo" },
-  organization_positions: { module: "positions", label: "puesto de plantilla" },
-  position_schedule_segments: { module: "positions", label: "horario de puesto" },
-  worker_position_assignments: { module: "positions", label: "asignación a puesto en plantilla" },
-  candidates: { module: "candidates", label: "candidato" },
-  workers: { module: "workers", label: "trabajador" },
-  worker_employment_movements: { module: "workers", label: "movimiento laboral" },
-  worker_resolutions: { module: "documents", label: "resolución laboral" },
-  worker_documents: { module: "documents", label: "documento de expediente" },
-  employment_contracts: { module: "contracts", label: "contrato de trabajo" },
-  contract_addendums: { module: "contracts", label: "suplemento de contrato" },
   entity_contract_data: { module: "entity_settings", label: "datos contractuales de la entidad" },
   entity_representatives: { module: "entity_settings", label: "representante de la entidad" },
+  organization_representative_positions: { module: "entity_settings", label: "cargo de representante" },
+  organization_representative_assignments: { module: "entity_settings", label: "asignación de representante" },
+  entity_annual_holidays: { module: "entity_settings", label: "feriado anual" },
+
+  // Plantilla, cargos, puestos y funciones
+  organization_jobs: { module: "positions", label: "cargo" },
+  organization_job_cla_night_segments: { module: "positions", label: "horario nocturno CLA de cargo" },
+  organization_job_preparation_levels: { module: "positions", label: "nivel de preparación del cargo" },
+  organization_positions: { module: "positions", label: "puesto de plantilla" },
+  position_schedule_segments: { module: "positions", label: "horario de puesto" },
+  position_work_contents: { module: "positions", label: "perfil de funciones" },
+  worker_position_assignments: { module: "positions", label: "asignación a puesto en plantilla" },
+
+  // Candidatos
+  candidates: { module: "candidates", label: "candidato" },
+  candidate_documents: { module: "candidates", label: "documento de candidato" },
+  candidate_additional_info: { module: "candidates", label: "información adicional de candidato" },
+  candidate_academic_formations: { module: "candidates", label: "formación académica de candidato" },
+  candidate_work_experiences: { module: "candidates", label: "experiencia laboral de candidato" },
+  candidate_notes: { module: "candidates", label: "nota de candidato" },
+  candidate_driving_license_categories: { module: "candidates", label: "licencia de conducción de candidato" },
+
+  // Trabajadores
+  workers: { module: "workers", label: "trabajador" },
+  worker_employment_movements: { module: "workers", label: "movimiento laboral" },
+  worker_employment_periods: { module: "workers", label: "período laboral" },
+  worker_driving_license_categories: { module: "workers", label: "licencia de conducción de trabajador" },
+  worker_separation_reasons: { module: "workers", label: "causal de baja" },
+
+  // Contratos
+  employment_contracts: { module: "contracts", label: "contrato de trabajo" },
+  employment_contract_compensation_components: { module: "contracts", label: "concepto salarial de contrato" },
+  contract_addendums: { module: "contracts", label: "suplemento de contrato" },
+
+  // Salario
   salary_scales: { module: "salary", label: "escala salarial" },
   salary_groups: { module: "salary", label: "grupo salarial" },
   salary_group_values: { module: "salary", label: "importe de grupo salarial" },
   tenure_salary_scales: { module: "salary", label: "escala de antigüedad" },
-  entity_academic_payment_configs: { module: "salary", label: "configuración de pago académico" },
+  tenure_payment_scales: { module: "salary", label: "escala de antigüedad" },
+  entity_academic_payment_configs: { module: "salary", label: "pago por categoría académica" },
+  worker_salary_history: { module: "salary", label: "historial salarial" },
+
+  // Vacaciones y certificados médicos
   worker_vacations: { module: "vacations", label: "vacaciones de trabajador" },
   worker_vacation_movements: { module: "vacations", label: "movimiento de vacaciones" },
   worker_medical_certificates: { module: "medical_certificates", label: "certificado médico" },
+
+  // Prenómina y movimientos
   worker_payroll_movements: { module: "payroll", label: "movimiento de nómina" },
   prenomina_periods: { module: "payroll", label: "período de prenómina" },
   prenomina_entries: { module: "payroll", label: "registro de prenómina" },
+  prenomina_worker_entries: { module: "payroll", label: "registro de prenómina" },
+  prenomina_holiday_entries: { module: "payroll", label: "feriado en prenómina" },
+  prenomina_night_entries: { module: "payroll", label: "nocturnidad en prenómina" },
+
+  // Documentos y plantillas
+  worker_resolutions: { module: "documents", label: "resolución laboral" },
+  worker_documents: { module: "documents", label: "documento de expediente" },
+  documents: { module: "documents", label: "documento" },
+  document_batches: { module: "documents", label: "lote de documentos" },
+  document_batch_items: { module: "documents", label: "elemento de lote documental" },
   document_templates: { module: "documents", label: "plantilla documental" },
   document_template_versions: { module: "documents", label: "versión de plantilla documental" },
   governing_documents: { module: "documents", label: "documento rector" },
   platform_documents: { module: "documents", label: "documento global de plataforma" },
+  platform_document_folders: { module: "documents", label: "carpeta de documentos globales" },
+
+  // Usuarios y roles
   profiles: { module: "users", label: "perfil de usuario" },
   platform_roles: { module: "roles", label: "rol de plataforma" },
   platform_user_roles: { module: "roles", label: "asignación de rol de plataforma" },
+  platform_role_permissions: { module: "roles", label: "permiso de rol de plataforma" },
   tenant_roles: { module: "roles", label: "rol de organización" },
   company_client_roles: { module: "roles", label: "rol de cliente" },
   entity_roles: { module: "roles", label: "rol de entidad" },
@@ -916,8 +976,34 @@ const TABLE_TO_MODULE: Record<string, { module: string; label: string }> = {
   tenant_memberships: { module: "users", label: "membresía de usuario" },
   company_client_invitations: { module: "users", label: "invitación de usuario" },
   tenant_invitations: { module: "users", label: "invitación de usuario" },
-  company_clients: { module: "entities", label: "cliente empresarial" },
-  tenants: { module: "entities", label: "cliente empresarial" },
+
+  // Seguridad y Salud (SST)
+  sst_epp_catalog: { module: "sst", label: "artículo de catálogo EPP" },
+  sst_job_epp_requirements: { module: "sst", label: "requisito de EPP por cargo" },
+  sst_worker_epp_deliveries: { module: "sst", label: "entrega de EPP" },
+  sst_risk_assessments: { module: "sst", label: "evaluación de riesgo SST" },
+  sst_inspections: { module: "sst", label: "inspección SST" },
+  sst_inspection_findings: { module: "sst", label: "hallazgo de inspección SST" },
+  sst_preventive_actions: { module: "sst", label: "acción preventiva SST" },
+  sst_emergency_plans: { module: "sst", label: "plan de emergencia SST" },
+  sst_accidents_incidents: { module: "sst", label: "accidente o incidente SST" },
+  sst_committee_records: { module: "sst", label: "acta de comité SST" },
+  sst_safe_work_procedures: { module: "sst", label: "procedimiento de trabajo seguro" },
+  sst_worker_health_aptitude: { module: "sst", label: "chequeo médico / aptitud SST" },
+  sst_onboarding_notifications: { module: "sst", label: "notificación de inducción SST" },
+  sst_job_folders: { module: "sst", label: "carpeta SST de cargo" },
+  sst_training_sessions: { module: "sst", label: "sesión de capacitación SST" },
+  sst_training_topics: { module: "sst", label: "tema de capacitación SST" },
+  sst_topic_documents: { module: "sst", label: "documento de tema SST" },
+  sst_worker_training_records: { module: "sst", label: "registro de capacitación SST" },
+
+  // Capacitación
+  training_folders: { module: "training", label: "carpeta de capacitación" },
+  training_sessions: { module: "training", label: "sesión de capacitación" },
+  training_topics: { module: "training", label: "tema de capacitación" },
+  training_topic_documents: { module: "training", label: "documento de capacitación" },
+  training_initial_notifications: { module: "training", label: "notificación de capacitación inicial" },
+  worker_training_records: { module: "training", label: "registro de capacitación" },
 }
 
 const recentInterceptSignatures = new Map<string, number>()
@@ -1192,17 +1278,120 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
         module = "documents"
         action = rpcName
         entityType = "document_template"
-        description = `Configuración de plantilla documental (${rpcName})${entityName ? ` en ${entityName}` : ""}`
+        description = `Configuración de plantilla documental${entityName ? ` en ${entityName}` : ""}`
       } else if (rpcName === "delete_organization_entity") {
-        module = "organization"
+        module = "entities"
         action = "organization_entity_deleted"
         entityType = "organization_entity"
         description = `Eliminación de entidad organizativa${entityName ? ` "${entityName}"` : ""}`
+      } else if (rpcName === "save_entity_plan") {
+        module = "entities"
+        action = "save_entity_plan"
+        entityType = "entity_plans"
+        description = `Actualización del plan contratado${entityName ? ` para ${entityName}` : ""}`
+      } else if (rpcName === "create_company_client") {
+        module = "entities"
+        action = "create_company_client"
+        entityType = "company_clients"
+        const clientName = (reqObj?.p_name as string | undefined) || ""
+        description = `Creación de cliente empresarial${clientName ? ` "${clientName}"` : ""}`
       } else if (rpcName.includes("contract_data")) {
         module = "entity_settings"
         action = "entity_contract_data_saved"
         entityType = "entity_contract_data"
         description = `Actualización de datos contractuales${entityName ? ` de ${entityName}` : ""}`
+      } else if (
+        rpcName === "set_worker_assignment_work_content" ||
+        rpcName === "update_position_work_content" ||
+        rpcName === "update_job_work_content"
+      ) {
+        module = "positions"
+        action = rpcName
+        entityType = "position_work_contents"
+        description =
+          rpcName === "set_worker_assignment_work_content"
+            ? `Asignación de perfil de funciones para ${workerLabel}${entityName ? ` en ${entityName}` : ""}`
+            : `Actualización de funciones / contenido de trabajo${entityName ? ` en ${entityName}` : ""}`
+      } else if (
+        rpcName === "save_academic_category_payment" ||
+        rpcName === "create_entity_empresarial_scale"
+      ) {
+        module = "salary"
+        action = rpcName
+        entityType =
+          rpcName === "save_academic_category_payment"
+            ? "entity_academic_payment_configs"
+            : "salary_scales"
+        description =
+          rpcName === "save_academic_category_payment"
+            ? `Actualización de pago por categoría académica${entityName ? ` en ${entityName}` : ""}`
+            : `Creación de escala salarial empresarial${entityName ? ` en ${entityName}` : ""}`
+      } else if (rpcName === "save_candidate_driving_licenses") {
+        module = "candidates"
+        action = rpcName
+        entityType = "candidate_driving_license_categories"
+        description = `Actualización de licencias de conducción de candidato${entityName ? ` en ${entityName}` : ""}`
+      } else if (
+        rpcName === "save_worker_driving_licenses" ||
+        rpcName === "update_worker_employment_period_hire_number" ||
+        rpcName === "update_worker_employment_period_separation_number" ||
+        rpcName === "update_worker_employment_period_source_origin" ||
+        rpcName === "cancel_scheduled_worker_separation"
+      ) {
+        module = "workers"
+        action = rpcName
+        entityType = rpcName.includes("employment_period")
+          ? "worker_employment_periods"
+          : "worker"
+        const resolved = resolveAuditAction({
+          action: rpcName,
+          entity_type: entityType,
+          old_values: null,
+          new_values: reqObj || null,
+        })
+        description = `${resolved.summary}${workerInfo ? ` (${workerLabel})` : ""}${entityName ? ` en ${entityName}` : ""}`
+      } else if (
+        rpcName === "set_contract_document_status" ||
+        rpcName === "begin_document_generation" ||
+        rpcName === "complete_document_generation" ||
+        rpcName === "fail_document_generation" ||
+        rpcName === "create_document_batches_for_event" ||
+        rpcName === "begin_sc404_generation"
+      ) {
+        module = "documents"
+        action = rpcName
+        entityType = "documents"
+        const resolved = resolveAuditAction({
+          action: rpcName,
+          entity_type: entityType,
+          old_values: null,
+          new_values: reqObj || null,
+        })
+        description = `${resolved.summary}${entityName ? ` en ${entityName}` : ""}`
+      } else if (rpcName === "begin_payroll_movement_generation") {
+        module = "payroll"
+        action = rpcName
+        entityType = "worker_payroll_movements"
+        description = `Generación de movimiento de nómina${workerInfo ? ` para ${workerLabel}` : ""}${entityName ? ` en ${entityName}` : ""}`
+      } else if (rpcName === "update_platform_user_email") {
+        module = "users"
+        action = rpcName
+        entityType = "user_account"
+        description = `Actualización de correo electrónico de usuario`
+      } else {
+        const inferredModule = resolveAuditEventModule({
+          module: "system",
+          action: rpcName,
+          entity_type: "operation",
+        })
+        const inferredAction = resolveAuditAction({
+          action: rpcName,
+          entity_type: "operation",
+          old_values: null,
+          new_values: reqObj || null,
+        })
+        module = inferredModule
+        description = `${inferredAction.summary}${entityName ? ` en ${entityName}` : ""}`
       }
 
       if (errorInfo) {
@@ -1244,7 +1433,30 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
         currentWindowEntityId() ||
         null
       const fnEntityName = fnEntityId ? await resolveEntityName(fnEntityId) : "SiteCorp Global"
-      const baseDescription = `Ejecución de servicio "${fnName}"${reqObj?.full_name ? ` para ${String(reqObj.full_name)}` : ""}`
+      const normalizedFnAction = fnName.replace(/-/g, "_")
+      const fnModule = resolveAuditEventModule({
+        module:
+          fnName.includes("template") || fnName.includes("document")
+            ? "documents"
+            : fnName === "delete-workspace"
+              ? "entities"
+              : "users",
+        action: normalizedFnAction,
+        entity_type: null,
+      })
+      const fnEntityType =
+        fnModule === "documents"
+          ? "document_template"
+          : fnModule === "entities"
+            ? "organization_entity"
+            : "user_account"
+      const fnResolved = resolveAuditAction({
+        action: normalizedFnAction,
+        entity_type: fnEntityType,
+        old_values: null,
+        new_values: reqObj || null,
+      })
+      const baseDescription = `${fnResolved.summary}${reqObj?.full_name ? ` para ${String(reqObj.full_name)}` : ""}`
       await insertAuditEvent({
         actor_user_id: actor.userId,
         actor_full_name: actor.fullName,
@@ -1253,9 +1465,9 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
         organization_entity_id: fnEntityId,
         entity_name: fnEntityName,
         company_client_id: null,
-        module: fnName.includes("template") ? "documents" : "users",
-        action: fnName.replace(/-/g, "_"),
-        entity_type: fnName.includes("template") ? "document_template" : "user_account",
+        module: fnModule,
+        action: normalizedFnAction,
+        entity_type: fnEntityType,
         record_id:
           (reqObj?.username as string | undefined) ||
           (reqObj?.email as string | undefined) ||
@@ -1348,13 +1560,21 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
         table
 
       let description = `${verbLabel} de ${mapping.label}${itemName ? ` "${itemName}"` : ""}${entityName ? ` en ${entityName}` : ""}`
-      let action = `${table.replace(/s$/, "")}_${verb}`
+      const singularTable = table.endsWith("ies")
+        ? `${table.slice(0, -3)}y`
+        : table.replace(/s$/, "")
+      let action = `${singularTable}_${verb}`
 
       if (table === "worker_position_assignments" && payload.method === "POST") {
         action = "worker_assigned_to_position"
         description = `Asignación de ${workerInfo?.fullName || "trabajador"} al puesto "${posInfo?.name || "puesto"}" en la plantilla${entityName ? ` de ${entityName}` : ""}`
       } else if (table === "organization_entities") {
-        action = payload.method === "POST" ? "entity_created" : "entity_updated"
+        action =
+          payload.method === "POST"
+            ? "entity_created"
+            : payload.method === "DELETE"
+              ? "organization_entity_deleted"
+              : "entity_updated"
         description = `${verbLabel} de la entidad "${itemName || entityName || recordId}"`
       }
 
@@ -1424,9 +1644,13 @@ export async function selectAuditEvents(params: {
   const remoteEvents = Array.isArray(remoteData) ? (remoteData as unknown as AuditEvent[]) : []
 
   const filtered = remoteEvents.filter((event) => {
+    const resolvedModule = resolveAuditEventModule(event)
+    const resolvedAction = resolveAuditAction(event)
+
     if (filters.scope && event.scope !== filters.scope) return false
     if (filters.entityId && event.organization_entity_id !== filters.entityId) return false
-    if (filters.module && event.module !== filters.module) return false
+    if (filters.module && resolvedModule !== filters.module) return false
+    if (filters.operation && resolvedAction.category !== filters.operation) return false
     if (filters.result && event.result !== filters.result) return false
 
     if (filters.actor) {
@@ -1439,8 +1663,21 @@ export async function selectAuditEvents(params: {
     if (filters.action) {
       const term = sanitizeSearchTerm(filters.action)
       const act = (event.action || "").toLowerCase()
+      const summary = resolvedAction.summary.toLowerCase()
+      const verb = resolvedAction.verb.toLowerCase()
+      const opLabel = resolvedAction.operationLabel.toLowerCase()
       const desc = (event.description || "").toLowerCase()
-      if (!act.includes(term) && !desc.includes(term)) return false
+      const cleanDesc = formatAuditDescription(event).toLowerCase()
+      if (
+        !act.includes(term) &&
+        !summary.includes(term) &&
+        !verb.includes(term) &&
+        !opLabel.includes(term) &&
+        !desc.includes(term) &&
+        !cleanDesc.includes(term)
+      ) {
+        return false
+      }
     }
 
     if (filters.recordId) {
