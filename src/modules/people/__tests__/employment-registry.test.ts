@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import ExcelJSNode from "exceljs"
 import {
@@ -261,5 +263,31 @@ describe("Módulo Altas y Bajas — Reglas de dominio y exportación 17 columnas
     expect(sheet?.getRow(8).getCell(5).value).toBe("30/11/2024")
     expect(sheet?.getRow(8).getCell(6).value).toBe("B-05")
     expect(sheet?.getRow(8).getCell(8).value).toBe("X")
+  })
+
+  it("mantiene paridad de la migración 20261204000002 de numeración automática y bloquea edición manual en UI", () => {
+    const supabaseSql = fs.readFileSync(
+      path.resolve("supabase/migrations/20261204000002_auto_employment_registry_numbering.sql"),
+      "utf8"
+    )
+    const dbSql = fs.readFileSync(
+      path.resolve("src/db/migrations/20261204000002_auto_employment_registry_numbering.sql"),
+      "utf8"
+    )
+    expect(supabaseSql).toBe(dbSql)
+    expect(supabaseSql).toContain("entity_employment_registry_counters")
+    expect(supabaseSql).toContain("next_employment_hire_number")
+    expect(supabaseSql).toContain("next_employment_separation_number")
+    expect(supabaseSql).toContain("trg_wep_auto_assign_registry_numbers")
+
+    const pageSrc = fs.readFileSync(
+      path.resolve("src/modules/organization-structure/presentation/pages/EntitySettingsEmploymentRegistry.tsx"),
+      "utf8"
+    )
+    expect(pageSrc).not.toContain("updateEmploymentPeriodHireNumber")
+    expect(pageSrc).not.toContain("updateEmploymentPeriodSeparationNumber")
+    expect(pageSrc).not.toContain("Editar número de alta")
+    expect(pageSrc).not.toContain("Editar número de baja")
+    expect(pageSrc).toContain("updateEmploymentPeriodSourceOrigin")
   })
 })

@@ -626,4 +626,175 @@ describe("Calendario anual y Prenómina de días feriados", () => {
     expect(supabaseSql).toContain("prenomina_holiday_entries")
     expect(supabaseSql).toContain("prenomina_save_holiday_entries")
   })
+
+  it("omite las 14 columnas eliminadas en la exportación Excel de ambas prenóminas (Ordinaria y Días feriados)", async () => {
+    const removedColumns = [
+      "Identificación",
+      "Área",
+      "Cargo",
+      "Puesto",
+      "Grupo Escala",
+      "Fecha de Incorporación",
+      "Antigüedad",
+      "Tramo de Antigüedad",
+      "Importe Base Antigüedad",
+      "Tarifa Antigüedad/Hora",
+      "Nocturnidad 19–23",
+      "Nocturnidad 23–07",
+      "Días Trabajados",
+      "Categoría académica",
+    ]
+
+    const sampleEntry = normalizeWorkerEntry({
+      id: "e-excel-1",
+      period_id: "p-excel-1",
+      organization_entity_id: "ent1",
+      worker_id: "w1",
+      worker_name_snapshot: "María Ejemplo",
+      identification_snapshot: "90010112345",
+      area_name_snapshot: "Operaciones",
+      job_name_snapshot: "Especialista",
+      position_name_snapshot: "Especialista A",
+      salary_group_id: null,
+      salary_group_sequence: 4,
+      salary_scale_id: null,
+      salary_scale_amount: 5500,
+      salary_currency: "CUP",
+      workday_hours: 8,
+      worked_days: 20,
+      worked_hours: 160,
+      hourly_scale_rate: 28.856243,
+      scale_salary_payment: 4617,
+      employment_start_date_snapshot: "2020-01-10",
+      tenure_years: 6,
+      tenure_months: 10,
+      tenure_band_label: "5 a 10 años",
+      tenure_base_amount: 1000,
+      tenure_hourly_rate: 5.24659,
+      tenure_payment: 839.45,
+      total_night_payment: 120,
+      cla_total_payment: 50,
+      academic_category: "MAESTRIA",
+      academic_payment: 200,
+      total_payment: 5826.45,
+      holiday_worked: true,
+      holiday_pay_if_not_worked: false,
+      holiday_payment_multiplier: 2,
+      holiday_pay_tenure: true,
+      holiday_tenure_multiplier: 2,
+    } as any)
+
+    const ExcelMod = await import("exceljs")
+    const ExcelJS = ExcelMod.default ?? ExcelMod
+
+    // 1) Prenómina ordinaria
+    const regularBlob = await buildPrenominaWorkbookBlob([sampleEntry], {}, {
+      entityName: "Empresa Prueba",
+      year: 2026,
+      month: 11,
+      status: "BORRADOR",
+      generatedAt: new Date("2026-11-29T12:00:00Z"),
+      periodType: "REGULAR",
+    })
+    const regWb = new ExcelJS.Workbook()
+    await regWb.xlsx.load(await regularBlob.arrayBuffer())
+    const regWs = regWb.getWorksheet("Prenómina")
+    expect(regWs).toBeDefined()
+
+    const regHeaderRow = regWs?.getRow(8).values as unknown[]
+    const regHeaders = regHeaderRow.slice(1).map((v) => String(v))
+    expect(regHeaders).toEqual([
+      "No.",
+      "Trabajador",
+      "Salario Escala",
+      "Tarifa por Hora",
+      "Horas Trabajadas",
+      "Pago Salario Escala",
+      "Pago Antigüedad",
+      "Total Nocturnidad",
+      "CLA",
+      "Pago categoría académica",
+      "Total Trabajador",
+    ])
+    for (const col of removedColumns) {
+      expect(regHeaders).not.toContain(col)
+    }
+
+    const regTotalRow = regWs?.getRow(10)
+    expect(regTotalRow?.getCell(2).value).toBe("TOTAL GENERAL")
+    expect(regTotalRow?.getCell(6).value).toBe(4617)
+    expect(regTotalRow?.getCell(7).value).toBe(839.45)
+    expect(regTotalRow?.getCell(8).value).toBe(120)
+    expect(regTotalRow?.getCell(9).value).toBe(50)
+    expect(regTotalRow?.getCell(10).value).toBe(200)
+    expect(regTotalRow?.getCell(11).value).toBe(5826.45)
+
+    // 2) Prenómina de días feriados
+    const holidayBlob = await buildPrenominaWorkbookBlob([sampleEntry], {}, {
+      entityName: "Empresa Prueba",
+      year: 2026,
+      month: 11,
+      status: "BORRADOR",
+      generatedAt: new Date("2026-11-29T12:00:00Z"),
+      periodType: "HOLIDAY",
+      periodName: "Feriados Nov",
+      holidaysByEntry: {
+        "e-excel-1": [
+          {
+            id: "he-x",
+            period_id: "p-excel-1",
+            worker_entry_id: "e-excel-1",
+            organization_entity_id: "ent1",
+            holiday_id: "h-nov-27",
+            holiday_date: "2026-11-27",
+            holiday_name_snapshot: "Feriado Viernes",
+            worked: true,
+            pay_if_not_worked: false,
+            payment_multiplier: 2,
+            pay_tenure: true,
+            tenure_multiplier: 2,
+            day_weight: 1,
+            daily_hours: 8,
+            payable_days: 2,
+            payable_hours: 16,
+            scale_salary_payment: 461.7,
+            tenure_hours: 16,
+            tenure_payment: 83.95,
+            total_payment: 545.65,
+          },
+        ],
+      },
+    })
+    const holWb = new ExcelJS.Workbook()
+    await holWb.xlsx.load(await holidayBlob.arrayBuffer())
+    const holWs = holWb.getWorksheet("Prenómina")
+    expect(holWs).toBeDefined()
+
+    const holHeaderRow = holWs?.getRow(9).values as unknown[]
+    const holHeaders = holHeaderRow.slice(1).map((v) => String(v))
+    expect(holHeaders).toEqual([
+      "No.",
+      "Trabajador",
+      "Salario Escala",
+      "Tarifa por Hora",
+      "Días Feriados",
+      "Condición",
+      "Pago Salario",
+      "Antigüedad Aplicada",
+      "Horas Pagadas",
+      "Pago Salario Escala",
+      "Pago Antigüedad",
+      "Total Trabajador",
+    ])
+    for (const col of removedColumns) {
+      expect(holHeaders).not.toContain(col)
+    }
+
+    const holTotalRow = holWs?.getRow(11)
+    expect(holTotalRow?.getCell(2).value).toBe("TOTAL GENERAL")
+    expect(holTotalRow?.getCell(9).value).toBe(160)
+    expect(holTotalRow?.getCell(10).value).toBe(4617)
+    expect(holTotalRow?.getCell(11).value).toBe(839.45)
+    expect(holTotalRow?.getCell(12).value).toBe(5826.45)
+  })
 })
