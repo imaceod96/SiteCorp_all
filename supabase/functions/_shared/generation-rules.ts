@@ -102,7 +102,8 @@ export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   EMPLOYMENT_CONTRACT_DETERMINED: "Contrato de Trabajo por Tiempo Determinado",
   EMPLOYMENT_CONTRACT_INDETERMINED: "Contrato de Trabajo por Tiempo Indeterminado",
   EMPLOYMENT_CONTRACT_ADDENDUM: "Anexo al Contrato de Trabajo",
-  SC_4_04: "Modelo SC-4-04 — Notificación de Vacaciones, Deducciones, Licencias y Subsidios",
+  SC_4_04: "SC-4-04 Vacaciones",
+  SC_4_04_MEDICAL_CERTIFICATE: "SC-4-04 Certificados Médicos",
   RESOLUTION: "Resolución — Especialista Principal",
   PAYROLL_MOVEMENT: "Movimiento de Nómina",
 }
@@ -119,7 +120,7 @@ export const documentTypeCodeForContractType = (contractTypeCode: string | null)
 export const documentTypeCodeForTemplateType = (templateTypeCode: string): DocumentTypeCode =>
   templateTypeCode === "EMPLOYMENT_CONTRACT_ADDENDUM" || templateTypeCode === "ADDENDUM"
     ? "ADDENDUM"
-    : templateTypeCode === "SC_4_04"
+    : templateTypeCode === "SC_4_04" || templateTypeCode === "SC_4_04_MEDICAL_CERTIFICATE"
       ? "SC_4_04"
       : templateTypeCode === "RESOLUTION"
         ? "RESOLUTION"
@@ -234,8 +235,15 @@ export const BLOCKED_MESSAGES: Record<string, string> = {
   MISSING_DATA: "Faltan datos requeridos por esta plantilla.",
 }
 
-export const blockedMessageFor = (reason: SharedGenerationBlockedReason): string =>
-  BLOCKED_MESSAGES[reason ?? "TEMPLATE_NONE"]
+export const blockedMessageFor = (
+  reason: SharedGenerationBlockedReason,
+  documentTypeLabel?: string | null
+): string => {
+  if ((reason ?? "TEMPLATE_NONE") === "TEMPLATE_NONE" && documentTypeLabel) {
+    return `No existe una versión de plantilla aplicable de ${documentTypeLabel} para la fecha de este documento.`
+  }
+  return BLOCKED_MESSAGES[reason ?? "TEMPLATE_NONE"]
+}
 
 const slug = (value: string | null | undefined): string => {
   if (!value) return ""

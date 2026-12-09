@@ -162,7 +162,7 @@ const loadSc404SourceContext = async (
     entityId: String(row.organization_entity_id),
     formalized: true,
     referenceDate: text(row.start_date) ?? todayIsoInCuba(),
-    documentTypeCode: "SC_4_04",
+    documentTypeCode: "SC_4_04_MEDICAL_CERTIFICATE",
     pinnedVersionId: null,
   }
 }

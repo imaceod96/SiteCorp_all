@@ -133,11 +133,13 @@ describe("QA Bajos #20 a #27", () => {
     })
   })
 
-  describe("#26 — Manual de Gestor alineado con normativa cubana y los 6 tipos documentales oficiales", () => {
-    it("documenta los 6 tipos oficiales, prefijo sc404.* y terminología laboral cubana (sin EMO ni IPERC)", () => {
+  describe("#26 — Manual de Gestor alineado con normativa cubana y los 7 tipos documentales oficiales", () => {
+    it("documenta los 7 tipos oficiales (SC-4-04 Vacaciones y SC-4-04 Certificados Médicos), prefijo sc404.* y terminología laboral cubana (sin EMO ni IPERC)", () => {
       const step5 = ENTITY_INITIAL_SETUP_FLOW.steps.find((s) => s.stepNumber === 5)
       expect(step5).toBeDefined()
-      expect(step5?.keyElements.join(" ")).toContain("6 tipos oficiales")
+      expect(step5?.keyElements.join(" ")).toContain("7 tipos oficiales")
+      expect(step5?.keyElements.join(" ")).toContain("SC-4-04 Vacaciones")
+      expect(step5?.keyElements.join(" ")).toContain("SC-4-04 Certificados Médicos")
       expect(step5?.keyElements.join(" ")).toContain("sc404.")
 
       const allGlossaryTerms = GLOSSARY_TERMS.map((g) => g.term).join(" ")

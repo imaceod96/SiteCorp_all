@@ -205,7 +205,7 @@ export const ENTITY_INITIAL_SETUP_FLOW = {
         "CIERRE DEL CIRCUITO DE PUESTA EN MARCHA: Integra todos los pasos previos (escala salarial, datos del puesto y datos contractuales) en las variables del catálogo documental, dejando la entidad lista para emitir contratos y documentos oficiales.",
       mandatoryPrerequisite: "Pasos 1, 2 y 3 concluidos.",
       keyElements: [
-        "6 tipos oficiales en catálogo: Contrato de Trabajo por Tiempo Determinado, Contrato de Trabajo por Tiempo Indeterminado, Anexo al Contrato de Trabajo, Modelo SC-4-04 (Notificación de Vacaciones, Deducciones, Licencias y Subsidios), Resolución y Movimiento de Nómina (.xlsx).",
+        "7 tipos oficiales en catálogo: Contrato de Trabajo por Tiempo Determinado, Contrato de Trabajo por Tiempo Indeterminado, Anexo al Contrato de Trabajo, SC-4-04 Vacaciones, SC-4-04 Certificados Médicos, Resolución y Movimiento de Nómina (.xlsx).",
         "Separación de Documento original (modelo base intacto) y Documento configurado (.docx o .xlsx con marcadores).",
         "Catálogo oficial de variables dinámicas por prefijo ({{c.nom}}, {{c.ci}}, {{c.car}}, {{c.sal}}, {{a.nom}}, {{sc404.nom}}, {{r.nom}}, {{m.nom}}, etc.).",
       ],
@@ -647,16 +647,16 @@ export const MANUAL_SECTIONS: ManualSection[] = [
     purpose: "Cargar, validar y activar los modelos oficiales de contratos laborales (determinado e indeterminado), anexos al contrato, modelo SC-4-04, resoluciones y movimientos de nómina.",
     description: "Cierre del ciclo de configuración inicial. Con la escala, la plantilla, los datos contractuales y los tramos ya establecidos, este módulo aloja los archivos originales y configurados (.docx o .xlsx) con las variables del catálogo oficial ({{c.nom}}, {{c.ci}}, {{c.car}}, {{c.sal}}, {{sc404.nom}}, {{m.nom}}, etc.).",
     keyElements: [
-      { name: "6 Tipos Documentales Oficiales", description: "Contrato de Trabajo por Tiempo Determinado (Word), Contrato de Trabajo por Tiempo Indeterminado (Word), Anexo al Contrato de Trabajo (Word), Modelo SC-4-04 — Notificación de Vacaciones, Deducciones, Licencias y Subsidios (Word), Resolución (Word) y Movimiento de Nómina (Excel .xlsx)." },
+      { name: "7 Tipos Documentales Oficiales", description: "Contrato de Trabajo por Tiempo Determinado (Word), Contrato de Trabajo por Tiempo Indeterminado (Word), Anexo al Contrato de Trabajo (Word), SC-4-04 Vacaciones (Word), SC-4-04 Certificados Médicos (Word), Resolución (Word) y Movimiento de Nómina (Excel .xlsx)." },
       { name: "Documento Original vs Configurado", description: "El original conserva intacto el modelo oficial; el configurado incorpora los marcadores {{variable}} y es validado por el analizador antes de activar la versión." },
-      { name: "Catálogo de Variables por Tipo", description: "Variables prefijadas por documento: c.* (Contrato), a.* (Anexo al Contrato), sc404.* (Modelo SC-4-04), r.* (Resolución) y m.* (Movimiento de Nómina)." },
+      { name: "Catálogo de Variables por Tipo", description: "Variables prefijadas por documento: c.* (Contrato), a.* (Anexo al Contrato), s.* (SC-4-04 Vacaciones y SC-4-04 Certificados Médicos), r.* (Resolución) y m.* (Movimiento de Nómina)." },
     ],
     workflows: [
       {
         title: "Carga y activación de una plantilla documental oficial",
         steps: [
           "Acceda a Ajustes > Plantillas documentales y pulse 'Nueva plantilla'.",
-          "Seleccione uno de los 6 tipos documentales y adjunte el archivo original (.doc/.docx o .xlsx).",
+          "Seleccione uno de los 7 tipos documentales y adjunte el archivo original (.doc/.docx o .xlsx).",
           "En el detalle de la plantilla, consulte el catálogo inferior de 'Variables disponibles' e inserte los marcadores (ej. {{c.nom}}, {{c.ci}}) en el archivo configurado.",
           "Suba el archivo en 'Documento configurado' y verifique que la validación estructural marque 'Lista para activar'.",
           "Pulse 'Activar' en el panel de Versiones.",
