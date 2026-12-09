@@ -24,6 +24,7 @@ export {
   NIGHT_RATE_19_23,
   NIGHT_RATE_23_07,
   PRENOMINA_STATUS_LABELS,
+  PRENOMINA_TYPE_LABELS,
   MONTH_LABELS,
   isPeriodClosed,
   canViewPrenomina,
@@ -41,6 +42,12 @@ export {
   validateClaMinutes,
   deletedNightIds,
   isEntryExcludedByExpiredContract,
+  getHolidaysInMonth,
+  canCreateHolidayPrenominaInMonth,
+  isHolidayEntryPayable,
+  isWorkerIncludedInHolidayExcel,
+  computeHolidayConfigPreview,
+  buildStandardCubaHolidaysForYear,
 } from "./domain/rules"
 
 export {
@@ -63,11 +70,17 @@ export type {
   ClaPreview,
   EntryPreview,
   ExpiredContractAlertRef,
+  HolidayConfigPreview,
 } from "./domain/rules"
 
 export type {
   PrenominaStatus,
+  PrenominaPeriodType,
   PrenominaPeriod,
+  EntityAnnualHoliday,
+  EntityAnnualHolidayInput,
+  PrenominaHolidayEntry,
+  PrenominaHolidayConfigInput,
   PrenominaWorkerEntry,
   PrenominaNightEntry,
   PrenominaClaConfig,
@@ -86,6 +99,8 @@ export {
   fetchPrenominaPeriod,
   fetchPrenominaEntries,
   fetchPrenominaNights,
+  fetchEntityAnnualHolidays,
+  fetchPrenominaHolidayEntries,
   fetchPrenominaClaConfig,
   resolveEntryClaConfig,
 } from "./application/payroll-preparation.queries"
@@ -94,6 +109,10 @@ export {
   createPrenominaPeriod,
   refreshPrenominaWorkers,
   savePrenominaInputs,
+  savePrenominaHolidayEntries,
+  createEntityAnnualHoliday,
+  editEntityAnnualHoliday,
+  removeEntityAnnualHoliday,
   savePrenominaCla,
   savePrenominaNight,
   deletePrenominaNight,
@@ -108,6 +127,7 @@ export {
 
 export {
   PRENOMINA_EXPORT_HEADERS,
+  HOLIDAY_PRENOMINA_EXPORT_HEADERS,
   buildPrenominaFileName,
   buildPrenominaWorkbookBlob,
   savePrenominaExcelBlob,

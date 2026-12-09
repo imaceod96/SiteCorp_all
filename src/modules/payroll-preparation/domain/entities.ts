@@ -17,15 +17,75 @@
 /** Estado del período mensual. Sólo dos estados posibles, como en la base de datos. */
 export type PrenominaStatus = "BORRADOR" | "CERRADA"
 
-/** Período mensual de prenómina de una entidad. */
+/** Tipo de prenómina: ordinaria mensual o adicional de días feriados. */
+export type PrenominaPeriodType = "REGULAR" | "HOLIDAY"
+
+/** Período de prenómina de una entidad (ordinario o adicional de feriados). */
 export interface PrenominaPeriod {
   id: string
   organization_entity_id: string
   period_year: number
   period_month: number
+  period_type: PrenominaPeriodType
+  name: string
+  holiday_ids: string[] | null
   status: PrenominaStatus
   created_at: string
   closed_at: string | null
+}
+
+/** Día feriado configurado en Ajustes -> Calendario anual de la entidad. */
+export interface EntityAnnualHoliday {
+  id: string
+  company_client_id: string
+  organization_entity_id: string
+  holiday_year: number
+  holiday_date: string
+  name: string
+  notes: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Datos para crear o editar un día feriado del calendario anual. */
+export interface EntityAnnualHolidayInput {
+  holiday_date: string
+  name: string
+  notes?: string | null
+}
+
+/** Desglose calculado por día feriado dentro de una prenómina adicional. */
+export interface PrenominaHolidayEntry {
+  id: string
+  period_id: string
+  worker_entry_id: string
+  organization_entity_id: string
+  holiday_id: string | null
+  holiday_date: string
+  holiday_name_snapshot: string
+  worked: boolean
+  pay_if_not_worked: boolean
+  payment_multiplier: 1 | 2
+  pay_tenure: boolean
+  tenure_multiplier: 1 | 2
+  day_weight: number
+  daily_hours: number
+  daily_hours_manual?: boolean
+  payable_days: number
+  payable_hours: number
+  scale_salary_payment: number
+  tenure_hours: number
+  tenure_payment: number
+  total_payment: number
+}
+
+/** Ajuste general de días feriados por trabajador dentro de una prenómina adicional. */
+export interface PrenominaHolidayConfigInput {
+  worked: boolean
+  payIfNotWorked: boolean
+  paymentMultiplier: 1 | 2
+  payTenure: boolean
+  tenureMultiplier: 1 | 2
 }
 
 /** Registro de un trabajador en el período, con sus snapshots y sus importes congelados. */
@@ -103,6 +163,12 @@ export interface PrenominaWorkerEntry {
   night_payment_23_07: number
   total_night_payment: number
   total_payment: number
+  // Ajuste general en prenómina de días feriados
+  holiday_worked?: boolean
+  holiday_pay_if_not_worked?: boolean
+  holiday_payment_multiplier?: 1 | 2
+  holiday_pay_tenure?: boolean
+  holiday_tenure_multiplier?: 1 | 2
 }
 
 /** Registro de nocturnidad de un trabajador en el período. */
@@ -144,6 +210,9 @@ export interface PrenominaExportMeta {
   month: number
   status: string
   generatedAt: Date
+  periodType?: PrenominaPeriodType
+  periodName?: string
+  holidaysByEntry?: Record<string, PrenominaHolidayEntry[]>
 }
 
 /** Horario nocturno tal y como se captura en el diálogo (aún sin normalizar). */

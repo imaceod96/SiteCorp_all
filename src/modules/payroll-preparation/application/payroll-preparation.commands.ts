@@ -1,4 +1,6 @@
 import {
+  deleteEntityAnnualHoliday,
+  insertEntityAnnualHoliday,
   rpcClosePrenominaPeriod,
   rpcCreatePrenominaPeriod,
   rpcDeletePrenominaNight,
@@ -6,20 +8,33 @@ import {
   rpcRefreshPrenominaWorkers,
   rpcReopenPrenominaPeriod,
   rpcSavePrenominaCla,
+  rpcSavePrenominaHolidayEntries,
   rpcSavePrenominaInputs,
   rpcSavePrenominaNight,
+  updateEntityAnnualHoliday,
 } from "../infrastructure/payroll-preparation.repository"
+import type {
+  EntityAnnualHoliday,
+  EntityAnnualHolidayInput,
+  PrenominaHolidayConfigInput,
+  PrenominaPeriodType,
+} from "../domain/entities"
 
 /**
  * Prenómina — Casos de uso de ESCRITURA (Application).
- *
- * Ninguno calcula importes: la captura se envía y el backend recalcula el período antes de
- * persistir (mismas RPC y mismos parámetros que la etapa anterior).
  */
 
-/** Abre (o recupera) el período mensual de la entidad. Devuelve su identificador. */
-export const createPrenominaPeriod = (entityId: string, year: number, month: number): Promise<string> =>
-  rpcCreatePrenominaPeriod(entityId, year, month)
+/** Abre (o crea) un período de prenómina (ordinario o adicional de feriados). */
+export const createPrenominaPeriod = (
+  entityId: string,
+  year: number,
+  month: number,
+  options?: {
+    periodType?: PrenominaPeriodType
+    name?: string
+    holidayIds?: string[] | null
+  }
+): Promise<string> => rpcCreatePrenominaPeriod(entityId, year, month, options)
 
 /** Añade los trabajadores activos que falten y refresca los snapshots del período. */
 export const refreshPrenominaWorkers = (periodId: string): Promise<number> =>
@@ -32,6 +47,36 @@ export const savePrenominaInputs = (
   salaryScaleAmount: number | null,
   workdayHours: number | null
 ): Promise<void> => rpcSavePrenominaInputs(entryId, workedDays, salaryScaleAmount, workdayHours)
+
+/** Guarda los ajustes de días feriados de un trabajador en una prenómina adicional. */
+export const savePrenominaHolidayEntries = (
+  entryId: string,
+  items: Array<{
+    id: string
+    worked: boolean
+    pay_if_not_worked: boolean
+    payment_multiplier: 1 | 2
+    pay_tenure: boolean
+    tenure_multiplier: 1 | 2
+    daily_hours?: number
+  }>
+): Promise<void> => rpcSavePrenominaHolidayEntries(entryId, items)
+
+/** Crea un día feriado en el calendario anual de la entidad. */
+export const createEntityAnnualHoliday = (
+  entityId: string,
+  input: EntityAnnualHolidayInput
+): Promise<EntityAnnualHoliday> => insertEntityAnnualHoliday(entityId, input)
+
+/** Actualiza un día feriado del calendario anual de la entidad. */
+export const editEntityAnnualHoliday = (
+  holidayId: string,
+  input: EntityAnnualHolidayInput
+): Promise<EntityAnnualHoliday> => updateEntityAnnualHoliday(holidayId, input)
+
+/** Elimina un día feriado del calendario anual de la entidad. */
+export const removeEntityAnnualHoliday = (holidayId: string): Promise<void> =>
+  deleteEntityAnnualHoliday(holidayId)
 
 /** Guarda la captura CLA (minutos por modalidad del Cargo). */
 export const savePrenominaCla = (

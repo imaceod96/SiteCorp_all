@@ -5,7 +5,7 @@ import { useCurrentEntity } from "@/contexts/CurrentEntityContext"
 import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
-import { Users, Shield, Scale, FileText, Network, ClipboardList, FileType2, Briefcase, FileSpreadsheet, BookOpen, ArrowUpDown } from "lucide-react"
+import { Users, Shield, Scale, FileText, Network, ClipboardList, FileType2, Briefcase, FileSpreadsheet, BookOpen, ArrowUpDown, CalendarDays } from "lucide-react"
 
 interface SettingsItem {
   title: string
@@ -81,6 +81,14 @@ const EntitySettings = () => {
         icon: Briefcase,
         href: "/settings/tenure-scale",
         permissions: ["tenure_scale.view", "tenure_scale.manage"],
+      },
+      {
+        title: "Calendario anual",
+        description:
+          "Configura los días feriados del año que se descuentan en la prenómina ordinaria y habilitan prenóminas de feriados.",
+        icon: CalendarDays,
+        href: "/settings/annual-calendar",
+        permissions: ["prenomina.view", "prenomina.manage", "organization.view", "organization.manage"],
       },
       {
         title: "Configuración de plantilla",

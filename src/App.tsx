@@ -38,6 +38,7 @@ import AdminEntityPlans from "@/modules/entity-plans/presentation/pages/AdminEnt
 import EntitySummary from "@/modules/entity-summary/presentation/pages/EntitySummary"
 import EntityCandidates from "@/modules/people/presentation/pages/EntityCandidates"
 import EntityPrenomina from "@/modules/payroll-preparation/presentation/pages/EntityPrenomina"
+import EntitySettingsAnnualCalendar from "@/modules/payroll-preparation/presentation/pages/EntitySettingsAnnualCalendar"
 import CandidateDetail from "@/modules/people/presentation/pages/CandidateDetail"
 import CandidateEdit from "@/modules/people/presentation/pages/CandidateEdit"
 import EntityStaffing from "@/modules/organization-structure/presentation/pages/EntityStaffing"
@@ -389,6 +390,7 @@ const AppRoutes = () => {
           <Route path="/settings/roles" element={<EntitySettingsRoles />} />
           <Route path="/settings/salary" element={<EntitySettingsSalary />} />
           <Route path="/settings/tenure-scale" element={<EntitySettingsTenureScale />} />
+          <Route path="/settings/annual-calendar" element={<EntitySettingsAnnualCalendar />} />
           <Route path="/settings/governing-documents" element={<EntitySettingsGoverningDocuments />} />
           <Route path="/settings/contract-data" element={<EntitySettingsContractData />} />
           <Route path="/settings/document-templates" element={<EntitySettingsDocumentTemplates />} />

@@ -2,14 +2,23 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  buildStandardCubaHolidaysForYear,
+  canCreateHolidayPrenominaInMonth,
   canDeletePrenominaPeriod,
+  computeHolidayConfigPreview,
   computeMaxWorkedDaysInPeriod,
   getDaysInMonth,
+  getHolidaysInMonth,
   isEntryExcludedByExpiredContract,
+  isWorkerIncludedInHolidayExcel,
   validateWorkedDays,
 } from "../domain/rules"
 import { normalizeWorkerEntry } from "../domain/normalization"
-import type { PrenominaWorkerEntry } from "../domain/entities"
+import {
+  buildPrenominaFileName,
+  buildPrenominaWorkbookBlob,
+} from "../infrastructure/payroll-preparation.workbook"
+import type { EntityAnnualHoliday, PrenominaHolidayEntry, PrenominaWorkerEntry } from "../domain/entities"
 
 describe("QA #4 y #5 — Prenómina: tope de días e integración de asignaciones", () => {
   it("QA #4: calcula los días del mes y el tope por fecha de alta/baja en noviembre 2026", () => {
@@ -264,4 +273,357 @@ describe("Eliminación de períodos de prenómina exclusiva para SuperAdmin", ()
   })
 })
 
+describe("Calendario anual y Prenómina de días feriados", () => {
+  const sampleHolidays: EntityAnnualHoliday[] = [
+    {
+      id: "h-nov-28",
+      company_client_id: "client1",
+      organization_entity_id: "ent1",
+      holiday_date: "2026-11-28",
+      holiday_year: 2026,
+      name: "Feriado Sábado Media Jornada",
+      notes: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "h-nov-27",
+      company_client_id: "client1",
+      organization_entity_id: "ent1",
+      holiday_date: "2026-11-27",
+      holiday_year: 2026,
+      name: "Feriado Viernes",
+      notes: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "h-dec-25",
+      company_client_id: "client1",
+      organization_entity_id: "ent1",
+      holiday_date: "2026-12-25",
+      holiday_year: 2026,
+      name: "Navidad",
+      notes: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ]
 
+  it("filtra feriados por mes ordenados y habilita prenómina adicional sólo si hay feriados", () => {
+    const novHolidays = getHolidaysInMonth(sampleHolidays, 2026, 11)
+    expect(novHolidays.map((h) => h.holiday_date)).toEqual(["2026-11-27", "2026-11-28"])
+    expect(canCreateHolidayPrenominaInMonth(sampleHolidays, 2026, 11)).toBe(true)
+    expect(canCreateHolidayPrenominaInMonth(sampleHolidays, 2026, 10)).toBe(false)
+
+    const standardCuba = buildStandardCubaHolidaysForYear(2026)
+    expect(standardCuba.some((h) => h.holiday_date === "2026-05-01")).toBe(true)
+    expect(standardCuba.some((h) => h.holiday_date === "2026-12-25")).toBe(true)
+  })
+
+  it("descuenta los feriados dentro del rango activo en el tope de días de la prenómina ordinaria", () => {
+    const regularMax = computeMaxWorkedDaysInPeriod({
+      year: 2026,
+      month: 11,
+      activeStartDate: "2026-11-16",
+      activeEndDate: null,
+      holidayDates: ["2026-11-10", "2026-11-27", "2026-11-28"],
+    })
+    // Del 16 al 30 hay 15 días; 2026-11-10 queda fuera, se descuentan 2 días -> 13
+    expect(regularMax).toBe(13)
+  })
+
+  it("precalcula horas reales y pagos según si trabajó, si se paga normal, sencillo/doble y antigüedad", () => {
+    const dayHours = [
+      { dayWeight: 1, dailyHours: 8 }, // Viernes jornada completa
+      { dayWeight: 0.5, dailyHours: 4 }, // Sábado media jornada (<= 4h30)
+    ]
+
+    // a) No trabajó y NO se paga -> $0, 0h y excluido del Excel
+    const caseNotPaid = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: dayHours,
+      config: {
+        worked: false,
+        payIfNotWorked: false,
+        paymentMultiplier: 1,
+        payTenure: true,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseNotPaid.totalPayment).toBe(0)
+    expect(caseNotPaid.payableHours).toBe(0)
+    expect(caseNotPaid.payableDays).toBe(0)
+    expect(caseNotPaid.tenurePayment).toBe(0)
+    expect(caseNotPaid.includedInExcel).toBe(false)
+
+    // b) No trabajó pero SÍ se paga normal (1x) -> 1.5 días, 12 horas, sin antigüedad
+    const casePaidNormal = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: dayHours,
+      config: {
+        worked: false,
+        payIfNotWorked: true,
+        paymentMultiplier: 2, // ignorado si no trabajó
+        payTenure: false,
+        tenureMultiplier: 1,
+      },
+    })
+    expect(casePaidNormal.payableDays).toBe(1.5)
+    expect(casePaidNormal.payableHours).toBe(12)
+    expect(casePaidNormal.scaleSalaryPayment).toBe(346.27)
+    expect(casePaidNormal.tenurePayment).toBe(0)
+    expect(casePaidNormal.totalPayment).toBe(346.27)
+    expect(casePaidNormal.includedInExcel).toBe(true)
+
+    // c) Sí trabajó doble (2x) con antigüedad doble (2x) -> 3 días, 24h escala + 24h antigüedad
+    const caseWorkedDouble = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: dayHours,
+      config: {
+        worked: true,
+        payIfNotWorked: false,
+        paymentMultiplier: 2,
+        payTenure: true,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseWorkedDouble.payableDays).toBe(3)
+    expect(caseWorkedDouble.payableHours).toBe(24)
+    expect(caseWorkedDouble.tenureHours).toBe(24)
+    expect(caseWorkedDouble.scaleSalaryPayment).toBe(692.55)
+    expect(caseWorkedDouble.tenurePayment).toBe(125.92)
+    expect(caseWorkedDouble.totalPayment).toBe(818.47)
+    expect(caseWorkedDouble.includedInExcel).toBe(true)
+
+    // d) No trabajó pero sí se paga -> SIEMPRE sencillo (1x) y SIN antigüedad
+    const caseNotWorkedNoTenure = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: dayHours,
+      config: {
+        worked: false,
+        payIfNotWorked: true,
+        paymentMultiplier: 1,
+        payTenure: true, // regla de negocio: se ignora porque no trabajó
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseNotWorkedNoTenure.payableHours).toBe(12)
+    expect(caseNotWorkedNoTenure.tenureHours).toBe(0)
+    expect(caseNotWorkedNoTenure.scaleSalaryPayment).toBe(346.27)
+    expect(caseNotWorkedNoTenure.tenurePayment).toBe(0)
+    expect(caseNotWorkedNoTenure.totalPayment).toBe(346.27)
+
+    // e) Feriado en día no laborable (0h) -> excluido del Excel aunque se marque trabajado
+    const caseNonWorkingDay = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: [{ dayWeight: 0, dailyHours: 0 }],
+      config: {
+        worked: true,
+        payIfNotWorked: true,
+        paymentMultiplier: 2,
+        payTenure: true,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseNonWorkingDay.totalPayment).toBe(0)
+    expect(caseNonWorkingDay.includedInExcel).toBe(false)
+
+    // f) Horas reales trabajadas: 8 h -> 16 h pagadas; 6 h -> 12 h pagadas (salario escala y antigüedad ÷ 190.6)
+    const caseWorked8h = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: [{ dayWeight: 1, dailyHours: 8 }],
+      config: {
+        worked: true,
+        payIfNotWorked: false,
+        paymentMultiplier: 2,
+        payTenure: true,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseWorked8h.hourlyRate).toBe(Number((5500 / 190.6).toFixed(6)))
+    expect(caseWorked8h.tenureHourlyRate).toBe(Number((1000 / 190.6).toFixed(6)))
+    expect(caseWorked8h.payableHours).toBe(16)
+    expect(caseWorked8h.tenureHours).toBe(16)
+    expect(caseWorked8h.scaleSalaryPayment).toBe(Number((caseWorked8h.hourlyRate * 16).toFixed(2)))
+    expect(caseWorked8h.tenurePayment).toBe(Number((caseWorked8h.tenureHourlyRate * 16).toFixed(2)))
+
+    const caseWorked6h = computeHolidayConfigPreview({
+      salaryScaleAmount: 5500,
+      tenureBaseAmount: 1000,
+      dayHoursList: [{ dayWeight: 0.75, dailyHours: 6 }],
+      config: {
+        worked: true,
+        payIfNotWorked: false,
+        paymentMultiplier: 2,
+        payTenure: true,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(caseWorked6h.payableHours).toBe(12)
+    expect(caseWorked6h.tenureHours).toBe(12)
+    expect(caseWorked6h.scaleSalaryPayment).toBe(Number((caseWorked6h.hourlyRate * 12).toFixed(2)))
+    expect(caseWorked6h.tenurePayment).toBe(Number((caseWorked6h.tenureHourlyRate * 12).toFixed(2)))
+  })
+
+  it("excluye del Excel de feriados al trabajador no trabajado y no pagado e incluye el nombre de la prenómina", async () => {
+    const fileName = buildPrenominaFileName("Empresa Prueba", 2026, 11, "Pago Feriados Noviembre")
+    expect(fileName).toBe("Prenomina_Empresa_Prueba_Pago_Feriados_Noviembre_Noviembre_2026.xlsx")
+
+    const makeEntry = (overrides: Partial<PrenominaWorkerEntry>): PrenominaWorkerEntry =>
+      normalizeWorkerEntry({
+        id: "e-default",
+        period_id: "p-hol",
+        organization_entity_id: "ent1",
+        worker_id: "w1",
+        worker_name_snapshot: "Trabajador Pagado",
+        identification_snapshot: "90010112345",
+        area_name_snapshot: "Operaciones",
+        job_name_snapshot: "Técnico",
+        position_name_snapshot: "Técnico A",
+        salary_group_id: null,
+        salary_group_sequence: 3,
+        salary_scale_id: null,
+        salary_scale_amount: 5500,
+        salary_currency: "CUP",
+        workday_hours: 8,
+        worked_days: 1.5,
+        worked_hours: 12,
+        hourly_scale_rate: 28.856243,
+        scale_salary_payment: 346.27,
+        employment_start_date_snapshot: "2026-11-01",
+        tenure_base_amount: 1000,
+        tenure_hourly_rate: 5.24659,
+        tenure_payment: 0,
+        total_payment: 346.27,
+        holiday_worked: false,
+        holiday_pay_if_not_worked: true,
+        holiday_payment_multiplier: 1,
+        holiday_pay_tenure: false,
+        holiday_tenure_multiplier: 1,
+        ...overrides,
+      } as any)
+
+    const paidEntry = makeEntry({ id: "e-paid", worker_name_snapshot: "Ana Pagada" })
+    const unpaidEntry = makeEntry({
+      id: "e-unpaid",
+      worker_id: "w2",
+      worker_name_snapshot: "Luis No Pagado",
+      worked_days: 0,
+      worked_hours: 0,
+      scale_salary_payment: 0,
+      tenure_payment: 0,
+      total_payment: 0,
+      holiday_worked: false,
+      holiday_pay_if_not_worked: false,
+    })
+
+    const holidayRowsPaid: PrenominaHolidayEntry[] = [
+      {
+        id: "he-1",
+        period_id: "p-hol",
+        worker_entry_id: "e-paid",
+        organization_entity_id: "ent1",
+        holiday_id: "h-nov-27",
+        holiday_date: "2026-11-27",
+        holiday_name_snapshot: "Feriado Viernes",
+        worked: false,
+        pay_if_not_worked: true,
+        payment_multiplier: 1,
+        pay_tenure: false,
+        tenure_multiplier: 1,
+        day_weight: 1,
+        daily_hours: 8,
+        payable_days: 1,
+        payable_hours: 8,
+        scale_salary_payment: 230.85,
+        tenure_hours: 0,
+        tenure_payment: 0,
+        total_payment: 230.85,
+      },
+    ]
+
+    const holidayRowsUnpaid: PrenominaHolidayEntry[] = [
+      {
+        id: "he-2",
+        period_id: "p-hol",
+        worker_entry_id: "e-unpaid",
+        organization_entity_id: "ent1",
+        holiday_id: "h-nov-27",
+        holiday_date: "2026-11-27",
+        holiday_name_snapshot: "Feriado Viernes",
+        worked: false,
+        pay_if_not_worked: false,
+        payment_multiplier: 1,
+        pay_tenure: false,
+        tenure_multiplier: 1,
+        day_weight: 1,
+        daily_hours: 8,
+        payable_days: 0,
+        payable_hours: 0,
+        scale_salary_payment: 0,
+        tenure_hours: 0,
+        tenure_payment: 0,
+        total_payment: 0,
+      },
+    ]
+
+    expect(isWorkerIncludedInHolidayExcel(paidEntry, holidayRowsPaid)).toBe(true)
+    expect(isWorkerIncludedInHolidayExcel(unpaidEntry, holidayRowsUnpaid)).toBe(false)
+
+    const blob = await buildPrenominaWorkbookBlob(
+      [paidEntry, unpaidEntry],
+      {},
+      {
+        entityName: "Empresa Prueba",
+        year: 2026,
+        month: 11,
+        status: "BORRADOR",
+        generatedAt: new Date("2026-11-29T12:00:00Z"),
+        periodType: "HOLIDAY",
+        periodName: "Pago Feriados Noviembre",
+        holidaysByEntry: {
+          "e-paid": holidayRowsPaid,
+          "e-unpaid": holidayRowsUnpaid,
+        },
+      }
+    )
+
+    const ExcelMod = await import("exceljs")
+    const ExcelJS = ExcelMod.default ?? ExcelMod
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await blob.arrayBuffer())
+    const ws = wb.getWorksheet("Prenómina")
+    expect(ws).toBeDefined()
+
+    const rowValues: string[] = []
+    ws?.eachRow((row) => {
+      rowValues.push(row.values ? JSON.stringify(row.values) : "")
+    })
+    const fullText = rowValues.join("\n")
+    expect(fullText).toContain("Ana Pagada")
+    expect(fullText).not.toContain("Luis No Pagado")
+    expect(fullText).toContain("Pago Feriados Noviembre")
+  })
+
+  it("mantiene paridad entre supabase/migrations y src/db/migrations para 20261203000003", () => {
+    const supabaseSql = fs.readFileSync(
+      path.resolve("supabase/migrations/20261203000003_annual_holidays_and_holiday_prenomina.sql"),
+      "utf8"
+    )
+    const dbSql = fs.readFileSync(
+      path.resolve("src/db/migrations/20261203000003_annual_holidays_and_holiday_prenomina.sql"),
+      "utf8"
+    )
+    expect(supabaseSql).toBe(dbSql)
+    expect(supabaseSql).toContain("entity_annual_holidays")
+    expect(supabaseSql).toContain("prenomina_holiday_entries")
+    expect(supabaseSql).toContain("prenomina_save_holiday_entries")
+  })
+})

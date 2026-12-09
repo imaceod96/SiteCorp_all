@@ -1,30 +1,35 @@
 import { supabase } from "@/lib/supabase"
-import { normalizeClaConfig, normalizeNightEntry, normalizeWorkerEntry } from "../domain/normalization"
+import {
+  normalizeAnnualHoliday,
+  normalizeClaConfig,
+  normalizeHolidayEntry,
+  normalizeNightEntry,
+  normalizePrenominaPeriod,
+  normalizeWorkerEntry,
+} from "../domain/normalization"
 import type {
+  EntityAnnualHoliday,
+  EntityAnnualHolidayInput,
   PrenominaClaConfig,
+  PrenominaHolidayConfigInput,
+  PrenominaHolidayEntry,
   PrenominaNightEntry,
   PrenominaPeriod,
+  PrenominaPeriodType,
   PrenominaWorkerEntry,
 } from "../domain/entities"
 
 /**
  * Prenómina — Acceso a datos (Infrastructure).
- *
- * Única frontera de Supabase del módulo. Las tablas, columnas, filtros, órdenes y las RPC
- * `prenomina_*` (con sus parámetros exactos) se conservan tal y como estaban: no se añade,
- * renombra ni elimina ninguna consulta.
- *
- * El cálculo vive en la base de datos: los comandos no calculan importes, sólo envían la
- * captura y el backend recalcula antes de persistir.
- *
- * Aislamiento: lo aplica RLS por organización/entidad; además las consultas de período y de
- * totales se restringen explícitamente por `organization_entity_id`.
  */
 
 const PERIOD_COLUMNS =
-  "id, organization_entity_id, period_year, period_month, status, created_at, closed_at"
+  "id, organization_entity_id, period_year, period_month, period_type, name, holiday_ids, status, created_at, closed_at"
 
-/** Períodos de una entidad, del más reciente al más antiguo. */
+const HOLIDAY_COLUMNS =
+  "id, company_client_id, organization_entity_id, holiday_year, holiday_date, name, notes, created_at, updated_at"
+
+/** Períodos de una entidad, del más reciente al más antiguo (Ordinaria primero por mes). */
 export const selectPrenominaPeriods = async (entityId: string): Promise<PrenominaPeriod[]> => {
   const { data, error } = await supabase
     .from("prenomina_periods")
@@ -32,8 +37,10 @@ export const selectPrenominaPeriods = async (entityId: string): Promise<Prenomin
     .eq("organization_entity_id", entityId)
     .order("period_year", { ascending: false })
     .order("period_month", { ascending: false })
+    .order("period_type", { ascending: false })
+    .order("created_at", { ascending: true })
   if (error) throw error
-  return (data as PrenominaPeriod[]) || []
+  return ((data as PrenominaPeriod[]) || []).map(normalizePrenominaPeriod)
 }
 
 /** Total por período (para el histórico) sin traer todas las filas. */
@@ -60,7 +67,7 @@ export const selectPrenominaPeriod = async (periodId: string): Promise<Prenomina
     .eq("id", periodId)
     .maybeSingle()
   if (error) throw error
-  return (data as PrenominaPeriod) || null
+  return data ? normalizePrenominaPeriod(data as PrenominaPeriod) : null
 }
 
 /** Registros de trabajador del período, ordenados por nombre del snapshot. */
@@ -87,36 +94,164 @@ export const selectPrenominaNights = async (
     .order("created_at")
   if (error) throw error
   const grouped: Record<string, PrenominaNightEntry[]> = {}
-  ;(((data as PrenominaNightEntry[]) || [])).map(normalizeNightEntry).forEach((night) => {
+  ;((data as PrenominaNightEntry[]) || []).map(normalizeNightEntry).forEach((night) => {
     grouped[night.worker_entry_id] = grouped[night.worker_entry_id] || []
     grouped[night.worker_entry_id].push(night)
   })
   return grouped
 }
 
-/**
- * Configuración CLA del Cargo actual del trabajador (Assignment vigente).
- * Autorizada con prenomina.view/manage, no requiere permisos de Plantilla.
- */
+/** Feriados anuales configurados en la entidad (opcionalmente filtrados por año). */
+export const selectEntityAnnualHolidays = async (
+  entityId: string,
+  year?: number
+): Promise<EntityAnnualHoliday[]> => {
+  let query = supabase
+    .from("entity_annual_holidays")
+    .select(HOLIDAY_COLUMNS)
+    .eq("organization_entity_id", entityId)
+    .order("holiday_date", { ascending: true })
+  if (year !== undefined) {
+    query = query.eq("holiday_year", year)
+  }
+  const { data, error } = await query
+  if (error) throw error
+  return ((data as EntityAnnualHoliday[]) || []).map(normalizeAnnualHoliday)
+}
+
+/** Crea un día feriado en el calendario anual de la entidad. */
+export const insertEntityAnnualHoliday = async (
+  entityId: string,
+  input: EntityAnnualHolidayInput
+): Promise<EntityAnnualHoliday> => {
+  const { data: entityRow, error: entityError } = await supabase
+    .from("organization_entities")
+    .select("company_client_id")
+    .eq("id", entityId)
+    .single()
+  if (entityError || !entityRow) {
+    throw new Error("No se encontró la entidad organizativa")
+  }
+  const year = Number(String(input.holiday_date).slice(0, 4))
+  const { data, error } = await supabase
+    .from("entity_annual_holidays")
+    .insert({
+      company_client_id: (entityRow as { company_client_id: string }).company_client_id,
+      organization_entity_id: entityId,
+      holiday_year: year,
+      holiday_date: input.holiday_date,
+      name: input.name.trim(),
+      notes: input.notes?.trim() || null,
+    })
+    .select(HOLIDAY_COLUMNS)
+    .single()
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error("Ya existe un día feriado registrado en esa fecha")
+    }
+    throw new Error(error.message || "No se pudo guardar el día feriado")
+  }
+  return normalizeAnnualHoliday(data as EntityAnnualHoliday)
+}
+
+/** Actualiza un día feriado del calendario anual de la entidad. */
+export const updateEntityAnnualHoliday = async (
+  holidayId: string,
+  input: EntityAnnualHolidayInput
+): Promise<EntityAnnualHoliday> => {
+  const year = Number(String(input.holiday_date).slice(0, 4))
+  const { data, error } = await supabase
+    .from("entity_annual_holidays")
+    .update({
+      holiday_year: year,
+      holiday_date: input.holiday_date,
+      name: input.name.trim(),
+      notes: input.notes?.trim() || null,
+    })
+    .eq("id", holidayId)
+    .select(HOLIDAY_COLUMNS)
+    .single()
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error("Ya existe un día feriado registrado en esa fecha")
+    }
+    throw new Error(error.message || "No se pudo actualizar el día feriado")
+  }
+  return normalizeAnnualHoliday(data as EntityAnnualHoliday)
+}
+
+/** Elimina un día feriado del calendario anual de la entidad. */
+export const deleteEntityAnnualHoliday = async (holidayId: string): Promise<void> => {
+  const { error } = await supabase.from("entity_annual_holidays").delete().eq("id", holidayId)
+  if (error) throw new Error(error.message || "No se pudo eliminar el día feriado")
+}
+
+/** Detalle diario calculado por feriado dentro de una prenómina adicional, agrupado por trabajador. */
+export const selectPrenominaHolidayEntries = async (
+  periodId: string
+): Promise<Record<string, PrenominaHolidayEntry[]>> => {
+  const { data, error } = await supabase
+    .from("prenomina_holiday_entries")
+    .select("*")
+    .eq("period_id", periodId)
+    .order("holiday_date", { ascending: true })
+  if (error) throw error
+  const grouped: Record<string, PrenominaHolidayEntry[]> = {}
+  ;((data as PrenominaHolidayEntry[]) || []).map(normalizeHolidayEntry).forEach((row) => {
+    grouped[row.worker_entry_id] = grouped[row.worker_entry_id] || []
+    grouped[row.worker_entry_id].push(row)
+  })
+  return grouped
+}
+
+/** Configuración CLA del Cargo actual del trabajador (Assignment vigente). */
 export const rpcPrenominaClaConfig = async (entryId: string): Promise<PrenominaClaConfig> => {
   const { data, error } = await supabase.rpc("prenomina_cla_config", { p_entry_id: entryId })
   if (error) throw error
   return normalizeClaConfig((data || null) as Record<string, unknown> | null)
 }
 
-/** Abre (o recupera) el período mensual de la entidad. Devuelve su identificador. */
+/** Abre (o crea) un período de prenómina (ordinario o de días feriados). Devuelve su identificador. */
 export const rpcCreatePrenominaPeriod = async (
   entityId: string,
   year: number,
-  month: number
+  month: number,
+  options?: {
+    periodType?: PrenominaPeriodType
+    name?: string
+    holidayIds?: string[] | null
+  }
 ): Promise<string> => {
   const { data, error } = await supabase.rpc("prenomina_create_period", {
     p_entity_id: entityId,
     p_year: year,
     p_month: month,
+    p_period_type: options?.periodType || "REGULAR",
+    p_name: options?.name ?? null,
+    p_holiday_ids: options?.holidayIds ?? null,
   })
   if (error) throw new Error(error.message || "No se pudo abrir la prenómina")
   return data as string
+}
+
+/** Guarda los ajustes de días feriados de un trabajador dentro de una prenómina de feriados. */
+export const rpcSavePrenominaHolidayEntries = async (
+  entryId: string,
+  items: Array<{
+    id: string
+    worked: boolean
+    pay_if_not_worked: boolean
+    payment_multiplier: 1 | 2
+    pay_tenure: boolean
+    tenure_multiplier: 1 | 2
+    daily_hours?: number
+  }>
+): Promise<void> => {
+  const { error } = await supabase.rpc("prenomina_save_holiday_entries", {
+    p_entry_id: entryId,
+    p_items: items,
+  })
+  if (error) throw new Error(error.message || "No se pudo guardar el ajuste de días feriados")
 }
 
 /** Añade los trabajadores activos que falten y refresca los snapshots. Devuelve cuántos añadió. */

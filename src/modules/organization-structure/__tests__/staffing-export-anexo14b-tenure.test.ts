@@ -421,7 +421,7 @@ describe("Anexo 14B — Exportación con valor monetario de Antigüedad y Catego
   })
 })
 
-describe("Vacaciones — Sábados de 4 horas cuentan como media jornada (0,5 días)", () => {
+describe("Vacaciones — Sábados de hasta 4h 30m cuentan como media jornada (0,5 días)", () => {
   it("cuenta sábado como 0,5 días cuando hasHalfDaySaturday es true", () => {
     // Del lunes 2026-10-05 al sábado 2026-10-10: 6 días naturales (5 lun-vie + 1 sábado)
     const resultNormal = previewVacationConsumption("2026-10-05", "2026-10-10", false)

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useNavigate } from "react-router-dom"
 import { useActiveEntityId, useCurrentEntity } from "@/contexts/CurrentEntityContext"
 import { useAuth } from "@/contexts/AuthContext"
 import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
@@ -9,6 +10,8 @@ import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button
 import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
 import { SiteCorpStatusBadge } from "@/shared/components/ui/sitecorp-status-badge"
 import { SiteCorpSelect } from "@/shared/components/ui/sitecorp-select"
+import { SiteCorpInput } from "@/shared/components/ui/sitecorp-input"
+import { SiteCorpCheckbox } from "@/shared/components/ui/sitecorp-checkbox"
 import { SelectItem } from "@/shared/components/ui/select"
 import {
   AlertDialog,
@@ -20,48 +23,78 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/shared/components/ui/alert-dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/shared/components/ui/table"
 import { Label } from "@/shared/components/ui/label"
-import { FileSpreadsheet, RefreshCw, Lock, Unlock, Eye, ChevronDown, ChevronRight, Trash2 } from "lucide-react"
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Unlock,
+} from "lucide-react"
 import WorkerPrenominaDialog from "@/modules/payroll-preparation/presentation/components/WorkerPrenominaDialog"
+import WorkerHolidayPrenominaDialog from "@/modules/payroll-preparation/presentation/components/WorkerHolidayPrenominaDialog"
 import { FilterBuilder } from "@/shared/components/filter-builder"
-import { useEntityFilters, type EntityFilterDefinition } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
+import { useEntityFilters } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
 import { academicCategoryLabel } from "@/modules/organization-structure"
 import { toRomanNumeral } from "@/utils/cuba-date"
 import { fetchContractAlerts } from "@/modules/contracts"
 import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
+  PRENOMINA_TYPE_LABELS,
+  buildPrenominaFileName,
+  buildPrenominaWorkbookBlob,
   canDeletePrenominaPeriod,
   canManagePrenomina,
   canViewPrenomina,
-  isEntryExcludedByExpiredContract,
-  isPeriodClosed,
-  resolveEntryClaConfig,
-  type PrenominaPeriod,
-  type PrenominaWorkerEntry,
-  type PrenominaNightEntry,
-  type PrenominaClaConfig,
-  buildPrenominaFileName,
-  buildPrenominaWorkbookBlob,
   closePrenominaPeriod,
   createPrenominaPeriod,
   deletePrenominaNight,
   deletePrenominaPeriod,
+  fetchEntityAnnualHolidays,
   fetchPrenominaEntries,
+  fetchPrenominaHolidayEntries,
   fetchPrenominaNights,
   fetchPrenominaPeriod,
   fetchPrenominaPeriodTotals,
   fetchPrenominaPeriods,
+  formatDateDMY,
   formatHours,
   formatMoney,
   formatMoneyWithCurrency,
+  getHolidaysInMonth,
+  isEntryExcludedByExpiredContract,
+  isPeriodClosed,
+  isWorkerIncludedInHolidayExcel,
   refreshPrenominaWorkers,
   reopenPrenominaPeriod,
+  resolveEntryClaConfig,
   savePrenominaCla,
   savePrenominaExcelBlob,
+  savePrenominaHolidayEntries,
   savePrenominaInputs,
   savePrenominaNight,
+  type EntityAnnualHoliday,
+  type PrenominaClaConfig,
+  type PrenominaHolidayConfigInput,
+  type PrenominaHolidayEntry,
+  type PrenominaNightEntry,
+  type PrenominaPeriod,
+  type PrenominaWorkerEntry,
 } from "@/modules/payroll-preparation"
 
 interface SaveNightInput {
@@ -71,11 +104,6 @@ interface SaveNightInput {
   nights: number
 }
 
-/**
- * Detalle desplegable del CLA de un trabajador. Muestra explícitamente la
- * conversión minutos → horas, la tarifa del tramo y el importe, para que RRHH
- * pueda auditar el cálculo. Usa el SNAPSHOT del período (no la config actual).
- */
 const ClaDetail = ({ entry, currency }: { entry: PrenominaWorkerEntry; currency: string }) => {
   if (!entry.cla_applied) {
     return <p className="text-sm text-muted-foreground">CLA no aplicada en este período.</p>
@@ -132,6 +160,7 @@ const ClaDetail = ({ entry, currency }: { entry: PrenominaWorkerEntry; currency:
 }
 
 const EntityPrenomina = () => {
+  const navigate = useNavigate()
   const entityId = useActiveEntityId()
   const { currentEntity } = useCurrentEntity()
   const { isPlatformSuperAdmin, authReady } = useAuth()
@@ -140,6 +169,8 @@ const EntityPrenomina = () => {
   const canView = canViewPrenomina(permissions)
   const canManage = canManagePrenomina(permissions)
   const canDeletePeriod = authReady && canDeletePrenominaPeriod(isPlatformSuperAdmin)
+  const canOpenAnnualCalendar =
+    canView || permissions.includes("organization.view") || permissions.includes("organization.manage")
 
   const now = new Date()
   const [year, setYear] = React.useState(now.getFullYear())
@@ -147,10 +178,14 @@ const EntityPrenomina = () => {
 
   const [periods, setPeriods] = React.useState<PrenominaPeriod[]>([])
   const [totals, setTotals] = React.useState<Record<string, number>>({})
+  const [annualHolidays, setAnnualHolidays] = React.useState<EntityAnnualHoliday[]>([])
   const [selectedPeriodId, setSelectedPeriodId] = React.useState<string | null>(null)
   const [period, setPeriod] = React.useState<PrenominaPeriod | null>(null)
   const [entries, setEntries] = React.useState<PrenominaWorkerEntry[]>([])
   const [nightsByEntry, setNightsByEntry] = React.useState<Record<string, PrenominaNightEntry[]>>({})
+  const [holidayEntriesByWorker, setHolidayEntriesByWorker] = React.useState<
+    Record<string, PrenominaHolidayEntry[]>
+  >({})
 
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -158,23 +193,55 @@ const EntityPrenomina = () => {
   const [notice, setNotice] = React.useState<{ type: "success" | "danger" | "info"; message: string } | null>(null)
 
   const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [holidayDialogOpen, setHolidayDialogOpen] = React.useState(false)
   const [activeEntry, setActiveEntry] = React.useState<PrenominaWorkerEntry | null>(null)
   const [activeClaConfig, setActiveClaConfig] = React.useState<PrenominaClaConfig | null>(null)
-  // Detalle CLA desplegable por trabajador (minutos → horas → tarifa → importe).
   const [expandedEntryId, setExpandedEntryId] = React.useState<string | null>(null)
   const [periodToDelete, setPeriodToDelete] = React.useState<PrenominaPeriod | null>(null)
+
+  // Modal para crear prenómina adicional de días feriados
+  const [createHolidayModalOpen, setCreateHolidayModalOpen] = React.useState(false)
+  const [newHolidayPeriodName, setNewHolidayPeriodName] = React.useState("")
+  const [selectedHolidayIds, setSelectedHolidayIds] = React.useState<string[]>([])
+  const [createHolidayError, setCreateHolidayError] = React.useState<string | null>(null)
 
   const entityName = currentEntity?.name || ""
 
   const yearOptions = React.useMemo(() => {
     const base = new Date().getFullYear()
-    return [base - 2, base - 1, base, base + 1]
+    const start = Math.min(base - 2, 2024)
+    const end = Math.max(base + 1, 2031)
+    const years: number[] = []
+    for (let y = start; y <= end; y++) {
+      years.push(y)
+    }
+    return years
   }, [])
 
   const showNotice = (type: "success" | "danger" | "info", message: string) => {
     setNotice({ type, message })
     setTimeout(() => setNotice(null), 5000)
   }
+
+  const holidaysInSelectedMonth = React.useMemo(
+    () => getHolidaysInMonth(annualHolidays, year, month),
+    [annualHolidays, year, month]
+  )
+
+  const loadHolidaysForYear = React.useCallback(async () => {
+    if (!entityId) return
+    try {
+      const list = await fetchEntityAnnualHolidays(entityId, year)
+      setAnnualHolidays(list)
+    } catch {
+      setAnnualHolidays([])
+    }
+  }, [entityId, year])
+
+  React.useEffect(() => {
+    if (!canView) return
+    void loadHolidaysForYear()
+  }, [canView, loadHolidaysForYear])
 
   const loadPeriods = React.useCallback(async () => {
     if (!entityId) return
@@ -186,35 +253,44 @@ const EntityPrenomina = () => {
     setTotals(totalsMap)
   }, [entityId])
 
-  const loadDetail = React.useCallback(async (periodId: string) => {
-    const [p, list, alerts] = await Promise.all([
-      fetchPrenominaPeriod(periodId),
-      fetchPrenominaEntries(periodId),
-      entityId
-        ? fetchContractAlerts(entityId, { horizonDays: 0 }).catch(() => [])
-        : Promise.resolve([]),
-    ])
-    setPeriod(p)
-    const filteredList = list.filter(
-      (entry) => !isEntryExcludedByExpiredContract(entry, p, alerts)
-    )
-    setEntries(filteredList)
-    const nightMap = await fetchPrenominaNights(filteredList.map((e) => e.id))
-    setNightsByEntry(nightMap)
-  }, [entityId])
+  const loadDetail = React.useCallback(
+    async (periodId: string) => {
+      const [p, list, alerts] = await Promise.all([
+        fetchPrenominaPeriod(periodId),
+        fetchPrenominaEntries(periodId),
+        entityId
+          ? fetchContractAlerts(entityId, { horizonDays: 0 }).catch(() => [])
+          : Promise.resolve([]),
+      ])
+      setPeriod(p)
+      const filteredList = list.filter((entry) => !isEntryExcludedByExpiredContract(entry, p, alerts))
+      setEntries(filteredList)
+
+      if (p?.period_type === "HOLIDAY") {
+        setNightsByEntry({})
+        const holMap = await fetchPrenominaHolidayEntries(periodId)
+        setHolidayEntriesByWorker(holMap)
+      } else {
+        setHolidayEntriesByWorker({})
+        const nightMap = await fetchPrenominaNights(filteredList.map((e) => e.id))
+        setNightsByEntry(nightMap)
+      }
+    },
+    [entityId]
+  )
 
   const loadInitial = React.useCallback(async () => {
     if (!entityId) return
     setLoading(true)
     setError(null)
     try {
-      await loadPeriods()
+      await Promise.all([loadPeriods(), loadHolidaysForYear()])
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cargar la prenómina")
     } finally {
       setLoading(false)
     }
-  }, [entityId, loadPeriods])
+  }, [entityId, loadPeriods, loadHolidaysForYear])
 
   React.useEffect(() => {
     if (permissionsLoading) return
@@ -222,7 +298,7 @@ const EntityPrenomina = () => {
       setLoading(false)
       return
     }
-    loadInitial()
+    void loadInitial()
   }, [permissionsLoading, canView, loadInitial])
 
   const reloadSelected = React.useCallback(async () => {
@@ -237,13 +313,63 @@ const EntityPrenomina = () => {
     setBusy(true)
     setError(null)
     try {
-      const id = await createPrenominaPeriod(entityId, year, month)
+      const id = await createPrenominaPeriod(entityId, year, month, { periodType: "REGULAR" })
       setSelectedPeriodId(id)
       await loadDetail(id)
       await loadPeriods()
-      showNotice("success", `Prenómina de ${MONTH_LABELS[month - 1]} ${year} abierta`)
+      showNotice("success", `Prenómina ordinaria de ${MONTH_LABELS[month - 1]} ${year} abierta`)
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo abrir la prenómina")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleOpenCreateHolidayModal = () => {
+    if (holidaysInSelectedMonth.length === 0) return
+    const defaultName =
+      holidaysInSelectedMonth.length === 1
+        ? `Feriado ${holidaysInSelectedMonth[0].name}`
+        : `Días feriados ${MONTH_LABELS[month - 1]} ${year}`
+    setNewHolidayPeriodName(defaultName)
+    setSelectedHolidayIds(holidaysInSelectedMonth.map((h) => h.id))
+    setCreateHolidayError(null)
+    setCreateHolidayModalOpen(true)
+  }
+
+  const handleCreateHolidayPeriod = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!entityId) return
+    const trimmedName = newHolidayPeriodName.trim()
+    if (!trimmedName) {
+      setCreateHolidayError("Escribe un nombre para identificar esta prenómina de días feriados.")
+      return
+    }
+    if (selectedHolidayIds.length === 0) {
+      setCreateHolidayError("Selecciona al menos un día feriado de este mes.")
+      return
+    }
+
+    setBusy(true)
+    setCreateHolidayError(null)
+    try {
+      const id = await createPrenominaPeriod(entityId, year, month, {
+        periodType: "HOLIDAY",
+        name: trimmedName,
+        holidayIds: selectedHolidayIds,
+      })
+      setCreateHolidayModalOpen(false)
+      setSelectedPeriodId(id)
+      await loadDetail(id)
+      await loadPeriods()
+      showNotice(
+        "success",
+        `Prenómina "${trimmedName}" creada y precalculada con ${selectedHolidayIds.length} feriado(s).`
+      )
+    } catch (err) {
+      setCreateHolidayError(
+        err instanceof Error ? err.message : "No se pudo crear la prenómina de días feriados"
+      )
     } finally {
       setBusy(false)
     }
@@ -327,12 +453,13 @@ const EntityPrenomina = () => {
         setPeriod(null)
         setEntries([])
         setNightsByEntry({})
+        setHolidayEntriesByWorker({})
         setExpandedEntryId(null)
       }
       await loadPeriods()
       showNotice(
         "success",
-        `Prenómina de ${MONTH_LABELS[target.period_month - 1]} ${target.period_year} eliminada`
+        `Prenómina "${target.name}" (${MONTH_LABELS[target.period_month - 1]} ${target.period_year}) eliminada`
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo eliminar la prenómina")
@@ -344,7 +471,7 @@ const EntityPrenomina = () => {
   const handleSaveEntry = async (
     workedDays: number,
     nights: SaveNightInput[],
-    deletedNightIds: string[],
+    deletedNightIdsList: string[],
     cla: {
       applied: boolean
       dayUsed: boolean
@@ -356,13 +483,12 @@ const EntityPrenomina = () => {
   ) => {
     if (!activeEntry) return
     await savePrenominaInputs(activeEntry.id, workedDays, activeEntry.salary_scale_amount, activeEntry.workday_hours)
-    for (const id of deletedNightIds) {
+    for (const id of deletedNightIdsList) {
       await deletePrenominaNight(id)
     }
     for (const night of nights) {
       await savePrenominaNight(activeEntry.id, night.id, night.start, night.end, night.nights)
     }
-    // CLA: captura de minutos + congelado de tarifas/horarios del Cargo (BORRADOR).
     await savePrenominaCla(
       activeEntry.id,
       cla.applied,
@@ -376,17 +502,53 @@ const EntityPrenomina = () => {
     showNotice("success", "Detalle guardado")
   }
 
-  // Abre la captura mensual del trabajador resolviendo la configuración CLA del
-  // Cargo: BORRADOR → Cargo ACTUAL; CERRADA → snapshot congelado del registro.
+  const handleSaveHolidayEntryConfig = async (
+    items: Array<{
+      id: string
+      worked: boolean
+      pay_if_not_worked: boolean
+      payment_multiplier: 1 | 2
+      pay_tenure: boolean
+      tenure_multiplier: 1 | 2
+      daily_hours?: number
+    }>
+  ) => {
+    if (!activeEntry) return
+    const isRemoving = items.length > 0 && !items[0].worked && !items[0].pay_if_not_worked
+    await savePrenominaHolidayEntries(activeEntry.id, items)
+    await reloadSelected()
+    if (isRemoving) {
+      showNotice("info", "Trabajador quitado de la prenómina de días feriados")
+    } else {
+      showNotice("success", "Ajuste de día feriado guardado")
+    }
+  }
+
   const openWorkerDialog = async (entry: PrenominaWorkerEntry) => {
     setActiveEntry(entry)
-    // BORRADOR → Cargo ACTUAL; CERRADA → snapshot congelado. Lo decide el dominio.
-    setActiveClaConfig(await resolveEntryClaConfig(entry, period?.status))
-    setDialogOpen(true)
+    if (period?.period_type === "HOLIDAY") {
+      setHolidayDialogOpen(true)
+    } else {
+      setActiveClaConfig(await resolveEntryClaConfig(entry, period?.status))
+      setDialogOpen(true)
+    }
   }
 
   const handleExport = async () => {
     if (!period) return
+    if (period.period_type === "HOLIDAY") {
+      const includedCount = entries.filter((entry) =>
+        isWorkerIncludedInHolidayExcel(entry, holidayEntriesByWorker[entry.id])
+      ).length
+      if (includedCount === 0) {
+        showNotice(
+          "info",
+          "No hay trabajadores con pago en esta prenómina de días feriados para exportar a Excel."
+        )
+        return
+      }
+    }
+
     setBusy(true)
     setError(null)
     try {
@@ -396,8 +558,14 @@ const EntityPrenomina = () => {
         month: period.period_month,
         status: period.status,
         generatedAt: new Date(),
+        periodType: period.period_type,
+        periodName: period.name,
+        holidaysByEntry: holidayEntriesByWorker,
       })
-      savePrenominaExcelBlob(blob, buildPrenominaFileName(entityName, period.period_year, period.period_month))
+      savePrenominaExcelBlob(
+        blob,
+        buildPrenominaFileName(entityName, period.period_year, period.period_month, period.name)
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo generar el Excel")
     } finally {
@@ -405,8 +573,15 @@ const EntityPrenomina = () => {
     }
   }
 
+  const isHolidayPeriod = period?.period_type === "HOLIDAY"
+
   const grandTotal = React.useMemo(
     () => entries.reduce((acc, e) => acc + Number(e.total_payment || 0), 0),
+    [entries]
+  )
+
+  const grandScaleSalary = React.useMemo(
+    () => entries.reduce((acc, e) => acc + Number(e.scale_salary_payment || 0), 0),
     [entries]
   )
 
@@ -416,13 +591,21 @@ const EntityPrenomina = () => {
   )
 
   const tenureIssues = React.useMemo(
-    () => entries.filter((e) => e.tenure_status !== "OK").length,
-    [entries]
+    () =>
+      isHolidayPeriod
+        ? entries.filter(
+            (e) =>
+              e.tenure_status !== "OK" &&
+              Boolean(e.holiday_pay_tenure) &&
+              isWorkerIncludedInHolidayExcel(e, holidayEntriesByWorker[e.id])
+          ).length
+        : entries.filter((e) => e.tenure_status !== "OK").length,
+    [entries, isHolidayPeriod, holidayEntriesByWorker]
   )
 
   const academicIssues = React.useMemo(
-    () => entries.filter((e) => e.academic_status !== "OK").length,
-    [entries]
+    () => (isHolidayPeriod ? 0 : entries.filter((e) => e.academic_status !== "OK").length),
+    [entries, isHolidayPeriod]
   )
 
   const grandAcademic = React.useMemo(
@@ -433,6 +616,14 @@ const EntityPrenomina = () => {
   const grandCla = React.useMemo(
     () => entries.reduce((acc, e) => acc + Number(e.cla_total_payment || 0), 0),
     [entries]
+  )
+
+  const holidayIncludedCount = React.useMemo(
+    () =>
+      isHolidayPeriod
+        ? entries.filter((e) => isWorkerIncludedInHolidayExcel(e, holidayEntriesByWorker[e.id])).length
+        : 0,
+    [entries, isHolidayPeriod, holidayEntriesByWorker]
   )
 
   const uniqueText = (values: (string | null | undefined)[]) =>
@@ -447,7 +638,7 @@ const EntityPrenomina = () => {
       type: "select",
       options: Array.from(new Set(periods.map((p) => p.period_year)))
         .sort((a, b) => b - a)
-        .map((year) => ({ value: String(year), label: String(year) })),
+        .map((y) => ({ value: String(y), label: String(y) })),
       getValue: (p: PrenominaPeriod) => String(p.period_year),
     },
     {
@@ -456,6 +647,16 @@ const EntityPrenomina = () => {
       type: "select",
       options: MONTH_LABELS.map((label, index) => ({ value: String(index + 1), label })),
       getValue: (p: PrenominaPeriod) => String(p.period_month),
+    },
+    {
+      key: "type",
+      label: "Tipo",
+      type: "select",
+      options: [
+        { value: "REGULAR", label: PRENOMINA_TYPE_LABELS.REGULAR },
+        { value: "HOLIDAY", label: PRENOMINA_TYPE_LABELS.HOLIDAY },
+      ],
+      getValue: (p: PrenominaPeriod) => p.period_type,
     },
     {
       key: "status",
@@ -470,22 +671,91 @@ const EntityPrenomina = () => {
   ])
 
   const entryFilters = useEntityFilters(entries, [
-    { key: "worker", label: "Trabajador", type: "text", placeholder: "Nombre", getValue: (e: PrenominaWorkerEntry) => e.worker_name_snapshot },
-    { key: "job", label: "Cargo", type: "select", options: uniqueText(entries.map((e) => e.job_name_snapshot)), getValue: (e: PrenominaWorkerEntry) => e.job_name_snapshot },
-    { key: "position", label: "Puesto", type: "select", options: uniqueText(entries.map((e) => e.position_name_snapshot)), getValue: (e: PrenominaWorkerEntry) => e.position_name_snapshot },
+    {
+      key: "worker",
+      label: "Trabajador",
+      type: "text",
+      placeholder: "Nombre",
+      getValue: (e: PrenominaWorkerEntry) => e.worker_name_snapshot,
+    },
+    {
+      key: "job",
+      label: "Cargo",
+      type: "select",
+      options: uniqueText(entries.map((e) => e.job_name_snapshot)),
+      getValue: (e: PrenominaWorkerEntry) => e.job_name_snapshot,
+    },
+    {
+      key: "position",
+      label: "Puesto",
+      type: "select",
+      options: uniqueText(entries.map((e) => e.position_name_snapshot)),
+      getValue: (e: PrenominaWorkerEntry) => e.position_name_snapshot,
+    },
     {
       key: "group",
       label: "Grupo escala",
       type: "select",
-      options: Array.from(new Set(entries.map((e) => e.salary_group_sequence).filter((v): v is number => v !== null && v !== undefined)))
+      options: Array.from(
+        new Set(
+          entries.map((e) => e.salary_group_sequence).filter((v): v is number => v !== null && v !== undefined)
+        )
+      )
         .sort((a, b) => a - b)
         .map((value) => ({ value: String(value), label: `Grupo ${toRomanNumeral(value)}` })),
-      getValue: (e: PrenominaWorkerEntry) => (e.salary_group_sequence === null || e.salary_group_sequence === undefined ? null : String(e.salary_group_sequence)),
+      getValue: (e: PrenominaWorkerEntry) =>
+        e.salary_group_sequence === null || e.salary_group_sequence === undefined
+          ? null
+          : String(e.salary_group_sequence),
     },
-    { key: "cla", label: "Con CLA", type: "boolean", getValue: (e: PrenominaWorkerEntry) => e.cla_applied },
-    { key: "night", label: "Con Nocturnidad", type: "boolean", getValue: (e: PrenominaWorkerEntry) => Number(e.total_night_payment || 0) > 0 },
-    { key: "tenure", label: "Con pago por antigüedad", type: "boolean", getValue: (e: PrenominaWorkerEntry) => Number(e.tenure_payment || 0) > 0 },
-    { key: "academic", label: "Con categoría académica", type: "boolean", getValue: (e: PrenominaWorkerEntry) => Number(e.academic_payment || 0) > 0 },
+    ...(isHolidayPeriod
+      ? [
+          {
+            key: "includedExcel",
+            label: "Incluido en Excel",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) =>
+              isWorkerIncludedInHolidayExcel(e, holidayEntriesByWorker[e.id]),
+          },
+          {
+            key: "workedHoliday",
+            label: "Trabajó el feriado",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => Boolean(e.holiday_worked),
+          },
+          {
+            key: "tenureHoliday",
+            label: "Con pago por antigüedad",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => Number(e.tenure_payment || 0) > 0,
+          },
+        ]
+      : [
+          {
+            key: "cla",
+            label: "Con CLA",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => e.cla_applied,
+          },
+          {
+            key: "night",
+            label: "Con Nocturnidad",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => Number(e.total_night_payment || 0) > 0,
+          },
+          {
+            key: "tenure",
+            label: "Con pago por antigüedad",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => Number(e.tenure_payment || 0) > 0,
+          },
+          {
+            key: "academic",
+            label: "Con categoría académica",
+            type: "boolean" as const,
+            getValue: (e: PrenominaWorkerEntry) => Number(e.academic_payment || 0) > 0,
+          },
+        ]),
   ])
 
   if (permissionsLoading || loading) {
@@ -508,6 +778,14 @@ const EntityPrenomina = () => {
       <SiteCorpPageHeader
         title="Prenómina"
         description={`Preparación mensual del pago · ${entityName}`}
+        actions={
+          canOpenAnnualCalendar ? (
+            <SiteCorpButton variant="outline" onClick={() => navigate("/settings/annual-calendar")}>
+              <CalendarDays className="mr-2 h-4 w-4" />
+              Calendario anual
+            </SiteCorpButton>
+          ) : undefined
+        }
       />
 
       {notice && <SiteCorpAlert type={notice.type}>{notice.message}</SiteCorpAlert>}
@@ -517,7 +795,7 @@ const EntityPrenomina = () => {
       <SiteCorpCard>
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-ink border-b pb-2">Período</h3>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <SiteCorpSelect label="Mes" value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
               {MONTH_LABELS.map((label, index) => (
                 <SelectItem key={label} value={String(index + 1)}>
@@ -534,10 +812,53 @@ const EntityPrenomina = () => {
             </SiteCorpSelect>
             <div className="flex items-end">
               <SiteCorpButton onClick={handleOpenOrCreate} disabled={busy || !canManage} className="w-full">
-                Abrir / Crear prenómina
+                Abrir / Crear prenómina ordinaria
+              </SiteCorpButton>
+            </div>
+            <div className="flex items-end">
+              <SiteCorpButton
+                variant="outline"
+                onClick={handleOpenCreateHolidayModal}
+                disabled={busy || !canManage || holidaysInSelectedMonth.length === 0}
+                className="w-full"
+                title={
+                  holidaysInSelectedMonth.length === 0
+                    ? "Configura días feriados en Ajustes → Calendario anual para habilitar este botón"
+                    : "Crear una prenómina adicional para los días feriados de este mes"
+                }
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Nueva prenómina de feriados
               </SiteCorpButton>
             </div>
           </div>
+
+          {holidaysInSelectedMonth.length > 0 ? (
+            <div className="rounded-xl border border-sitecorp-primary/20 bg-sitecorp-primary/5 px-3.5 py-2.5 text-xs text-ink">
+              <span className="font-semibold">
+                Feriados en {MONTH_LABELS[month - 1]} {year}:{" "}
+              </span>
+              {holidaysInSelectedMonth
+                .map((h) => `${formatDateDMY(h.holiday_date)} (${h.name})`)
+                .join(" · ")}
+              <span className="block pt-0.5 text-muted-foreground">
+                Se descuentan automáticamente de la prenómina ordinaria y permiten crear prenóminas
+                adicionales con nombre propio para ajustar y pagar estos días.
+              </span>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              No hay días feriados configurados para {MONTH_LABELS[month - 1]} {year} en{" "}
+              <button
+                type="button"
+                onClick={() => navigate("/settings/annual-calendar")}
+                className="font-medium text-sitecorp-primary underline-offset-2 hover:underline"
+              >
+                Ajustes → Calendario anual
+              </button>
+              . Sólo los meses con feriados permiten crear prenóminas adicionales.
+            </p>
+          )}
         </div>
       </SiteCorpCard>
 
@@ -549,67 +870,75 @@ const EntityPrenomina = () => {
             <p className="text-sm text-muted-foreground">Todavía no hay períodos de prenómina.</p>
           ) : (
             <>
-            <FilterBuilder
-              definitions={periodFilters.definitions}
-              active={periodFilters.active}
-              available={periodFilters.available}
-              onAdd={periodFilters.add}
-              onRemove={periodFilters.remove}
-              onSetValues={periodFilters.setValues}
-              onClear={periodFilters.clear}
-              resultCount={periodFilters.result.length}
-              totalCount={periods.length}
-            />
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Mes</TableHead>
-                  <TableHead>Año</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Fecha cierre</TableHead>
-                  <TableHead className="text-right">Acción</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {periodFilters.result.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>{MONTH_LABELS[p.period_month - 1]}</TableCell>
-                    <TableCell>{p.period_year}</TableCell>
-                    <TableCell>
-                      <SiteCorpStatusBadge status={p.status === "CERRADA" ? "success" : "info"}>
-                        {PRENOMINA_STATUS_LABELS[p.status]}
-                      </SiteCorpStatusBadge>
-                    </TableCell>
-                    <TableCell>{formatMoney(totals[p.id] || 0)}</TableCell>
-                    <TableCell>
-                      {p.closed_at ? new Date(p.closed_at).toLocaleDateString("es-CU") : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <SiteCorpButton
-                          variant="outline"
-                          onClick={() => handleOpenExisting(p.id)}
-                          disabled={busy}
-                        >
-                          <Eye className="mr-2 h-4 w-4" /> Abrir
-                        </SiteCorpButton>
-                        {canDeletePeriod && (
-                          <SiteCorpButton
-                            variant="destructive"
-                            onClick={() => setPeriodToDelete(p)}
-                            disabled={busy}
-                            aria-label={`Eliminar prenómina de ${MONTH_LABELS[p.period_month - 1]} ${p.period_year}`}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" /> Eliminar
-                          </SiteCorpButton>
-                        )}
-                      </div>
-                    </TableCell>
+              <FilterBuilder
+                definitions={periodFilters.definitions}
+                active={periodFilters.active}
+                available={periodFilters.available}
+                onAdd={periodFilters.add}
+                onRemove={periodFilters.remove}
+                onSetValues={periodFilters.setValues}
+                onClear={periodFilters.clear}
+                resultCount={periodFilters.result.length}
+                totalCount={periods.length}
+              />
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nombre</TableHead>
+                    <TableHead>Tipo</TableHead>
+                    <TableHead>Mes</TableHead>
+                    <TableHead>Año</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead>Total</TableHead>
+                    <TableHead>Fecha cierre</TableHead>
+                    <TableHead className="text-right">Acción</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {periodFilters.result.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-medium text-ink">{p.name}</TableCell>
+                      <TableCell>
+                        <SiteCorpStatusBadge status={p.period_type === "HOLIDAY" ? "warning" : "neutral"}>
+                          {PRENOMINA_TYPE_LABELS[p.period_type] || p.period_type}
+                        </SiteCorpStatusBadge>
+                      </TableCell>
+                      <TableCell>{MONTH_LABELS[p.period_month - 1]}</TableCell>
+                      <TableCell>{p.period_year}</TableCell>
+                      <TableCell>
+                        <SiteCorpStatusBadge status={p.status === "CERRADA" ? "success" : "info"}>
+                          {PRENOMINA_STATUS_LABELS[p.status]}
+                        </SiteCorpStatusBadge>
+                      </TableCell>
+                      <TableCell>{formatMoney(totals[p.id] || 0)}</TableCell>
+                      <TableCell>
+                        {p.closed_at ? new Date(p.closed_at).toLocaleDateString("es-CU") : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <SiteCorpButton
+                            variant="outline"
+                            onClick={() => handleOpenExisting(p.id)}
+                            disabled={busy}
+                          >
+                            <Eye className="mr-2 h-4 w-4" /> Abrir
+                          </SiteCorpButton>
+                          {canDeletePeriod && (
+                            <SiteCorpButton
+                              variant="destructive"
+                              onClick={() => setPeriodToDelete(p)}
+                              disabled={busy}
+                              aria-label={`Eliminar prenómina ${p.name} de ${MONTH_LABELS[p.period_month - 1]} ${p.period_year}`}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" /> Eliminar
+                            </SiteCorpButton>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </>
           )}
         </div>
@@ -620,10 +949,13 @@ const EntityPrenomina = () => {
         <SiteCorpCard>
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="text-sm font-semibold text-ink">
-                  {MONTH_LABELS[period.period_month - 1]} {period.period_year}
+                  {period.name} · {MONTH_LABELS[period.period_month - 1]} {period.period_year}
                 </h3>
+                <SiteCorpStatusBadge status={isHolidayPeriod ? "warning" : "neutral"}>
+                  {PRENOMINA_TYPE_LABELS[period.period_type]}
+                </SiteCorpStatusBadge>
                 <SiteCorpStatusBadge status={readOnly ? "success" : "info"}>
                   {PRENOMINA_STATUS_LABELS[period.status]}
                 </SiteCorpStatusBadge>
@@ -658,6 +990,16 @@ const EntityPrenomina = () => {
                 )}
               </div>
             </div>
+
+            {isHolidayPeriod && (
+              <SiteCorpAlert type="info" title="Prenómina de días feriados precalculada">
+                Por defecto cada feriado viene precalculado como{" "}
+                <strong>No trabajó · pagar normal (1×)</strong> según las horas reales del horario del puesto
+                (sin antigüedad). Si el trabajador sí laboró el feriado se paga{" "}
+                <strong>doble (2×) y antigüedad doble (2×)</strong>. Si no se le va a pagar, se quita de la
+                prenómina y no aparece en el Excel descargado.
+              </SiteCorpAlert>
+            )}
 
             {entries.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -695,185 +1037,414 @@ const EntityPrenomina = () => {
                   totalCount={entries.length}
                 />
 
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Trabajador</TableHead>
-                      <TableHead>Cargo</TableHead>
-                      <TableHead>Puesto</TableHead>
-                      <TableHead>Grupo escala</TableHead>
-                      <TableHead>Salario escala</TableHead>
-                      <TableHead>Días trabajados</TableHead>
-                      <TableHead>Horas calculadas</TableHead>
-                      <TableHead>Pago salario escala</TableHead>
-                      <TableHead>Antigüedad</TableHead>
-                      <TableHead>
-                        <span title="Pago por categoría académica: se añade automáticamente (Máster o Doctor).">
-                          Pago categoría académica
-                        </span>
-                      </TableHead>
-                      <TableHead>
-                        <span title="Condiciones Laborales Anormales (concepto independiente de la Nocturnidad). Pulsa el importe para ver el detalle.">
-                          CLA
-                        </span>
-                      </TableHead>
-                      <TableHead>Nocturnidad</TableHead>
-                      <TableHead>Total</TableHead>
-                      <TableHead className="text-right">Detalle</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {entryFilters.result.map((entry) => {
-                      const isExpanded = expandedEntryId === entry.id
-                      return (
-                      <React.Fragment key={entry.id}>
-                      <TableRow>
-                        <TableCell className="font-medium text-ink">{entry.worker_name_snapshot}</TableCell>
-                        <TableCell>{entry.job_name_snapshot || "—"}</TableCell>
-                        <TableCell>
-                          <div>{entry.position_name_snapshot || "—"}</div>
-                          {(entry.period_active_start || entry.period_active_end) && (
-                            <div className="text-[11px] text-muted-foreground">
-                              {entry.period_active_start ? entry.period_active_start.split("-").reverse().join("/") : "—"}
-                              {" – "}
-                              {entry.period_active_end ? entry.period_active_end.split("-").reverse().join("/") : "—"}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {entry.salary_group_sequence !== null && entry.salary_group_sequence !== undefined
-                            ? toRomanNumeral(entry.salary_group_sequence)
-                            : "—"}
-                        </TableCell>
-                        <TableCell>
-                          {entry.salary_scale_amount !== null ? (
-                            formatMoney(entry.salary_scale_amount)
-                          ) : (
-                            <span className="text-sitecorp-danger">Sin salario escala configurado</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div>{entry.worked_days}</div>
-                          {(entry.absence_days_in_period ?? 0) > 0 && (
-                            <div className="text-[11px] text-muted-foreground">
-                              -{entry.absence_days_in_period} d ausencia
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>{entry.worked_hours}</TableCell>
-                        <TableCell>{formatMoney(entry.scale_salary_payment)}</TableCell>
-                        <TableCell>
-                          {entry.tenure_status === "NO_START_DATE" ? (
-                            <span className="text-xs font-medium text-sitecorp-danger">
-                              Sin fecha de incorporación
-                            </span>
-                          ) : entry.tenure_status === "NO_BAND" ? (
-                            <span className="text-xs font-medium text-sitecorp-danger">
-                              Sin tramo de antigüedad configurado
-                            </span>
-                          ) : (
-                            <span
-                              title={`${entry.tenure_band_label || ""} · ${
-                                entry.tenure_years ?? 0
-                              } año(s)`}
-                            >
-                              {formatMoney(entry.tenure_payment)}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {entry.academic_status !== "OK" ? (
-                            <span className="text-xs font-medium text-sitecorp-danger">
-                              Sin importe configurado
-                            </span>
-                          ) : entry.academic_monthly_amount === null ? (
-                            <span className="text-muted-foreground">{formatMoney(0)}</span>
-                          ) : (
-                            <span
-                              title={`${academicCategoryLabel(entry.academic_category)} · ${
-                                entry.academic_monthly_amount
-                              } CUP/mes`}
-                            >
-                              {formatMoney(entry.academic_payment)}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {entry.cla_applied ? (
-                            <button
-                              type="button"
-                              onClick={() => setExpandedEntryId(isExpanded ? null : entry.id)}
-                              className="inline-flex items-center gap-1 font-medium text-sitecorp-primary hover:opacity-80"
-                              title="Ver detalle de CLA"
-                            >
-                              {isExpanded ? (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              )}
-                              {formatMoney(entry.cla_total_payment)}
-                            </button>
-                          ) : entry.cla_day_enabled || entry.cla_night_enabled ? (
-                            <span className="text-xs text-muted-foreground">No aplicada</span>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">No aplica</span>
-                          )}
-                        </TableCell>
-                        <TableCell>{formatMoney(entry.total_night_payment)}</TableCell>
-                        <TableCell className="font-medium text-ink">{formatMoney(entry.total_payment)}</TableCell>
-                        <TableCell className="text-right">
-                          <SiteCorpButton
-                            variant="outline"
-                            onClick={() => openWorkerDialog(entry)}
-                          >
-                            {readOnly ? "Ver" : "Editar"}
-                          </SiteCorpButton>
-                        </TableCell>
-                      </TableRow>
-                      {isExpanded && (
+                {isHolidayPeriod ? (
+                  <>
+                    <Table>
+                      <TableHeader>
                         <TableRow>
-                          <TableCell colSpan={14} className="bg-muted/20">
-                            <ClaDetail entry={entry} currency={entry.salary_currency || "CUP"} />
-                          </TableCell>
+                          <TableHead>Trabajador</TableHead>
+                          <TableHead>Cargo / Puesto</TableHead>
+                          <TableHead>Salario escala</TableHead>
+                          <TableHead>Feriados / Horas</TableHead>
+                          <TableHead>Condición y pago salarial</TableHead>
+                          <TableHead>Pago salario escala</TableHead>
+                          <TableHead>Antigüedad</TableHead>
+                          <TableHead>Total</TableHead>
+                          <TableHead className="text-right">Ajuste</TableHead>
                         </TableRow>
-                      )}
-                      </React.Fragment>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {entryFilters.result.map((entry) => {
+                          const hEntries = holidayEntriesByWorker[entry.id] || []
+                          const includedInExcel = isWorkerIncludedInHolidayExcel(entry, hEntries)
+                          const baseHours = hEntries.reduce((acc, h) => acc + Number(h.daily_hours || 0), 0)
+                          const baseDays = hEntries.reduce((acc, h) => acc + Number(h.day_weight || 0), 0)
 
-                <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
-                  <div className="rounded-xl border border-border px-5 py-3">
-                    <span className="text-sm text-muted-foreground">Total antigüedad: </span>
-                    <span className="text-base font-semibold text-ink">
-                      {formatMoney(grandTenure)} {entries[0]?.salary_currency || "CUP"}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-border px-5 py-3">
-                    <span className="text-sm text-muted-foreground">Total categoría académica: </span>
-                    <span className="text-base font-semibold text-ink">
-                      {formatMoney(grandAcademic)} {entries[0]?.salary_currency || "CUP"}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-border px-5 py-3">
-                    <span className="text-sm text-muted-foreground">Total CLA: </span>
-                    <span className="text-base font-semibold text-ink">
-                      {formatMoney(grandCla)} {entries[0]?.salary_currency || "CUP"}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-5 py-3">
-                    <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
-                    <span className="text-lg font-semibold text-ink">
-                      {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
-                    </span>
-                  </div>
-                </div>
+                          return (
+                            <TableRow key={entry.id} className={!includedInExcel ? "opacity-70" : undefined}>
+                              <TableCell className="font-medium text-ink">
+                                {entry.worker_name_snapshot}
+                              </TableCell>
+                              <TableCell>
+                                <div className="text-sm text-ink">{entry.job_name_snapshot || "—"}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {entry.position_name_snapshot || "—"}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                {entry.salary_scale_amount !== null ? (
+                                  formatMoney(entry.salary_scale_amount)
+                                ) : (
+                                  <span className="text-sitecorp-danger">Sin salario configurado</span>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                {hEntries.length === 0 ? (
+                                  <span className="text-xs text-muted-foreground">Sin feriados en vigencia</span>
+                                ) : (
+                                  <div>
+                                    <div className="text-sm text-ink">
+                                      {formatHours(entry.worked_hours)} h pagadas
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      Base: {formatHours(baseDays)} d ({formatHours(baseHours)} h)
+                                    </div>
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                {!entry.holiday_worked && !entry.holiday_pay_if_not_worked ? (
+                                  <SiteCorpStatusBadge status="neutral">
+                                    No trabajó · Excluido de Excel
+                                  </SiteCorpStatusBadge>
+                                ) : entry.holiday_worked ? (
+                                  <SiteCorpStatusBadge status="success">
+                                    Sí trabajó ·{" "}
+                                    {entry.holiday_payment_multiplier === 2
+                                      ? "Doble (2×)"
+                                      : "Sencillo (1×)"}
+                                  </SiteCorpStatusBadge>
+                                ) : (
+                                  <SiteCorpStatusBadge status="info">
+                                    No trabajó · Pagar normal (1×)
+                                  </SiteCorpStatusBadge>
+                                )}
+                              </TableCell>
+                              <TableCell>{formatMoney(entry.scale_salary_payment)}</TableCell>
+                              <TableCell>
+                                {!entry.holiday_pay_tenure ? (
+                                  <span className="text-xs text-muted-foreground">No aplica</span>
+                                ) : entry.tenure_status !== "OK" ? (
+                                  <span className="text-xs font-medium text-sitecorp-danger">
+                                    Antigüedad no resoluble
+                                  </span>
+                                ) : (
+                                  <div>
+                                    <div className="font-medium text-ink">
+                                      {formatMoney(entry.tenure_payment)}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {entry.holiday_tenure_multiplier === 2
+                                        ? "Doble (2×)"
+                                        : "Sencilla (1×)"}
+                                    </div>
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell className="font-medium text-ink">
+                                {formatMoney(entry.total_payment)}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <SiteCorpButton
+                                  variant="outline"
+                                  onClick={() => openWorkerDialog(entry)}
+                                >
+                                  {readOnly || !canManage ? "Ver" : "Ajustar"}
+                                </SiteCorpButton>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+
+                    <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Incluidos en Excel: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {holidayIncludedCount} de {entries.length}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Total salario escala: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandScaleSalary)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Total antigüedad: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandTenure)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-5 py-3">
+                        <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
+                        <span className="text-lg font-semibold text-ink">
+                          {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Trabajador</TableHead>
+                          <TableHead>Cargo</TableHead>
+                          <TableHead>Puesto</TableHead>
+                          <TableHead>Grupo escala</TableHead>
+                          <TableHead>Salario escala</TableHead>
+                          <TableHead>Días trabajados</TableHead>
+                          <TableHead>Horas calculadas</TableHead>
+                          <TableHead>Pago salario escala</TableHead>
+                          <TableHead>Antigüedad</TableHead>
+                          <TableHead>
+                            <span title="Pago por categoría académica: se añade automáticamente (Máster o Doctor).">
+                              Pago categoría académica
+                            </span>
+                          </TableHead>
+                          <TableHead>
+                            <span title="Condiciones Laborales Anormales (concepto independiente de la Nocturnidad). Pulsa el importe para ver el detalle.">
+                              CLA
+                            </span>
+                          </TableHead>
+                          <TableHead>Nocturnidad</TableHead>
+                          <TableHead>Total</TableHead>
+                          <TableHead className="text-right">Detalle</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {entryFilters.result.map((entry) => {
+                          const isExpanded = expandedEntryId === entry.id
+                          return (
+                            <React.Fragment key={entry.id}>
+                              <TableRow>
+                                <TableCell className="font-medium text-ink">
+                                  {entry.worker_name_snapshot}
+                                </TableCell>
+                                <TableCell>{entry.job_name_snapshot || "—"}</TableCell>
+                                <TableCell>
+                                  <div>{entry.position_name_snapshot || "—"}</div>
+                                  {(entry.period_active_start || entry.period_active_end) && (
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {entry.period_active_start
+                                        ? entry.period_active_start.split("-").reverse().join("/")
+                                        : "—"}
+                                      {" – "}
+                                      {entry.period_active_end
+                                        ? entry.period_active_end.split("-").reverse().join("/")
+                                        : "—"}
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.salary_group_sequence !== null &&
+                                  entry.salary_group_sequence !== undefined
+                                    ? toRomanNumeral(entry.salary_group_sequence)
+                                    : "—"}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.salary_scale_amount !== null ? (
+                                    formatMoney(entry.salary_scale_amount)
+                                  ) : (
+                                    <span className="text-sitecorp-danger">
+                                      Sin salario escala configurado
+                                    </span>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  <div>{entry.worked_days}</div>
+                                  {(entry.absence_days_in_period ?? 0) > 0 && (
+                                    <div className="text-[11px] text-muted-foreground">
+                                      -{entry.absence_days_in_period} d ausencia
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell>{entry.worked_hours}</TableCell>
+                                <TableCell>{formatMoney(entry.scale_salary_payment)}</TableCell>
+                                <TableCell>
+                                  {entry.tenure_status === "NO_START_DATE" ? (
+                                    <span className="text-xs font-medium text-sitecorp-danger">
+                                      Sin fecha de incorporación
+                                    </span>
+                                  ) : entry.tenure_status === "NO_BAND" ? (
+                                    <span className="text-xs font-medium text-sitecorp-danger">
+                                      Sin tramo de antigüedad configurado
+                                    </span>
+                                  ) : (
+                                    <span
+                                      title={`${entry.tenure_band_label || ""} · ${
+                                        entry.tenure_years ?? 0
+                                      } año(s)`}
+                                    >
+                                      {formatMoney(entry.tenure_payment)}
+                                    </span>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.academic_status !== "OK" ? (
+                                    <span className="text-xs font-medium text-sitecorp-danger">
+                                      Sin importe configurado
+                                    </span>
+                                  ) : entry.academic_monthly_amount === null ? (
+                                    <span className="text-muted-foreground">{formatMoney(0)}</span>
+                                  ) : (
+                                    <span
+                                      title={`${academicCategoryLabel(entry.academic_category)} · ${
+                                        entry.academic_monthly_amount
+                                      } CUP/mes`}
+                                    >
+                                      {formatMoney(entry.academic_payment)}
+                                    </span>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.cla_applied ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedEntryId(isExpanded ? null : entry.id)}
+                                      className="inline-flex items-center gap-1 font-medium text-sitecorp-primary hover:opacity-80"
+                                      title="Ver detalle de CLA"
+                                    >
+                                      {isExpanded ? (
+                                        <ChevronDown className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <ChevronRight className="h-3.5 w-3.5" />
+                                      )}
+                                      {formatMoney(entry.cla_total_payment)}
+                                    </button>
+                                  ) : entry.cla_day_enabled || entry.cla_night_enabled ? (
+                                    <span className="text-xs text-muted-foreground">No aplicada</span>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">No aplica</span>
+                                  )}
+                                </TableCell>
+                                <TableCell>{formatMoney(entry.total_night_payment)}</TableCell>
+                                <TableCell className="font-medium text-ink">
+                                  {formatMoney(entry.total_payment)}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <SiteCorpButton
+                                    variant="outline"
+                                    onClick={() => openWorkerDialog(entry)}
+                                  >
+                                    {readOnly ? "Ver" : "Editar"}
+                                  </SiteCorpButton>
+                                </TableCell>
+                              </TableRow>
+                              {isExpanded && (
+                                <TableRow>
+                                  <TableCell colSpan={14} className="bg-muted/20">
+                                    <ClaDetail entry={entry} currency={entry.salary_currency || "CUP"} />
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </React.Fragment>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+
+                    <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Total antigüedad: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandTenure)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Total categoría académica: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandAcademic)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-5 py-3">
+                        <span className="text-sm text-muted-foreground">Total CLA: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandCla)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-5 py-3">
+                        <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
+                        <span className="text-lg font-semibold text-ink">
+                          {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
         </SiteCorpCard>
       )}
+
+      {/* Diálogo crear prenómina adicional de días feriados */}
+      <Dialog open={createHolidayModalOpen} onOpenChange={setCreateHolidayModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva prenómina de días feriados</DialogTitle>
+            <DialogDescription>
+              Asigna un nombre para identificar esta prenómina adicional de{" "}
+              <strong>
+                {MONTH_LABELS[month - 1]} {year}
+              </strong>
+              .
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateHolidayPeriod} className="space-y-4">
+            {createHolidayError && (
+              <SiteCorpAlert type="danger">{createHolidayError}</SiteCorpAlert>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="holiday-period-name-input">Nombre de la prenómina</Label>
+              <SiteCorpInput
+                id="holiday-period-name-input"
+                type="text"
+                placeholder="Ej. Pago Navidad / Feriados Diciembre"
+                value={newHolidayPeriodName}
+                onChange={(e) => setNewHolidayPeriodName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Días feriados del mes incluidos</Label>
+              <div className="space-y-2 rounded-xl border border-border p-3">
+                {holidaysInSelectedMonth.map((h) => {
+                  const checked = selectedHolidayIds.includes(h.id)
+                  return (
+                    <div key={h.id} className="flex items-center gap-2.5 text-sm">
+                      <SiteCorpCheckbox
+                        id={`select-holiday-${h.id}`}
+                        checked={checked}
+                        onCheckedChange={(next) => {
+                          setSelectedHolidayIds((prev) =>
+                            next === true
+                              ? [...prev, h.id]
+                              : prev.filter((id) => id !== h.id)
+                          )
+                        }}
+                      />
+                      <Label htmlFor={`select-holiday-${h.id}`} className="cursor-pointer font-normal">
+                        <strong className="font-medium text-ink">{formatDateDMY(h.holiday_date)}</strong> ·{" "}
+                        {h.name}
+                      </Label>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                El sistema precalculará automáticamente las horas reales de cada feriado seleccionado según
+                el horario de cada puesto.
+              </p>
+            </div>
+            <DialogFooter>
+              <SiteCorpButton
+                type="button"
+                variant="outline"
+                onClick={() => setCreateHolidayModalOpen(false)}
+                disabled={busy}
+              >
+                Cancelar
+              </SiteCorpButton>
+              <SiteCorpButton type="submit" disabled={busy}>
+                {busy ? "Creando..." : "Crear prenómina"}
+              </SiteCorpButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <WorkerPrenominaDialog
         open={dialogOpen}
@@ -884,6 +1455,16 @@ const EntityPrenomina = () => {
         claConfig={activeClaConfig}
         readOnly={readOnly || !canManage}
         onSave={handleSaveEntry}
+      />
+
+      <WorkerHolidayPrenominaDialog
+        open={holidayDialogOpen}
+        onOpenChange={setHolidayDialogOpen}
+        period={period}
+        entry={activeEntry}
+        holidayEntries={activeEntry ? holidayEntriesByWorker[activeEntry.id] || [] : []}
+        readOnly={readOnly || !canManage}
+        onSave={handleSaveHolidayEntryConfig}
       />
 
       <AlertDialog
@@ -898,14 +1479,14 @@ const EntityPrenomina = () => {
             <AlertDialogDescription>
               {periodToDelete ? (
                 <>
-                  ¿Seguro que deseas eliminar la prenómina de{" "}
+                  ¿Seguro que deseas eliminar la prenómina{" "}
                   <strong>
-                    {MONTH_LABELS[periodToDelete.period_month - 1]} {periodToDelete.period_year}
+                    {periodToDelete.name} ({MONTH_LABELS[periodToDelete.period_month - 1]}{" "}
+                    {periodToDelete.period_year})
                   </strong>{" "}
                   ({PRENOMINA_STATUS_LABELS[periodToDelete.status] || periodToDelete.status}) de{" "}
                   <strong>{entityName}</strong>? Se borrarán definitivamente el período y todas las
-                  capturas de trabajadores, horarios nocturnos y CLA asociados. Esta acción no se
-                  puede deshacer.
+                  capturas asociadas. Esta acción no se puede deshacer.
                 </>
               ) : null}
             </AlertDialogDescription>

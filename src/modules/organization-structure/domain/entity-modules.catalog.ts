@@ -156,6 +156,8 @@ export const ENTITY_INTERNAL_MODULES: EntityInternalModule[] = [
       "document_templates.view",
       "document_templates.manage",
       "workers.initial_import",
+      "prenomina.view",
+      "prenomina.manage",
     ],
   },
   { key: "manual", label: "Manual de Usuario", path: () => "/manual" },

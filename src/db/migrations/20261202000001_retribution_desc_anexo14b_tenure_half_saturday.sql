@@ -79,17 +79,37 @@ SET search_path TO 'public', 'auth'
 AS $$
 DECLARE
   v_pos uuid;
+  v_start date;
 BEGIN
   v_pos := public.worker_position_on(p_worker_id, p_date, p_assignment_id);
   IF v_pos IS NULL THEN
-    SELECT position_id INTO v_pos FROM public.worker_position_assignments
-    WHERE worker_id = p_worker_id AND (p_assignment_id IS NULL OR id = p_assignment_id)
-    ORDER BY start_date ASC LIMIT 1;
+    v_start := public.worker_vacation_accrual_start(p_worker_id);
+    IF v_start IS NOT NULL AND p_date < v_start THEN
+      SELECT position_id INTO v_pos FROM public.worker_position_assignments
+      WHERE worker_id = p_worker_id AND (p_assignment_id IS NULL OR id = p_assignment_id)
+      ORDER BY start_date ASC LIMIT 1;
+    ELSE
+      SELECT position_id INTO v_pos FROM public.worker_position_assignments
+      WHERE worker_id = p_worker_id AND (p_assignment_id IS NULL OR id = p_assignment_id)
+      ORDER BY end_date DESC NULLS LAST LIMIT 1;
+    END IF;
   END IF;
   IF v_pos IS NULL THEN RETURN false; END IF;
   RETURN public.position_saturday_is_half_day(v_pos);
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.position_saturday_duration_minutes(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.position_saturday_duration_minutes(uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.position_saturday_is_half_day(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.position_saturday_is_half_day(uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.position_weekday_day_weight(uuid, integer, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.position_weekday_day_weight(uuid, integer, boolean) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.worker_vacation_saturday_is_half_day(uuid, date, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.worker_vacation_saturday_is_half_day(uuid, date, uuid) TO authenticated, service_role;
 
 
 -------------------------------------------------------------------------------
@@ -650,6 +670,25 @@ BEGIN
 END;
 $function$;
 
+REVOKE EXECUTE ON FUNCTION public.vacation_count_working_days(uuid, date, date, boolean, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vacation_count_working_days(uuid, date, date, boolean, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.vacation_target_annual(uuid, integer, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vacation_target_annual(uuid, integer, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.calculate_worker_vacation_accrual(uuid, integer, integer, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.calculate_worker_vacation_accrual(uuid, integer, integer, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.vacation_post_accrual_internal(uuid, integer, integer, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vacation_post_accrual_internal(uuid, integer, integer, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.worker_vacation_summary(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.worker_vacation_summary(uuid, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.register_worker_vacation(uuid, date, date, text, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.register_worker_vacation(uuid, date, date, text, uuid, uuid) TO authenticated, service_role;
+
+REVOKE EXECUTE ON FUNCTION public.entity_vacation_overview(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.entity_vacation_overview(uuid) TO authenticated, service_role;
 
 
@@ -1500,6 +1539,7 @@ end;
 $function$
 ;
 
+REVOKE EXECUTE ON FUNCTION public.entity_staffing_export(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.entity_staffing_export(uuid) TO authenticated, service_role;
 
 

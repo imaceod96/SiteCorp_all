@@ -47,7 +47,7 @@ export interface VacationSummary {
   is_pending_hire?: boolean
   /** Fecha de incorporación del trabajador (YYYY-MM-DD). */
   hire_date?: string | null
-  /** Indica si el puesto asignado tiene jornada de sábado de media jornada (hasta 4 horas). */
+  /** Indica si el puesto asignado tiene jornada de sábado de media jornada (hasta 4h 30m). */
   has_half_day_saturday?: boolean
 }
 
@@ -74,7 +74,7 @@ export interface VacationOverviewRow {
   active_vacation: boolean
   /** Conciliación pendiente del contrato de la fila (ver `VacationSummary`). */
   reconciliation_required: boolean
-  /** Indica si el puesto tiene sábado de hasta 4 horas (media jornada = 0,5 días). */
+  /** Indica si el puesto tiene sábado de hasta 4h 30m (media jornada = 0,5 días). */
   has_half_day_saturday?: boolean
 }
 

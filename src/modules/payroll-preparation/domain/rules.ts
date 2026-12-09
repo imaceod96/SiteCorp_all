@@ -1,8 +1,13 @@
 import { todayIsoInCuba } from "@/utils/cuba-date"
 import type {
+  EntityAnnualHoliday,
+  EntityAnnualHolidayInput,
   PrenominaClaConfig,
+  PrenominaHolidayConfigInput,
+  PrenominaHolidayEntry,
   PrenominaNightInput,
   PrenominaPeriod,
+  PrenominaPeriodType,
   PrenominaStatus,
   PrenominaWorkerEntry,
 } from "./entities"
@@ -29,6 +34,11 @@ export const NIGHT_RATE_23_07 = 1.15
 export const PRENOMINA_STATUS_LABELS: Record<string, string> = {
   BORRADOR: "Borrador",
   CERRADA: "Cerrada",
+}
+
+export const PRENOMINA_TYPE_LABELS: Record<PrenominaPeriodType, string> = {
+  REGULAR: "Ordinaria",
+  HOLIDAY: "Días feriados",
 }
 
 export const MONTH_LABELS = [
@@ -272,6 +282,7 @@ export function computeMaxWorkedDaysInPeriod(params: {
   month: number
   activeStartDate?: string | null
   activeEndDate?: string | null
+  holidayDates?: string[]
 }): number {
   const daysInMonth = getDaysInMonth(params.year, params.month)
   const pad = (n: number) => String(n).padStart(2, "0")
@@ -292,7 +303,12 @@ export function computeMaxWorkedDaysInPeriod(params: {
   const [ey, em, ed] = effEnd.split("-").map(Number)
   const startMs = Date.UTC(sy, sm - 1, sd)
   const endMs = Date.UTC(ey, em - 1, ed)
-  return Math.round((endMs - startMs) / (24 * 60 * 60 * 1000)) + 1
+  const totalDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000)) + 1
+  if (!params.holidayDates || params.holidayDates.length === 0) return totalDays
+  const excludedCount = new Set(
+    params.holidayDates.filter((d) => d >= effStart && d <= effEnd)
+  ).size
+  return Math.max(0, totalDays - excludedCount)
 }
 
 /** Valida los días trabajados contra negativos, días del mes y días de alta en el período. */
@@ -403,4 +419,168 @@ export function isEntryExcludedByExpiredContract(
     }
     return entry.worker_id === alert.worker_id
   })
+}
+
+// ---------------------------------------------------------------------------
+// Calendario anual y Prenómina adicional de días feriados
+// ---------------------------------------------------------------------------
+
+/** Devuelve los feriados configurados para el año y mes indicados, ordenados por fecha. */
+export function getHolidaysInMonth(
+  holidays: EntityAnnualHoliday[],
+  year: number,
+  month: number
+): EntityAnnualHoliday[] {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const prefix = `${year}-${pad(month)}-`
+  return holidays
+    .filter((h) => h.holiday_year === year && String(h.holiday_date || "").startsWith(prefix))
+    .sort((a, b) => a.holiday_date.localeCompare(b.holiday_date))
+}
+
+/** Sólo se permite crear prenóminas adicionales en meses que tengan al menos un feriado configurado. */
+export function canCreateHolidayPrenominaInMonth(
+  holidays: EntityAnnualHoliday[],
+  year: number,
+  month: number
+): boolean {
+  return getHolidaysInMonth(holidays, year, month).length > 0
+}
+
+/** Indica si un registro diario de feriado genera pago e inclusión. */
+export function isHolidayEntryPayable(
+  entry: Pick<PrenominaHolidayEntry, "worked" | "pay_if_not_worked"> & { daily_hours?: number | null }
+): boolean {
+  return (Boolean(entry.worked) || Boolean(entry.pay_if_not_worked)) && Number(entry.daily_hours ?? 1) > 0
+}
+
+/**
+ * Regla de exportación a Excel en prenómina de días feriados:
+ * Si no trabajó y se marcó no pagarlo ($0), el trabajador NO aparece en el Excel descargado.
+ */
+export function isWorkerIncludedInHolidayExcel(
+  entry: Pick<
+    PrenominaWorkerEntry,
+    "holiday_worked" | "holiday_pay_if_not_worked" | "total_payment" | "worked_hours"
+  >,
+  holidayEntries?: PrenominaHolidayEntry[]
+): boolean {
+  if (holidayEntries && holidayEntries.length > 0) {
+    return holidayEntries.some((h) => isHolidayEntryPayable(h))
+  }
+  const hasPayFlag = Boolean(entry.holiday_worked) || Boolean(entry.holiday_pay_if_not_worked)
+  if (!hasPayFlag) return false
+  return Number(entry.worked_hours || 0) > 0 || Number(entry.total_payment || 0) > 0
+}
+
+export interface HolidayConfigPreview {
+  hourlyRate: number
+  tenureHourlyRate: number
+  payableDays: number
+  payableHours: number
+  scaleSalaryPayment: number
+  tenureHours: number
+  tenurePayment: number
+  totalPayment: number
+  includedInExcel: boolean
+}
+
+/**
+ * Previsualiza el importe total del trabajador en una prenómina de días feriados
+ * reproduciendo exactamente `prenomina_recalc_entry` para `period_type = 'HOLIDAY'`.
+ */
+export function computeHolidayConfigPreview(params: {
+  salaryScaleAmount: number | null
+  tenureBaseAmount: number | null
+  dayHoursList: Array<{ dayWeight: number; dailyHours: number }>
+  config: PrenominaHolidayConfigInput
+}): HolidayConfigPreview {
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const r4 = (n: number) => Math.round(n * 1e4) / 1e4
+  const r6 = (n: number) => Math.round(n * 1e6) / 1e6
+
+  const hourlyRate =
+    params.salaryScaleAmount && params.salaryScaleAmount > 0
+      ? r6(params.salaryScaleAmount / MONTHLY_SALARY_HOURS_DIVISOR)
+      : 0
+  const tenureHourlyRate =
+    params.tenureBaseAmount && params.tenureBaseAmount > 0
+      ? r6(params.tenureBaseAmount / MONTHLY_SALARY_HOURS_DIVISOR)
+      : 0
+
+  const worked = Boolean(params.config.worked)
+  const payIfNotWorked = worked ? true : Boolean(params.config.payIfNotWorked)
+  const paymentMultiplier: 1 | 2 = worked ? 2 : 1
+  const payTenure = worked ? params.config.payTenure !== false : false
+  const tenureMultiplier: 1 | 2 = worked ? 2 : 1
+
+  if (!worked && !payIfNotWorked) {
+    return {
+      hourlyRate,
+      tenureHourlyRate,
+      payableDays: 0,
+      payableHours: 0,
+      scaleSalaryPayment: 0,
+      tenureHours: 0,
+      tenurePayment: 0,
+      totalPayment: 0,
+      includedInExcel: false,
+    }
+  }
+
+  let payableDays = 0
+  let payableHours = 0
+  let scaleSalaryPayment = 0
+  let tenureHours = 0
+  let tenurePayment = 0
+  let totalPayment = 0
+  let hasPayableHours = false
+
+  for (const day of params.dayHoursList) {
+    const w = Number(day.dayWeight || 0)
+    const dh = Number(day.dailyHours || 0)
+    if (dh > 0) hasPayableHours = true
+
+    const mult = worked ? paymentMultiplier : 1
+    const dPayDays = r2(w * mult)
+    const dPayHours = r4(dh * mult)
+    const dScalePay = r2(dPayHours * hourlyRate)
+    const dTenureHours = payTenure ? r4(dh * tenureMultiplier) : 0
+    const dTenurePay = payTenure ? r2(dTenureHours * tenureHourlyRate) : 0
+    const dTotal = r2(dScalePay + dTenurePay)
+
+    payableDays = r2(payableDays + dPayDays)
+    payableHours = r4(payableHours + dPayHours)
+    scaleSalaryPayment = r2(scaleSalaryPayment + dScalePay)
+    tenureHours = r4(tenureHours + dTenureHours)
+    tenurePayment = r2(tenurePayment + dTenurePay)
+    totalPayment = r2(totalPayment + dTotal)
+  }
+
+  return {
+    hourlyRate,
+    tenureHourlyRate,
+    payableDays,
+    payableHours,
+    scaleSalaryPayment,
+    tenureHours,
+    tenurePayment,
+    totalPayment,
+    includedInExcel: hasPayableHours,
+  }
+}
+
+/** Feriados nacionales oficiales habituales en Cuba para precarga rápida en Calendario anual. */
+export function buildStandardCubaHolidaysForYear(year: number): EntityAnnualHolidayInput[] {
+  return [
+    { holiday_date: `${year}-01-01`, name: "Triunfo de la Revolución", notes: "Feriado nacional" },
+    { holiday_date: `${year}-01-02`, name: "Día de la Victoria", notes: "Feriado nacional" },
+    { holiday_date: `${year}-05-01`, name: "Día Internacional de los Trabajadores", notes: "Feriado nacional" },
+    { holiday_date: `${year}-07-25`, name: "Conmemoración del Asalto al Cuartel Moncada", notes: "Feriado nacional" },
+    { holiday_date: `${year}-07-26`, name: "Día de la Rebeldía Nacional", notes: "Feriado nacional" },
+    { holiday_date: `${year}-07-27`, name: "Conmemoración del Asalto al Cuartel Moncada", notes: "Feriado nacional" },
+    { holiday_date: `${year}-10-10`, name: "Inicio de las Guerras de Independencia", notes: "Feriado nacional" },
+    { holiday_date: `${year}-12-25`, name: "Día de Navidad", notes: "Feriado nacional" },
+    { holiday_date: `${year}-12-31`, name: "Fin de Año", notes: "Feriado nacional" },
+  ]
 }

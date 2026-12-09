@@ -24,7 +24,7 @@ export const formatVacationDays = (value: number | null | undefined): string =>
 /**
  * Previsualización de consumo (SIN tocar la BD): días naturales, domingos y días a
  * descontar. Réplica de la regla backend: domingos no computan y sábados de puesto
- * con jornada <= 4 horas cuentan como media jornada (0,5 días).
+ * con jornada <= 4h 30m (270 min) cuentan como media jornada (0,5 días).
  */
 export function previewVacationConsumption(
   startDate: string,

@@ -1,6 +1,8 @@
 import {
   rpcPrenominaClaConfig,
+  selectEntityAnnualHolidays,
   selectPrenominaEntries,
+  selectPrenominaHolidayEntries,
   selectPrenominaNights,
   selectPrenominaPeriod,
   selectPrenominaPeriodTotals,
@@ -8,7 +10,9 @@ import {
 } from "../infrastructure/payroll-preparation.repository"
 import { claConfigFromEntry } from "../domain/rules"
 import type {
+  EntityAnnualHoliday,
   PrenominaClaConfig,
+  PrenominaHolidayEntry,
   PrenominaNightEntry,
   PrenominaPeriod,
   PrenominaStatus,
@@ -17,9 +21,6 @@ import type {
 
 /**
  * Prenómina — Casos de uso de CONSULTA (Application).
- *
- * Los nombres públicos se conservan respecto de la etapa anterior (`@/lib/prenomina`): las
- * pantallas y el diálogo siguen llamando exactamente igual.
  */
 
 /** Períodos de la entidad, del más reciente al más antiguo. */
@@ -43,6 +44,17 @@ export const fetchPrenominaNights = (
   entryIds: string[]
 ): Promise<Record<string, PrenominaNightEntry[]>> => selectPrenominaNights(entryIds)
 
+/** Feriados configurados en el Calendario anual de la entidad. */
+export const fetchEntityAnnualHolidays = (
+  entityId: string,
+  year?: number
+): Promise<EntityAnnualHoliday[]> => selectEntityAnnualHolidays(entityId, year)
+
+/** Desglose por feriado de los trabajadores en una prenómina adicional. */
+export const fetchPrenominaHolidayEntries = (
+  periodId: string
+): Promise<Record<string, PrenominaHolidayEntry[]>> => selectPrenominaHolidayEntries(periodId)
+
 /**
  * Configuración CLA del Cargo actual del trabajador (Assignment vigente).
  * Autorizada con prenomina.view/manage, no requiere permisos de Plantilla.
@@ -51,10 +63,7 @@ export const fetchPrenominaClaConfig = (entryId: string): Promise<PrenominaClaCo
   rpcPrenominaClaConfig(entryId)
 
 /**
- * Configuración CLA que se muestra al abrir la captura mensual de un trabajador:
- *   · período CERRADA → snapshot congelado del propio registro (no se consulta el Cargo).
- *   · período BORRADOR → configuración vigente del Cargo (RPC); si falla, snapshot.
- * Se conserva el comportamiento exacto que tenía la pantalla.
+ * Configuración CLA que se muestra al abrir la captura mensual de un trabajador.
  */
 export const resolveEntryClaConfig = async (
   entry: PrenominaWorkerEntry,

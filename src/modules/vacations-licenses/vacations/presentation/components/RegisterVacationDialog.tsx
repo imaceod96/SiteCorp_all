@@ -37,7 +37,7 @@ interface VacationWorkerOption {
   balance: number
   /** Contrato (asignación) de la opción: las vacaciones son independientes por contrato. */
   assignmentId?: string | null
-  /** Si el puesto tiene jornada de sábado <= 4 horas (media jornada = 0,5 días). */
+  /** Si el puesto tiene jornada de sábado <= 4h 30m (media jornada = 0,5 días). */
   hasHalfDaySaturday?: boolean
 }
 

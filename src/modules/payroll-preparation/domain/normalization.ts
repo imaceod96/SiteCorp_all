@@ -1,22 +1,60 @@
 import type {
+  EntityAnnualHoliday,
   PrenominaClaConfig,
+  PrenominaHolidayEntry,
   PrenominaNightEntry,
+  PrenominaPeriod,
   PrenominaWorkerEntry,
 } from "./entities"
 
 /**
  * Prenómina — Normalización de filas y respuestas de RPC (Domain, puro).
- *
- * La base de datos devuelve números como texto y banderas como nulos en algunas columnas.
- * Estas funciones fijan EXACTAMENTE el mismo criterio que ya aplicaba el módulo anterior:
- *   · importes/ratas/contadores → número (0 cuando falta)
- *   · campos opcionales          → número o nulo
- *   · banderas                   → booleano
- * No replican ninguna regla de negocio: sólo tipan lo que llega.
  */
 
 const toNumberOrNull = (value: unknown): number | null =>
   value === null || value === undefined ? null : Number(value)
+
+export const normalizePrenominaPeriod = (row: PrenominaPeriod): PrenominaPeriod => ({
+  ...row,
+  period_type: row.period_type === "HOLIDAY" ? "HOLIDAY" : "REGULAR",
+  name: row.name?.trim() || "Prenómina mensual",
+  holiday_ids: Array.isArray(row.holiday_ids) ? row.holiday_ids : null,
+})
+
+export const normalizeAnnualHoliday = (row: EntityAnnualHoliday): EntityAnnualHoliday => ({
+  ...row,
+  holiday_year: Number(row.holiday_year),
+  notes: row.notes ?? null,
+})
+
+export const normalizeHolidayEntry = (row: PrenominaHolidayEntry): PrenominaHolidayEntry => {
+  const dailyHours = Number(row.daily_hours ?? 0)
+  const dayWeight =
+    row.day_weight !== null && row.day_weight !== undefined
+      ? Number(row.day_weight)
+      : dailyHours <= 0
+        ? 0
+        : dailyHours <= 4.5
+          ? 0.5
+          : 1
+  return {
+    ...row,
+    worked: !!row.worked,
+    pay_if_not_worked: row.pay_if_not_worked !== false,
+    payment_multiplier: Number(row.payment_multiplier) === 2 ? 2 : 1,
+    pay_tenure: !!row.pay_tenure,
+    tenure_multiplier: Number(row.tenure_multiplier) === 2 ? 2 : 1,
+    day_weight: dayWeight,
+    daily_hours: dailyHours,
+    daily_hours_manual: !!row.daily_hours_manual,
+    payable_days: Number(row.payable_days || 0),
+    payable_hours: Number(row.payable_hours || 0),
+    scale_salary_payment: Number(row.scale_salary_payment || 0),
+    tenure_hours: Number(row.tenure_hours || 0),
+    tenure_payment: Number(row.tenure_payment || 0),
+    total_payment: Number(row.total_payment || 0),
+  }
+}
 
 export const normalizeWorkerEntry = (row: PrenominaWorkerEntry): PrenominaWorkerEntry => ({
   ...row,
@@ -76,6 +114,11 @@ export const normalizeWorkerEntry = (row: PrenominaWorkerEntry): PrenominaWorker
   night_payment_23_07: Number(row.night_payment_23_07 || 0),
   total_night_payment: Number(row.total_night_payment || 0),
   total_payment: Number(row.total_payment || 0),
+  holiday_worked: !!row.holiday_worked,
+  holiday_pay_if_not_worked: row.holiday_pay_if_not_worked !== false,
+  holiday_payment_multiplier: Number(row.holiday_payment_multiplier) === 2 ? 2 : 1,
+  holiday_pay_tenure: !!row.holiday_pay_tenure,
+  holiday_tenure_multiplier: Number(row.holiday_tenure_multiplier) === 2 ? 2 : 1,
 })
 
 export const normalizeNightEntry = (row: PrenominaNightEntry): PrenominaNightEntry => ({
