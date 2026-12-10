@@ -28,7 +28,7 @@ export const ManualViewWireframe: React.FC<ManualViewWireframeProps> = ({ sectio
       )}
     >
       {/* Top simulated window bar */}
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100/90 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/90 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-full bg-red-400/90 inline-block" />
@@ -146,7 +146,7 @@ export const ManualViewWireframe: React.FC<ManualViewWireframeProps> = ({ sectio
 
           {/* KPIs cards if present */}
           {mockup.kpis && mockup.kpis.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-4 gap-3">
               {mockup.kpis.map((kpi, idx) => (
                 <div
                   key={idx}
@@ -174,7 +174,7 @@ export const ManualViewWireframe: React.FC<ManualViewWireframeProps> = ({ sectio
 
           {/* Simulated Table */}
           {mockup.tableColumns && mockup.tableRows && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <div className="w-full min-w-0 overflow-x-auto rounded-lg border border-slate-200 bg-white">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 text-slate-700 uppercase font-semibold text-[11px] border-b border-slate-200">
                   <tr>
@@ -212,14 +212,14 @@ export const ManualViewWireframe: React.FC<ManualViewWireframeProps> = ({ sectio
       {/* Modal para ampliar captura de pantalla real */}
       {realImagePath && (
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-          <DialogContent className="max-w-5xl p-2 bg-slate-900 border-slate-800 text-white">
+          <DialogContent className="sm:max-w-5xl p-2 bg-slate-900 border-slate-800 text-white">
             <DialogHeader className="p-3 border-b border-slate-800">
               <DialogTitle className="text-sm font-semibold flex items-center gap-2 text-slate-200">
-                <Camera className="h-4 w-4 text-emerald-400" />
+                <Camera className="h-4 w-4 shrink-0 text-emerald-400" />
                 Captura Real · {section.title} ({section.route})
               </DialogTitle>
             </DialogHeader>
-            <div className="p-2 overflow-auto max-h-[80vh] flex items-center justify-center">
+            <div className="p-2 overflow-auto max-h-[80dvh] flex items-center justify-center">
               <img
                 src={realImagePath}
                 alt={section.title}

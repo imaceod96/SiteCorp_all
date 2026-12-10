@@ -225,6 +225,6 @@ export function MigratedWorkerDialog({ onSuccess, onCancel }: Props) {
       {field("Fecha corte vacaciones", "vacation_cutoff_date", "date")}
     </div>
     <p className="text-xs text-slate-600">El trabajador se crea sin puesto y sin documentos. Podrá vincularlo a la plantilla posteriormente desde su ficha.</p>
-    <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? "Creando…" : "Crear trabajador"}</Button></div>
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? "Creando…" : "Crear trabajador"}</Button></div>
   </form>
 }

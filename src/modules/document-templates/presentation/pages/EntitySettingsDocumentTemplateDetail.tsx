@@ -401,11 +401,11 @@ const EntitySettingsDocumentTemplateDetail = () => {
               <p className="text-muted-foreground">
                 <span className="font-medium text-ink">Antes:</span> {examples.beforeText}
               </p>
-              <p className="text-muted-foreground">
+              <p className="text-muted-foreground break-words">
                 <span className="font-medium text-ink">Después:</span> {examples.afterPrefix}
-                <code className="font-mono text-ink">{examples.primary}</code>
+                <code className="break-all font-mono text-ink">{examples.primary}</code>
                 {examples.afterMid}
-                <code className="font-mono text-ink">{examples.secondary}</code>
+                <code className="break-all font-mono text-ink">{examples.secondary}</code>
               </p>
             </div>
             <ol className="mt-3 list-inside list-decimal space-y-1 text-sm text-muted-foreground" start={6}>

@@ -56,13 +56,13 @@ const VacationPeriodsList = ({
             <table className="w-full min-w-[680px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-semibold">Inicio</th>
-                  <th className="px-3 py-2 font-semibold">Fin</th>
-                  <th className="px-3 py-2 font-semibold">Días naturales</th>
-                  <th className="px-3 py-2 font-semibold">Domingos</th>
-                  <th className="px-3 py-2 font-semibold">Días descontados</th>
-                  <th className="px-3 py-2 font-semibold">Estado</th>
-                  {canManage && <th className="px-3 py-2 font-semibold">Acciones</th>}
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Inicio</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Fin</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Días naturales</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Domingos</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Días descontados</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">Estado</th>
+                  {canManage && <th className="whitespace-nowrap px-3 py-2 font-semibold">Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -123,7 +123,7 @@ const VacationPeriodsList = ({
           <div className="space-y-3 lg:hidden">
             {periods.map((period) => (
               <div key={period.id} className="rounded-xl border border-border p-3">
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-medium text-ink">
                     {formatDate(period.start_date)} → {formatDate(period.end_date)}
                   </p>

@@ -57,7 +57,7 @@ export const PendingInitialTrainingBanner: React.FC<PendingInitialTrainingBanner
       <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-sitecorp-warning/15 p-2.5 text-sitecorp-warning">
+            <div className="shrink-0 rounded-xl bg-sitecorp-warning/15 p-2.5 text-sitecorp-warning">
               <BellRing className="h-5 w-5" />
             </div>
             <div>

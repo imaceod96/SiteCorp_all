@@ -172,7 +172,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
 
   return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5" />
@@ -184,14 +184,14 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
           </DialogHeader>
 
         {error && (
-          <SiteCorpAlert type="danger" className="mx-6">
+          <SiteCorpAlert type="danger">
             <AlertCircle className="h-4 w-4" />
             {error}
           </SiteCorpAlert>
         )}
 
         {step === 'upload' && (
-          <div className="space-y-6 p-6">
+          <div className="space-y-6 py-2">
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="migration-type">Tipo de Migración</Label>
@@ -233,7 +233,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
 
               <div className="space-y-2">
                 <Label htmlFor="excel-file">Archivo Excel</Label>
-                <div className="border-2 border-dashed rounded-lg p-8 text-center hover:border-primary/50 transition-colors">
+                <div className="border-2 border-dashed rounded-lg p-5 sm:p-8 text-center hover:border-primary/50 transition-colors">
                   <input
                     id="excel-file"
                     type="file"
@@ -263,9 +263,9 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
         )}
 
         {step === 'preview' && template && (
-          <div className="space-y-6 p-6">
-            <div className="flex items-center justify-between">
-              <div>
+          <div className="space-y-6 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="text-lg font-semibold">Vista Previa de la Importación</h3>
                 <p className="text-sm text-muted-foreground">
                   {previewData.length} filas encontradas, {validationErrors.length} errores
@@ -291,8 +291,8 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
             )}
 
             <div className="border rounded-lg overflow-hidden">
-              <div className="max-h-96 overflow-y-auto">
-                <table className="w-full text-sm">
+              <div className="max-h-96 overflow-auto">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead className="bg-muted sticky top-0">
                     <tr>
                       <th className="px-4 py-3 text-left font-medium">CI</th>
@@ -336,7 +336,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
         )}
 
         {step === 'confirm' && importResult && (
-          <div className="space-y-6 p-6">
+          <div className="space-y-6 py-2">
             <div className="text-center space-y-4">
               <CheckCircle className="h-16 w-16 mx-auto text-green-500" />
               <div>
@@ -357,7 +357,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
               </SiteCorpAlert>
             )}
 
-            <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 text-center">
               <div className="space-y-2">
                 <div className="text-2xl font-bold text-green-600">{importResult.successful}</div>
                 <div className="text-xs text-muted-foreground">Exitosas</div>
@@ -374,7 +374,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
           </div>
         )}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter>
           {step !== 'upload' && (
             <SiteCorpButton
               variant="outline"

@@ -298,7 +298,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
       )}
 
       {/* Resumen cuantitativo del registro de la entidad */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs font-medium text-muted-foreground">Total de períodos</p>
           <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
@@ -395,7 +395,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
             <div
               role="group"
               aria-label="Filtrar por estado del período"
-              className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1"
+              className="flex w-full flex-wrap items-center gap-1 rounded-lg bg-muted p-1 lg:w-auto"
             >
               {(
                 [
@@ -537,7 +537,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
           </div>
 
           {hasActiveFilters && (
-            <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
               <span>
                 Mostrando{" "}
                 <strong className="font-mono tabular-nums text-ink">
@@ -586,7 +586,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
         ) : (
           <div className="space-y-4">
             <div className="w-full min-w-0 overflow-x-auto">
-              <Table>
+              <Table className="min-w-[1120px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="whitespace-nowrap">Fecha de alta</TableHead>
@@ -686,7 +686,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                                   }}
                                   aria-label={`Procedencia para ${row.workerFullName}`}
                                   placeholder="Ej. traslado, sector estatal..."
-                                  className="h-8 w-44 rounded-md border border-input bg-background px-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary"
+                                  className="h-8 w-full min-w-[160px] sm:w-44 rounded-md border border-input bg-background px-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary"
                                   autoFocus
                                   disabled={savingField}
                                 />
@@ -837,7 +837,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
 
             {/* Paginación */}
             <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span>
                   Mostrando{" "}
                   <strong className="font-mono tabular-nums text-ink">
@@ -866,7 +866,7 @@ const EntitySettingsEmploymentRegistry: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <SiteCorpButton
                   variant="outline"
                   size="sm"

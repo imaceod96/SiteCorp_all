@@ -660,7 +660,7 @@ const CandidateForm = ({
       <div className="space-y-6 p-4 sm:p-6">
         <SiteCorpPageHeader title="Error" description="No se pudo cargar el candidato" />
         <SiteCorpAlert type="danger">{error}</SiteCorpAlert>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <SiteCorpButton variant="outline" onClick={() => void fetchCandidate()}>
             Reintentar
           </SiteCorpButton>
@@ -928,10 +928,10 @@ const CandidateForm = ({
             <span className="text-sm font-medium text-ink">Chequeo Preempleo</span>
           </label>
           {formData.has_pre_employment_check && (
-            <div className="space-y-2 pl-6">
+            <div className="space-y-2 pl-0 sm:pl-6">
               <label className="block text-sm font-medium">Documento de Chequeo Preempleo</label>
               {existingPreEmploymentDoc && !formData.pre_employment_check_file && (
-                <p className="text-xs text-muted-foreground">
+                <p className="break-all text-xs text-muted-foreground">
                   Documento actual: {existingPreEmploymentDoc.original_file_name}
                 </p>
               )}
@@ -939,10 +939,10 @@ const CandidateForm = ({
                 type="file"
                 accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                 onChange={(e) => handleFormChange("pre_employment_check_file", e.target.files?.[0] || null)}
-                className="block w-full text-sm text-muted-foreground"
+                className="block w-full text-xs sm:text-sm text-muted-foreground file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 sm:file:px-3 file:py-1.5 file:text-xs sm:file:text-sm file:font-medium file:text-ink"
               />
               {formData.pre_employment_check_file && (
-                <p className="text-xs text-muted-foreground">{formData.pre_employment_check_file.name}</p>
+                <p className="break-all text-xs text-muted-foreground">{formData.pre_employment_check_file.name}</p>
               )}
             </div>
           )}
@@ -960,10 +960,10 @@ const CandidateForm = ({
             <span className="text-sm font-medium text-ink">Antecedentes Penales</span>
           </label>
           {formData.has_criminal_record_check && (
-            <div className="space-y-2 pl-6">
+            <div className="space-y-2 pl-0 sm:pl-6">
               <label className="block text-sm font-medium">Documento de Antecedentes Penales</label>
               {existingCriminalRecordDoc && !formData.criminal_record_check_file && (
-                <p className="text-xs text-muted-foreground">
+                <p className="break-all text-xs text-muted-foreground">
                   Documento actual: {existingCriminalRecordDoc.original_file_name}
                 </p>
               )}
@@ -971,10 +971,10 @@ const CandidateForm = ({
                 type="file"
                 accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                 onChange={(e) => handleFormChange("criminal_record_check_file", e.target.files?.[0] || null)}
-                className="block w-full text-sm text-muted-foreground"
+                className="block w-full text-xs sm:text-sm text-muted-foreground file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 sm:file:px-3 file:py-1.5 file:text-xs sm:file:text-sm file:font-medium file:text-ink"
               />
               {formData.criminal_record_check_file && (
-                <p className="text-xs text-muted-foreground">{formData.criminal_record_check_file.name}</p>
+                <p className="break-all text-xs text-muted-foreground">{formData.criminal_record_check_file.name}</p>
               )}
             </div>
           )}
@@ -992,7 +992,7 @@ const CandidateForm = ({
             <span className="text-sm text-ink">Sí, tiene medidas disciplinarias</span>
           </label>
           {formData.has_disciplinary_measures && (
-            <div className="space-y-2 pl-6">
+            <div className="space-y-2 pl-0 sm:pl-6">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1002,7 +1002,7 @@ const CandidateForm = ({
                 Subir documento disciplinario
               </SiteCorpButton>
               {disciplinaryDocument && (
-                <p className="text-xs text-muted-foreground">
+                <p className="break-all text-xs text-muted-foreground">
                   Archivo seleccionado: {disciplinaryDocument.name}
                 </p>
               )}
@@ -1018,7 +1018,7 @@ const CandidateForm = ({
 
       {/* Form footer */}
       {inDialog ? (
-        <DialogFooter className="gap-2">
+        <DialogFooter>
           <SiteCorpButton type="button" variant="outline" onClick={handleCancel} disabled={formSubmitting}>
             Cancelar
           </SiteCorpButton>
@@ -1027,7 +1027,7 @@ const CandidateForm = ({
           </SiteCorpButton>
         </DialogFooter>
       ) : (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <SiteCorpButton type="button" variant="outline" onClick={handleCancel} disabled={formSubmitting}>
             Cancelar
           </SiteCorpButton>
@@ -1098,7 +1098,7 @@ const DisciplinaryDocumentDialog: React.FC<{
   onCancel: () => void
 }> = ({ open, onOpenChange, document: selected, onSelect, onCancel }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-w-sm">
+    <DialogContent className="sm:max-w-sm">
       <DialogHeader>
         <DialogTitle>Subir documento disciplinario</DialogTitle>
       </DialogHeader>
@@ -1114,10 +1114,10 @@ const DisciplinaryDocumentDialog: React.FC<{
               onSelect(e.target.files[0])
             }
           }}
-          className="block w-full text-sm text-muted-foreground"
+          className="block w-full text-xs sm:text-sm text-muted-foreground file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 sm:file:px-3 file:py-1.5 file:text-xs sm:file:text-sm file:font-medium file:text-ink"
         />
         {selected && (
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 break-all text-sm text-muted-foreground">
             Archivo seleccionado: {selected.name}
           </p>
         )}

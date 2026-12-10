@@ -382,20 +382,20 @@ const EntityCandidates = () => {
         <>
           <SiteCorpCard>
             <div className="space-y-4">
-              <Table>
+              <Table className="min-w-[960px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-20">Nombre</TableHead>
-                    <TableHead className="w-20">Primer apellido</TableHead>
-                    <TableHead className="w-20">Segundo apellido</TableHead>
-                    <TableHead className="w-20">Identificación</TableHead>
-                    <TableHead className="w-16">Sexo</TableHead>
-                    <TableHead className="w-20">Nivel educacional</TableHead>
-                    <TableHead className="w-20">Especialidad</TableHead>
-                    <TableHead className="w-16">Teléfono</TableHead>
-                    <TableHead className="w-16">Estado</TableHead>
-                    <TableHead className="w-20">Fecha registro</TableHead>
-                    <TableHead className="w-16">Acciones</TableHead>
+                    <TableHead className="whitespace-nowrap">Nombre</TableHead>
+                    <TableHead className="whitespace-nowrap">Primer apellido</TableHead>
+                    <TableHead className="whitespace-nowrap">Segundo apellido</TableHead>
+                    <TableHead className="whitespace-nowrap">Identificación</TableHead>
+                    <TableHead className="whitespace-nowrap">Sexo</TableHead>
+                    <TableHead className="whitespace-nowrap">Nivel educacional</TableHead>
+                    <TableHead className="whitespace-nowrap">Especialidad</TableHead>
+                    <TableHead className="whitespace-nowrap">Teléfono</TableHead>
+                    <TableHead className="whitespace-nowrap">Estado</TableHead>
+                    <TableHead className="whitespace-nowrap">Fecha registro</TableHead>
+                    <TableHead className="whitespace-nowrap">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -466,21 +466,24 @@ const EntityCandidates = () => {
                           {new Date(candidate.created_at).toLocaleDateString("es-ES")}
                         </p>
                       </TableCell>
-                      <TableCell className="flex items-center gap-2">
-                        <SiteCorpButton
-                          variant="outline"
-                          size="sm"
-                          onClick={() => navigate(`/candidates/${candidate.id}`)}
-                        >
-                          <Eye className="mr-1 h-3 w-3" /> Ver
-                        </SiteCorpButton>
-                        <SiteCorpButton
-                          variant="outline"
-                          size="sm"
-                          onClick={() => navigate(`/candidates/${candidate.id}/edit`)}
-                        >
-                          <Edit3 className="mr-1 h-3 w-3" />
-                        </SiteCorpButton>
+                      <TableCell>
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <SiteCorpButton
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate(`/candidates/${candidate.id}`)}
+                          >
+                            <Eye className="mr-1 h-3 w-3" /> Ver
+                          </SiteCorpButton>
+                          <SiteCorpButton
+                            variant="outline"
+                            size="sm"
+                            aria-label="Editar candidato"
+                            onClick={() => navigate(`/candidates/${candidate.id}/edit`)}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </SiteCorpButton>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -562,17 +565,17 @@ const EntityCandidates = () => {
           </div>
 
           {/* Info bar */}
-          <div className="flex justify-between items-center mt-4 text-sm text-muted-foreground">
+          <div className="mt-4 flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p>
               Mostrando {pagedCandidates.length} de {searchedCandidates.length} candidatos
             </p>
             <div className="flex items-center gap-4">
-              <label>
+              <label className="flex items-center gap-2">
                 Filas por página:
                 <select
                   value={rowsPerPage}
                   onChange={handleRowsPerPageChange}
-                  className="ml-2 SiteCorpInput"
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>
@@ -593,7 +596,7 @@ const EntityCandidates = () => {
           if (!open) handleFormCancel()
         }}
       >
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Nuevo candidato</DialogTitle>
             <DialogDescription>

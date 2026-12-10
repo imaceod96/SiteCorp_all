@@ -133,7 +133,7 @@ export default function WorkerMedicalCertificatesTab({
       {/* Resumen anual + selector de año */}
       <div className="grid gap-4 sm:grid-cols-3">
         <SiteCorpCard>
-          <div className="p-4">
+          <div>
             <p className="text-xs text-muted-foreground">Año</p>
             <select
               value={selectedYear}
@@ -149,13 +149,13 @@ export default function WorkerMedicalCertificatesTab({
           </div>
         </SiteCorpCard>
         <SiteCorpCard>
-          <div className="p-4">
+          <div>
             <p className="text-xs text-muted-foreground">Días por certificado en {selectedYear}</p>
             <p className="mt-1 text-2xl font-bold text-ink">{totalDays} días</p>
           </div>
         </SiteCorpCard>
         <SiteCorpCard>
-          <div className="p-4">
+          <div>
             <p className="text-xs text-muted-foreground">Certificados en {selectedYear}</p>
             <p className="mt-1 text-2xl font-bold text-ink">{count}</p>
           </div>
@@ -172,7 +172,7 @@ export default function WorkerMedicalCertificatesTab({
 
       {/* Histórico */}
       <SiteCorpCard>
-        <div className="p-4">
+        <div>
           <h3 className="mb-4 text-lg font-semibold text-ink">Historial de certificados médicos</h3>
 
           {isLoading ? (
@@ -200,11 +200,11 @@ export default function WorkerMedicalCertificatesTab({
               <table className="w-full min-w-[540px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="pb-3 font-medium">Fecha de salida</th>
-                    <th className="pb-3 font-medium">Reincorporación</th>
-                    <th className="pb-3 font-medium">Días</th>
-                    <th className="pb-3 font-medium">Documento</th>
-                    {canManageCert && <th className="pb-3 font-medium">SC-4-04</th>}
+                    <th className="whitespace-nowrap pb-3 pr-3 font-medium">Fecha de salida</th>
+                    <th className="whitespace-nowrap pb-3 pr-3 font-medium">Reincorporación</th>
+                    <th className="whitespace-nowrap pb-3 pr-3 font-medium">Días</th>
+                    <th className="whitespace-nowrap pb-3 pr-3 font-medium">Documento</th>
+                    {canManageCert && <th className="whitespace-nowrap pb-3 font-medium">SC-4-04</th>}
                   </tr>
                 </thead>
                 <tbody>

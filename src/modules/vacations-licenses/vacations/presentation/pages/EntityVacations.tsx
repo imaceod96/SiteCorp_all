@@ -218,7 +218,7 @@ const EntityVacations = () => {
         </SiteCorpCard>
       ) : error ? null : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {kpiCards.map((kpi) => (
               <div key={kpi.key} className={`rounded-2xl border p-4 ${kpi.tone}`}>
                 <div className="flex items-center gap-2 opacity-80">
@@ -309,16 +309,16 @@ const EntityVacations = () => {
                   <table className="w-full min-w-[720px] text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th className="px-3 py-2 font-semibold">Trabajador</th>
-                        <th className="px-3 py-2 font-semibold">Área</th>
-                        <th className="px-3 py-2 font-semibold">Cargo</th>
-                        <th className="px-3 py-2 font-semibold">Puesto</th>
-                        <th className="px-3 py-2 text-right font-semibold">Saldo disponible</th>
-                        <th className="px-3 py-2 text-right font-semibold">Próximo devengo</th>
-                        <th className="px-3 py-2 text-right font-semibold">Saldo proyectado</th>
-                        <th className="px-3 py-2 font-semibold">Estado</th>
-                        <th className="px-3 py-2 font-semibold">Próximas vacaciones</th>
-                        <th className="px-3 py-2 font-semibold">Acciones</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Trabajador</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Área</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Cargo</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Puesto</th>
+                        <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">Saldo disponible</th>
+                        <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">Próximo devengo</th>
+                        <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">Saldo proyectado</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Estado</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Próximas vacaciones</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -418,7 +418,7 @@ const EntityVacations = () => {
                         </SiteCorpStatusBadge>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 text-center">
                         <div className="rounded-lg border border-border p-2">
                           <p className="text-xs text-muted-foreground">Saldo</p>
                           <p className="font-semibold text-ink">{formatVacationDays(row.balance)}</p>

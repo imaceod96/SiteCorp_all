@@ -133,7 +133,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     {/* Selector de Modo */}
     <div className="space-y-2">
       <Label>Modo de Vinculación</Label>
-      <RadioGroup value={mode} onValueChange={handleModeChange} className="flex gap-4">
+      <RadioGroup value={mode} onValueChange={handleModeChange} className="flex flex-col gap-2 sm:flex-row sm:gap-4">
         <div className="flex items-center space-x-2">
           <RadioGroupItem value="manual" id="manual" />
           <Label htmlFor="manual" className="text-sm font-normal">Selección Manual</Label>
@@ -161,7 +161,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     ) : (
       // Panel de Asignación Automática
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Label>Sugerencias de Puestos</Label>
           <Button
             type="button"
@@ -209,7 +209,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     )}
 
     {mode === "manual" && selected && (
-      <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
         <div><span className="text-slate-500">Área</span><p className="font-medium">{hierarchy[selected.id]?.area || "—"}</p></div>
         <div><span className="text-slate-500">Cargo</span><p className="font-medium">{hierarchy[selected.id]?.job || selected.job?.name || "—"}</p></div>
         <div><span className="text-slate-500">Puesto</span><p className="font-medium">{selected.name}{selected.code?.trim() ? ` (${selected.code.trim()})` : ""}</p></div>
@@ -218,7 +218,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     )}
 
     {mode === "auto" && positionId && (
-      <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
         {(() => {
           const suggested = suggestedPositions.find(s => s.positionId === positionId)
           if (!suggested) return null
@@ -244,7 +244,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
 
     {!available.length && <SiteCorpAlert type="warning">No hay puestos activos con capacidad disponible.</SiteCorpAlert>}
 
-    <div className="flex justify-end gap-2">
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
       <Button type="submit" disabled={busy || (mode === "manual" && !positionId) || (mode === "auto" && !positionId)}>
         {busy ? "Vinculando…" : "Vincular a plantilla"}

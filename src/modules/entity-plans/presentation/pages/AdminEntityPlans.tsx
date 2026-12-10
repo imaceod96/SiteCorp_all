@@ -405,7 +405,7 @@ export const AdminEntityPlans: React.FC = () => {
                     <p className="text-xs text-muted-foreground">
                       {selectedAccount.companyClientName}
                     </p>
-                    <div className="mt-3 flex items-center gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className="text-xs font-mono">
                         ID: {selectedAccount.id.slice(0, 8)}...
                       </Badge>
@@ -489,10 +489,10 @@ export const AdminEntityPlans: React.FC = () => {
             >
               <div className="space-y-4">
                 {/* PAQUETE 1 — BÁSICO (OBLIGATORIO) */}
-                <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/10 p-4">
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center gap-2">
-                      <Layers className="h-4 w-4 text-sitecorp-primary" />
+                <div className="flex items-start justify-between gap-3 sm:gap-4 rounded-xl border border-border bg-muted/10 p-3.5 sm:p-4">
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Layers className="h-4 w-4 shrink-0 text-sitecorp-primary" />
                       <span className="text-sm font-bold text-ink">Paquete 1 — Básico</span>
                       <Badge variant="outline" className="bg-muted text-[11px] font-semibold">
                         Obligatorio • Siempre activo
@@ -509,22 +509,22 @@ export const AdminEntityPlans: React.FC = () => {
                       Este paquete es obligatorio en SiteCorp y no se puede desactivar.
                     </p>
                   </div>
-                  <div className="pt-1">
+                  <div className="pt-1 shrink-0">
                     <Switch checked={true} disabled aria-label="Paquete Básico siempre activo" />
                   </div>
                 </div>
 
                 {/* PAQUETE 2 — PRENÓMINA (OPCIONAL) */}
                 <div
-                  className={`flex items-start justify-between gap-4 rounded-xl border p-4 transition-colors ${
+                  className={`flex items-start justify-between gap-3 sm:gap-4 rounded-xl border p-3.5 sm:p-4 transition-colors ${
                     draftPrenomina
                       ? "border-sitecorp-primary/40 bg-sitecorp-primary/[0.02]"
                       : "border-border bg-card"
                   }`}
                 >
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center gap-2">
-                      <Calculator className="h-4 w-4 text-sitecorp-primary" />
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Calculator className="h-4 w-4 shrink-0 text-sitecorp-primary" />
                       <span className="text-sm font-bold text-ink">Paquete 2 — Prenómina</span>
                       <Badge variant="secondary" className="text-[11px]">
                         Opcional
@@ -538,7 +538,7 @@ export const AdminEntityPlans: React.FC = () => {
                       Historiales de preliquidación.
                     </p>
                   </div>
-                  <div className="pt-1">
+                  <div className="pt-1 shrink-0">
                     <Switch
                       checked={draftPrenomina}
                       disabled={!canManage}
@@ -550,15 +550,15 @@ export const AdminEntityPlans: React.FC = () => {
 
                 {/* PAQUETE 3 — CAPACITACIÓN Y SST (OPCIONAL, PAQUETE CONJUNTO) */}
                 <div
-                  className={`flex items-start justify-between gap-4 rounded-xl border p-4 transition-colors ${
+                  className={`flex items-start justify-between gap-3 sm:gap-4 rounded-xl border p-3.5 sm:p-4 transition-colors ${
                     draftTrainingSst
                       ? "border-sitecorp-primary/40 bg-sitecorp-primary/[0.02]"
                       : "border-border bg-card"
                   }`}
                 >
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center text-sitecorp-primary">
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex shrink-0 items-center text-sitecorp-primary">
                         <GraduationCap className="h-4 w-4" />
                         <ShieldCheck className="h-4 w-4 -ml-1" />
                       </div>
@@ -580,7 +580,7 @@ export const AdminEntityPlans: React.FC = () => {
                       Forman un único paquete comercial indivisible: se habilitan o deshabilitan juntos.
                     </p>
                   </div>
-                  <div className="pt-1">
+                  <div className="pt-1 shrink-0">
                     <Switch
                       checked={draftTrainingSst}
                       disabled={!canManage}
@@ -827,7 +827,7 @@ export const AdminEntityPlans: React.FC = () => {
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <SiteCorpButton
               type="button"
               variant="outline"

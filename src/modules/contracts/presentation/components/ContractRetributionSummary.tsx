@@ -129,7 +129,7 @@ export const ContractRetributionSummary: React.FC<ContractRetributionSummaryProp
             </ul>
           )}
 
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
             <span className="text-sm font-semibold text-ink">Total contractual</span>
             <span className="text-sm font-semibold text-ink">
               {derivedTotal === null ? "—" : formatContractMoney(derivedTotal, currency)}

@@ -350,7 +350,7 @@ const EntityContractAlerts: React.FC<EntityContractAlertsProps> = ({
       ) : error ? null : (
         <>
           {/* KPIs: rangos excluyentes, sin doble conteo */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
             {kpiCards.map((kpi) => {
               const active = stateFilter === kpi.filter
               return (
@@ -358,7 +358,7 @@ const EntityContractAlerts: React.FC<EntityContractAlertsProps> = ({
                   key={kpi.key}
                   type="button"
                   onClick={() => setStateFilter(kpi.filter)}
-                  className={`rounded-2xl border p-4 text-left transition-colors ${kpiToneClass[kpi.tone]} ${
+                  className={`min-w-0 rounded-2xl border p-4 text-left transition-colors ${kpiToneClass[kpi.tone]} ${
                     active ? "ring-2 ring-sitecorp-primary/40" : ""
                   }`}
                 >
@@ -488,17 +488,17 @@ const EntityContractAlerts: React.FC<EntityContractAlertsProps> = ({
                   <table className="w-full min-w-[880px] text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th className="px-3 py-2 font-semibold">Trabajador</th>
-                        <th className="px-3 py-2 font-semibold">CI</th>
-                        <th className="px-3 py-2 font-semibold">Área</th>
-                        <th className="px-3 py-2 font-semibold">Cargo</th>
-                        <th className="px-3 py-2 font-semibold">Puesto</th>
-                        <th className="px-3 py-2 font-semibold">Contrato</th>
-                        <th className="px-3 py-2 font-semibold">Inicio</th>
-                        <th className="px-3 py-2 font-semibold">Fin</th>
-                        <th className="px-3 py-2 font-semibold">Grupo / Salario</th>
-                        <th className="px-3 py-2 font-semibold">Estado</th>
-                        <th className="px-3 py-2 font-semibold">Acciones</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Trabajador</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">CI</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Área</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Cargo</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Puesto</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Contrato</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Inicio</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Fin</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Grupo / Salario</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Estado</th>
+                        <th className="whitespace-nowrap px-3 py-2 font-semibold">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>

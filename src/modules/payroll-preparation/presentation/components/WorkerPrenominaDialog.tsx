@@ -267,7 +267,7 @@ const WorkerPrenominaDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{entry.worker_name_snapshot}</DialogTitle>
           <DialogDescription>Detalle mensual de prenómina</DialogDescription>
@@ -316,7 +316,7 @@ const WorkerPrenominaDialog = ({
 
           {/* Antigüedad (dato derivado, solo lectura) */}
           <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-ink">Antigüedad</h4>
               <span className="rounded-full bg-sitecorp-primary/10 px-2 py-0.5 text-[11px] font-medium text-sitecorp-primary">
                 Solo lectura
@@ -388,7 +388,7 @@ const WorkerPrenominaDialog = ({
 
           {/* Categoría académica (concepto automático, solo lectura) */}
           <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-semibold text-ink">Pago categoría académica</h4>
               <span className="rounded-full bg-sitecorp-primary/10 px-2 py-0.5 text-[11px] font-medium text-sitecorp-primary">
                 Automático
@@ -605,7 +605,7 @@ const WorkerPrenominaDialog = ({
                             <span className="text-sm font-medium text-ink">Horario diurno</span>
                           </label>
                           {claDayUsed && (
-                            <div className="space-y-1 pl-6">
+                            <div className="space-y-1 pl-0 sm:pl-6">
                               <Label>Minutos trabajados</Label>
                               <input
                                 type="text"
@@ -641,7 +641,7 @@ const WorkerPrenominaDialog = ({
                             <span className="text-sm font-medium text-ink">Horario nocturno</span>
                           </label>
                           {claNightUsed && (
-                            <div className="space-y-3 pl-6">
+                            <div className="space-y-3 pl-0 sm:pl-6">
                               <div className="space-y-1">
                                 <Label>
                                   {claConfig?.night1_start ?? "—"} – {claConfig?.night1_end ?? "—"} · Minutos trabajados

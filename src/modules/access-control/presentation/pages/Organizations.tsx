@@ -695,27 +695,27 @@ const Organizations = () => {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SiteCorpCard title="Clientes">
-          <div className="flex items-center justify-between">
-            <p className="text-3xl font-bold text-ink">{companyClients.length}</p>
-            <Landmark className="h-8 w-8 text-sitecorp-primary" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-2xl sm:text-3xl font-bold text-ink">{companyClients.length}</p>
+            <Landmark className="h-8 w-8 shrink-0 text-sitecorp-primary" />
           </div>
         </SiteCorpCard>
         <SiteCorpCard title="Entidades organizativas">
-          <div className="flex items-center justify-between">
-            <p className="text-3xl font-bold text-ink">{entities.length}</p>
-            <Layers className="h-8 w-8 text-sitecorp-primary" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-2xl sm:text-3xl font-bold text-ink">{entities.length}</p>
+            <Layers className="h-8 w-8 shrink-0 text-sitecorp-primary" />
           </div>
         </SiteCorpCard>
         <SiteCorpCard title="Cuentas SiteCorp">
-          <div className="flex items-center justify-between">
-            <p className="text-3xl font-bold text-ink">{sitecorpAccountCount}</p>
-            <ShieldCheck className="h-8 w-8 text-sitecorp-primary" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-2xl sm:text-3xl font-bold text-ink">{sitecorpAccountCount}</p>
+            <ShieldCheck className="h-8 w-8 shrink-0 text-sitecorp-primary" />
           </div>
         </SiteCorpCard>
         <SiteCorpCard title="Cuentas activas">
-          <div className="flex items-center justify-between">
-            <p className="text-3xl font-bold text-sitecorp-success">{activeAccountCount}</p>
-            <Building2 className="h-8 w-8 text-sitecorp-success" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-2xl sm:text-3xl font-bold text-sitecorp-success">{activeAccountCount}</p>
+            <Building2 className="h-8 w-8 shrink-0 text-sitecorp-success" />
           </div>
         </SiteCorpCard>
       </div>
@@ -807,7 +807,7 @@ const Organizations = () => {
       </SiteCorpCard>
 
       <Dialog open={companyClientDialogOpen} onOpenChange={setCompanyClientDialogOpen}>
-        <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto rounded-2xl">
+        <DialogContent className="max-h-[90dvh] sm:max-w-2xl overflow-y-auto rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <Landmark className="h-5 w-5 text-sitecorp-primary" />
@@ -917,7 +917,7 @@ const Organizations = () => {
               })()}
             </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -958,7 +958,7 @@ const Organizations = () => {
             />
 
             <Dialog open={Boolean(deleteEntity)} onOpenChange={(open) => !open && closeDeleteEntityDialog()}>
-              <DialogContent className="max-w-md rounded-2xl">
+              <DialogContent className="sm:max-w-md rounded-2xl">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 text-xl">
                     <Trash2 className="h-5 w-5 text-destructive" />
@@ -977,7 +977,7 @@ const Organizations = () => {
                     {deleteEntityError}
                   </SiteCorpAlert>
                 )}
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                   <SiteCorpButton
                     type="button"
                     variant="outline"
@@ -999,7 +999,7 @@ const Organizations = () => {
             </Dialog>
 
             <Dialog open={Boolean(deletingCompanyClient)} onOpenChange={(open) => !open && closeDeleteCompanyClient()}>
-                          <DialogContent className="max-w-lg rounded-2xl">
+                          <DialogContent className="sm:max-w-lg rounded-2xl">
                             <DialogHeader>
                               <DialogTitle className="flex items-center gap-2 text-xl">
                                 <Trash2 className="h-5 w-5 text-destructive" />
@@ -1034,7 +1034,7 @@ const Organizations = () => {
                             {deleteSummary ? (
                               <div className="rounded-xl border border-sitecorp-border bg-sitecorp-background p-3 text-sm">
                                 <p className="font-medium text-ink">Contenido actual del cliente</p>
-                                <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
+                                <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-muted-foreground">
                                   <li>Entidades: {deleteSummary.entities}</li>
                                   <li>Puestos: {deleteSummary.positions}</li>
                                   <li>Trabajadores: {deleteSummary.workers}</li>

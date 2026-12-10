@@ -547,7 +547,7 @@ const AdminHistory = () => {
                 Mostrando {firstRow}–{lastRow} de {result.total} evento(s) · Página {result.page}{" "}
                 de {totalPages}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <SiteCorpButton
                   type="button"
                   variant="outline"
@@ -574,7 +574,7 @@ const AdminHistory = () => {
 
       {/* Detalle del evento */}
       <Dialog open={!!selectedEvent} onOpenChange={(open) => !open && setSelectedEvent(null)}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl rounded-2xl">
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl rounded-2xl">
           <DialogHeader>
             <DialogTitle>Detalle del evento</DialogTitle>
             <DialogDescription>
@@ -687,7 +687,7 @@ const AdminHistory = () => {
             )
           })()}
 
-          <div className="flex justify-end pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton type="button" variant="outline" onClick={() => setSelectedEvent(null)}>
               Cerrar
             </SiteCorpButton>

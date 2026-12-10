@@ -695,7 +695,7 @@ const CandidateDetail = () => {
         <SiteCorpAlert type="danger" title="Error">
           {error}
         </SiteCorpAlert>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <SiteCorpButton
             variant="outline"
             onClick={() => void fetchCandidate()}
@@ -740,45 +740,43 @@ const CandidateDetail = () => {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {/* Header with navigation and actions */}
-      <div className="flex items-center justify-between">
-        <SiteCorpPageHeader
-          title={formatFullName(candidate)}
-          description={`Candidato en ${currentEntity?.name}`}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {hasActiveEmployment && linkedWorker && (
-                <SiteCorpButton
-                  variant="outline"
-                  onClick={() =>
-                    navigate(`/workers/${linkedWorker.id}`)
-                  }
-                >
-                  <Briefcase className="mr-2 h-4 w-4" /> Ver trabajador
-                </SiteCorpButton>
-              )}
-              {canManageWorkers && !hasActiveEmployment && (
-                <SiteCorpButton onClick={() => setHireOpen(true)}>
-                  <UserPlus className="mr-2 h-4 w-4" /> Contratar
-                </SiteCorpButton>
-              )}
-              {hasManagePermission && (
-                <SiteCorpButton
-                  variant="outline"
-                  onClick={() => navigate(`/candidates/${candidateId}/edit`)}
-                >
-                  <Edit3 className="mr-2 h-4 w-4" /> Editar candidato
-                </SiteCorpButton>
-              )}
+      <SiteCorpPageHeader
+        title={formatFullName(candidate)}
+        description={`Candidato en ${currentEntity?.name}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {hasActiveEmployment && linkedWorker && (
               <SiteCorpButton
                 variant="outline"
-                onClick={() => navigate("/candidates")}
+                onClick={() =>
+                  navigate(`/workers/${linkedWorker.id}`)
+                }
               >
-                <ArrowLeft className="mr-2 h-4 w-4" /> Volver a candidatos
+                <Briefcase className="mr-2 h-4 w-4" /> Ver trabajador
               </SiteCorpButton>
-            </div>
-          }
-        />
-      </div>
+            )}
+            {canManageWorkers && !hasActiveEmployment && (
+              <SiteCorpButton onClick={() => setHireOpen(true)}>
+                <UserPlus className="mr-2 h-4 w-4" /> Contratar
+              </SiteCorpButton>
+            )}
+            {hasManagePermission && (
+              <SiteCorpButton
+                variant="outline"
+                onClick={() => navigate(`/candidates/${candidateId}/edit`)}
+              >
+                <Edit3 className="mr-2 h-4 w-4" /> Editar candidato
+              </SiteCorpButton>
+            )}
+            <SiteCorpButton
+              variant="outline"
+              onClick={() => navigate("/candidates")}
+            >
+              <ArrowLeft className="mr-2 h-4 w-4" /> Volver a candidatos
+            </SiteCorpButton>
+          </div>
+        }
+      />
 
       {/* Feedback notice */}
       {notice && (
@@ -815,94 +813,94 @@ const CandidateDetail = () => {
       {/* Candidate info cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <SiteCorpCard title="Identificación" description="Datos principales">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Identificación:</span>
+          <div className="space-y-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="text-muted-foreground">Identificación:</span>
               <span className="font-medium text-ink">{candidate.identification}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Fecha nacimiento:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Fecha nacimiento:</span>
               <span className="font-medium text-ink">{formatDate(candidate.birth_date)}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Sexo:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Sexo:</span>
               <span className="font-medium text-ink">{getGenderName(candidate.gender_id)}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Estado civil:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Estado civil:</span>
               <span className="font-medium text-ink">{getMaritalStatusName(candidate.marital_status_id)}</span>
             </div>
           </div>
         </SiteCorpCard>
 
         <SiteCorpCard title="Contacto" description="Información de contacto">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Teléfono:</span>
-              <span className="font-medium text-ink">{candidate.phone || "—"}</span>
+          <div className="space-y-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Teléfono:</span>
+              <span className="font-medium text-ink break-words">{candidate.phone || "—"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Email:</span>
-              <span className="font-medium text-ink">{candidate.email || "—"}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <span className="text-muted-foreground">Email:</span>
+              <span className="font-medium text-ink break-all">{candidate.email || "—"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Provincia:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Provincia:</span>
               <span className="font-medium text-ink">{candidate.province || "—"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Municipio:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Municipio:</span>
               <span className="font-medium text-ink">{candidate.municipality || "—"}</span>
             </div>
           </div>
         </SiteCorpCard>
 
         <SiteCorpCard title="Profesional" description="Información profesional">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Nivel educacional:</span>
-              <span className="font-medium text-ink">{getEducationLevelName(candidate.education_level_id)}</span>
+          <div className="space-y-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Nivel educacional:</span>
+              <span className="font-medium text-ink break-words">{getEducationLevelName(candidate.education_level_id)}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Especialidad:</span>
-              <span className="font-medium text-ink">{getSpecialtyDisplay(candidate)}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Especialidad:</span>
+              <span className="font-medium text-ink break-words">{getSpecialtyDisplay(candidate)}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Formación académica adicional:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-muted-foreground">Formación académica adicional:</span>
               <AcademicBadges
                 hasMastersDegree={candidate.has_masters_degree}
                 hasDoctorateDegree={candidate.has_doctorate_degree}
               />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Afiliación política:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Afiliación política:</span>
               <span className="font-medium text-ink">{candidate.political_affiliation || "—"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Retirado/Recontratado:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Retirado/Recontratado:</span>
               <span className="font-medium text-ink">{candidate.is_retired_or_rehired ? "Sí" : "No"}</span>
             </div>
           </div>
         </SiteCorpCard>
 
         <SiteCorpCard title="Estado" description="Información del sistema">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Estado:</span>
+          <div className="space-y-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-muted-foreground">Estado:</span>
               <SiteCorpStatusBadge status={candidate.status === "active" ? "success" : "neutral"}>
                 {candidate.status === "active" ? "Activo" : "Archivado"}
               </SiteCorpStatusBadge>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Medidas disciplinarias:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Medidas disciplinarias:</span>
               <span className="font-medium text-ink">{candidate.has_disciplinary_measures ? "Sí" : "No"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Experiencia total:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Experiencia total:</span>
               <span className="font-medium text-ink">{totalExperience || "—"}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Actualizado:</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-muted-foreground">Actualizado:</span>
               <span className="font-medium text-ink">
                 {new Date(candidate.updated_at).toLocaleDateString("es-ES")}
               </span>
@@ -944,23 +942,23 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">DATOS PRINCIPALES</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Nombre completo:</span>
                     <span className="font-medium text-ink">{formatFullName(candidate)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Identificación:</span>
                     <span className="font-medium text-ink">{candidate.identification}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Fecha de nacimiento:</span>
                     <span className="font-medium text-ink">{formatDate(candidate.birth_date)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Sexo:</span>
                     <span className="font-medium text-ink">{getGenderName(candidate.gender_id)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Estado civil:</span>
                     <span className="font-medium text-ink">{getMaritalStatusName(candidate.marital_status_id)}</span>
                   </div>
@@ -970,23 +968,23 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">CONTACTO</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Teléfono:</span>
                     <span className="font-medium text-ink">{candidate.phone || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Email:</span>
                     <span className="font-medium text-ink">{candidate.email || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Dirección:</span>
                     <span className="font-medium text-ink">{candidate.address || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Provincia:</span>
                     <span className="font-medium text-ink">{candidate.province || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Municipio:</span>
                     <span className="font-medium text-ink">{candidate.municipality || "—"}</span>
                   </div>
@@ -996,15 +994,15 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">INFORMACIÓN PROFESIONAL</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Profesión u oficio:</span>
                     <span className="font-medium text-ink">{candidate.profession_or_trade || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Nivel educacional:</span>
                     <span className="font-medium text-ink">{getEducationLevelName(candidate.education_level_id)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Especialidad:</span>
                     <span className="font-medium text-ink">{getSpecialtyDisplay(candidate)}</span>
                   </div>
@@ -1022,14 +1020,14 @@ const CandidateDetail = () => {
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Formación académica adicional:</span>
                     <AcademicBadges
                       hasMastersDegree={candidate.has_masters_degree}
                       hasDoctorateDegree={candidate.has_doctorate_degree}
                     />
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Experiencia laboral total:</span>
                     <span className="font-medium text-ink">{totalExperience || "—"}</span>
                   </div>
@@ -1039,13 +1037,13 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">ESTADO</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Estado:</span>
                     <SiteCorpStatusBadge status={candidate.status === "active" ? "success" : "neutral"}>
                       {candidate.status === "active" ? "Activo" : "Archivado"}
                     </SiteCorpStatusBadge>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Medidas disciplinarias:</span>
                     <span className="font-medium text-ink">{candidate.has_disciplinary_measures ? "Sí" : "No"}</span>
                   </div>
@@ -1060,23 +1058,23 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">IDENTIFICACIÓN</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Nombre:</span>
                     <span className="font-medium text-ink">{candidate.first_name}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Primer apellido:</span>
                     <span className="font-medium text-ink">{candidate.first_surname}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Segundo apellido:</span>
                     <span className="font-medium text-ink">{candidate.second_surname || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Documento de identidad:</span>
                     <span className="font-medium text-ink">{candidate.identification}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Fecha de nacimiento:</span>
                     <span className="font-medium text-ink">{formatDate(candidate.birth_date)}</span>
                   </div>
@@ -1086,15 +1084,15 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">INFORMACIÓN PERSONAL</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Sexo:</span>
                     <span className="font-medium text-ink">{getGenderName(candidate.gender_id)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Estado civil:</span>
                     <span className="font-medium text-ink">{getMaritalStatusName(candidate.marital_status_id)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Color de piel:</span>
                     <span className="font-medium text-ink">{getSkinColorName(candidate.skin_color_id)}</span>
                   </div>
@@ -1104,23 +1102,23 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">LOCALIZACIÓN Y CONTACTO</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Teléfono:</span>
                     <span className="font-medium text-ink">{candidate.phone || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Email:</span>
                     <span className="font-medium text-ink">{candidate.email || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Dirección:</span>
                     <span className="font-medium text-ink">{candidate.address || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Provincia:</span>
                     <span className="font-medium text-ink">{candidate.province || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Municipio:</span>
                     <span className="font-medium text-ink">{candidate.municipality || "—"}</span>
                   </div>
@@ -1130,15 +1128,15 @@ const CandidateDetail = () => {
               <div>
                 <h3 className="text-lg font-semibold text-ink mb-4">INFORMACIÓN PROFESIONAL Y EDUCACIONAL</h3>
                 <div className="space-y-3">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Profesión u oficio:</span>
                     <span className="font-medium text-ink">{candidate.profession_or_trade || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Nivel educacional:</span>
                     <span className="font-medium text-ink">{getEducationLevelName(candidate.education_level_id)}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Especialidad:</span>
                     <span className="font-medium text-ink">{getSpecialtyDisplay(candidate)}</span>
                   </div>
@@ -1169,15 +1167,15 @@ const CandidateDetail = () => {
               <div className="md:col-span-2">
                 <h3 className="text-lg font-semibold text-ink mb-4">OTROS DATOS</h3>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Afiliación política:</span>
                     <span className="font-medium text-ink">{candidate.political_affiliation || "—"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Retirado/Recontratado:</span>
                     <span className="font-medium text-ink">{candidate.is_retired_or_rehired ? "Sí" : "No"}</span>
                   </div>
-                  <div className="flex justify-between py-2 border-b border-border">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 border-b border-border">
                     <span className="text-sm text-muted-foreground">Medidas disciplinarias:</span>
                     <span className="font-medium text-ink">{candidate.has_disciplinary_measures ? "Sí" : "No"}</span>
                   </div>
@@ -1306,10 +1304,10 @@ const CandidateDetail = () => {
                       )}
                     </div>
                     {formation.document && (
-                      <div className="mt-3 flex items-center justify-between gap-3 rounded-md bg-muted/50 px-3 py-2">
-                        <span className="flex items-center gap-2 text-sm text-ink">
-                          <FileType className="h-4 w-4 text-muted-foreground" />
-                          {formation.document.original_file_name}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-md bg-muted/50 px-3 py-2">
+                        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink">
+                          <FileType className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{formation.document.original_file_name}</span>
                         </span>
                         <SiteCorpButton
                           variant="ghost"
@@ -1328,7 +1326,7 @@ const CandidateDetail = () => {
 
           {/* Documentos Tab */}
           <TabsContent value="documentos" className="space-y-6">
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
               <h3 className="text-lg font-semibold text-ink">Documentos del candidato</h3>
               {hasManagePermission && (
                 <SiteCorpButton
@@ -1364,8 +1362,8 @@ const CandidateDetail = () => {
                       {doc.description && (
                         <p className="text-sm text-ink">{doc.description}</p>
                       )}
-                      <div className="flex items-center justify-between pt-2">
-                        <div className="text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <div className="text-xs text-muted-foreground break-words">
                           {formatFileSize(doc.file_size)} • {doc.mime_type || "—"}
                         </div>
                         <div className="flex gap-2">
@@ -1521,7 +1519,7 @@ const CandidateDetail = () => {
                 id="file"
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                className="w-full px-3 py-2 border border-border rounded-md bg-background text-ink file:mr-2 file:py-1 file:px-4 file:rounded-md file:border-0 file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                className="w-full px-2.5 sm:px-3 py-2 border border-border rounded-md bg-background text-xs sm:text-sm text-ink file:mr-2 sm:file:mr-4 file:py-1 file:px-2.5 sm:file:px-4 file:rounded-md file:border-0 file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
               />
             </div>
             <div className="space-y-2">
@@ -1557,7 +1555,7 @@ const CandidateDetail = () => {
         setExpDialogOpen(open)
         if (!open) setExpFormError(null)
       }}>
-        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[500px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Añadir experiencia laboral</DialogTitle>
             <DialogDescription>
@@ -1656,7 +1654,7 @@ const CandidateDetail = () => {
         setFormationDialogOpen(open)
         if (!open) setFormationFormError(null)
       }}>
-        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[500px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Añadir formación académica</DialogTitle>
             <DialogDescription>
@@ -1719,7 +1717,7 @@ const CandidateDetail = () => {
                 id="formation-file"
                 accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                 onChange={(e) => setFormationFile(e.target.files?.[0] || null)}
-                className="w-full px-3 py-2 border border-border rounded-md bg-background text-ink file:mr-2 file:py-1 file:px-4 file:rounded-md file:border-0 file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+                className="w-full px-2.5 sm:px-3 py-2 border border-border rounded-md bg-background text-xs sm:text-sm text-ink file:mr-2 sm:file:mr-4 file:py-1 file:px-2.5 sm:file:px-4 file:rounded-md file:border-0 file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
               />
               <p className="text-xs text-muted-foreground">
                 El archivo subido quedará disponible en la sección de Documentos como «Título / Certificado académico».

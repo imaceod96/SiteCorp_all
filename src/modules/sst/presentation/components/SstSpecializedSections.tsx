@@ -407,7 +407,7 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
           {canManage && (
             <form
               onSubmit={handleSaveHealthAptitude}
-              className="grid gap-3 rounded-xl border border-border bg-muted/15 p-3.5 sm:grid-cols-2 lg:grid-cols-7"
+              className="grid gap-3 rounded-xl border border-border bg-muted/15 p-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7"
             >
               <SiteCorpSelect
                 value={healthWorkerId || "__none__"}
@@ -473,7 +473,7 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
                 placeholder="Restricciones administrativas..."
               />
 
-              <SiteCorpButton type="submit" size="sm" disabled={!healthWorkerId}>
+              <SiteCorpButton type="submit" size="sm" className="w-full" disabled={!healthWorkerId}>
                 Guardar aptitud
               </SiteCorpButton>
             </form>
@@ -488,9 +488,9 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
               {state.healthAptitudes.map((h) => (
                 <div
                   key={h.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-white p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white p-3 text-xs"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-semibold text-ink">{h.worker_name_snapshot}</p>
                     <p className="text-muted-foreground">
                       {HEALTH_EVALUATION_TYPE_LABELS[h.evaluation_type] || h.evaluation_type} • Eval.:{" "}
@@ -575,7 +575,7 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
                   placeholder="Nombre del plan o simulacro..."
                   required
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <SiteCorpInput
                     type="date"
                     value={drillDate}
@@ -640,7 +640,7 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
                   placeholder="Acta, acuerdo o integrante del Comité..."
                   required
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <SiteCorpInput
                     type="date"
                     value={commDate}
@@ -696,12 +696,12 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
                 }}
                 className="space-y-2"
               >
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <SiteCorpInput
                     value={procCode}
                     onChange={(e) => setProcCode(e.target.value)}
                     placeholder="Código"
-                    className="w-24"
+                    className="w-full sm:w-24 shrink-0"
                   />
                   <SiteCorpInput
                     value={procTitle}
@@ -710,7 +710,7 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
                     required
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
@@ -729,9 +729,9 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
               {state.safeWorkProcedures.map((proc) => (
                 <div
                   key={proc.id}
-                  className="flex items-center justify-between rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-medium text-ink">
                       {proc.code} — {proc.title}
                     </p>
@@ -769,12 +769,12 @@ export const SstSpecializedSections: React.FC<SstSpecializedSectionsProps> = ({
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3">Cargo en la entidad</th>
-                  <th className="px-4 py-3">Área</th>
-                  <th className="px-4 py-3">Temas SST</th>
-                  <th className="px-4 py-3">Sesiones realizadas</th>
-                  <th className="px-4 py-3">Riesgos activos</th>
-                  <th className="px-4 py-3">EPP obligatorios</th>
+                  <th className="whitespace-nowrap px-4 py-3">Cargo en la entidad</th>
+                  <th className="whitespace-nowrap px-4 py-3">Área</th>
+                  <th className="whitespace-nowrap px-4 py-3">Temas SST</th>
+                  <th className="whitespace-nowrap px-4 py-3">Sesiones realizadas</th>
+                  <th className="whitespace-nowrap px-4 py-3">Riesgos activos</th>
+                  <th className="whitespace-nowrap px-4 py-3">EPP obligatorios</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-white">

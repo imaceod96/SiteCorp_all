@@ -253,13 +253,13 @@ const EntityPendingDocuments = () => {
             <table className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="px-3 py-2">Fecha</th>
-                  <th className="px-3 py-2">Movimiento</th>
-                  <th className="px-3 py-2">Tipo documental</th>
-                  <th className="px-3 py-2">Entidad</th>
-                  <th className="px-3 py-2 text-right">Documentos</th>
-                  <th className="px-3 py-2">Estado</th>
-                  <th className="px-3 py-2 text-right">Acción</th>
+                  <th className="whitespace-nowrap px-3 py-2">Fecha</th>
+                  <th className="whitespace-nowrap px-3 py-2">Movimiento</th>
+                  <th className="whitespace-nowrap px-3 py-2">Tipo documental</th>
+                  <th className="whitespace-nowrap px-3 py-2">Entidad</th>
+                  <th className="whitespace-nowrap px-3 py-2 text-right">Documentos</th>
+                  <th className="whitespace-nowrap px-3 py-2">Estado</th>
+                  <th className="whitespace-nowrap px-3 py-2 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -363,7 +363,7 @@ const EntityPendingDocuments = () => {
           if (!open) setDetail(null)
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[640px]">
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-[640px]">
           <DialogHeader>
             <DialogTitle>{detail?.label || "Detalle del lote"}</DialogTitle>
             <DialogDescription>
@@ -387,15 +387,17 @@ const EntityPendingDocuments = () => {
               {items.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
                 >
-                  {item.status === "GENERATED" ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-sitecorp-success" />
-                  ) : (
-                    <XCircle className="h-4 w-4 shrink-0 text-sitecorp-danger" />
-                  )}
-                  <span className="text-ink">{item.worker_name || "—"}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {item.status === "GENERATED" ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-sitecorp-success" />
+                    ) : (
+                      <XCircle className="h-4 w-4 shrink-0 text-sitecorp-danger" />
+                    )}
+                    <span className="break-words text-ink">{item.worker_name || "—"}</span>
+                  </div>
+                  <span className="break-words text-xs text-muted-foreground sm:ml-auto">
                     {item.status === "GENERATED" ? "generado" : item.error || "error"}
                   </span>
                 </li>

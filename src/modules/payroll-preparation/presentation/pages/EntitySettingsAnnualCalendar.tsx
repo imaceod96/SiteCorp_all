@@ -315,7 +315,7 @@ const EntitySettingsAnnualCalendar: React.FC = () => {
           Cargando calendario {selectedYear}...
         </SiteCorpCard>
       ) : holidays.length === 0 ? (
-        <SiteCorpCard className="p-8 text-center">
+        <SiteCorpCard className="p-6 sm:p-8 text-center">
           <CalendarDays className="mx-auto h-10 w-10 text-muted-foreground/60" />
           <h3 className="mt-3 text-base font-semibold text-ink">
             No hay días feriados configurados para {selectedYear}
@@ -338,8 +338,8 @@ const EntitySettingsAnnualCalendar: React.FC = () => {
         </SiteCorpCard>
       ) : (
         <SiteCorpCard className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="w-full min-w-0 overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Fecha</th>

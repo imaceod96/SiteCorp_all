@@ -223,7 +223,7 @@ const EntityHiring = () => {
         <SiteCorpAlert type="danger" title="Error">
           {error}
         </SiteCorpAlert>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <SiteCorpButton variant="outline" onClick={() => void loadData()}>
             <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
           </SiteCorpButton>

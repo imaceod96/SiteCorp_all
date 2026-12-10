@@ -193,7 +193,7 @@ const EntityRouteWrapper = () => {
         <SiteCorpAlert type="danger" title="Error">
           {error}
         </SiteCorpAlert>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <SiteCorpButton variant="outline" onClick={() => void loadEntity()}>
             Reintentar
           </SiteCorpButton>

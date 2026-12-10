@@ -155,7 +155,7 @@ export const ContractAddendumsSection: React.FC<ContractAddendumsSectionProps> =
           </div>
 
           <div className="rounded-xl border border-sitecorp-primary/30 bg-sitecorp-primary/5 p-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-sitecorp-primary">
                 Condiciones contractuales formalizadas
               </p>
@@ -237,7 +237,7 @@ export const ContractAddendumsSection: React.FC<ContractAddendumsSectionProps> =
                   ))}
                 </ul>
                 {pendingDifference !== null && pendingDifference !== 0 && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     Diferencia contractual pendiente:{" "}
                     <span className="font-semibold text-ink">
                       {pendingDifference > 0 ? "+" : "−"}

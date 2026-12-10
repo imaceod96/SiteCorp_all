@@ -281,7 +281,7 @@ const EntityMedicalCertificates = () => {
 
           {/* Listado */}
           <SiteCorpCard>
-            <div className="p-4">
+            <div>
               <div className="mb-3 flex items-center gap-2">
                 <HeartPulse className="h-5 w-5 text-sitecorp-primary" />
                 <h3 className="text-base font-semibold text-ink">
@@ -298,14 +298,14 @@ const EntityMedicalCertificates = () => {
                   <table className="w-full min-w-[700px] text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th className="pb-3 font-medium">Trabajador</th>
-                        <th className="pb-3 font-medium">CI</th>
-                        <th className="pb-3 font-medium">Área</th>
-                        <th className="pb-3 font-medium">Salida</th>
-                        <th className="pb-3 font-medium">Reincorporación</th>
-                        <th className="pb-3 font-medium">Días</th>
-                        <th className="pb-3 font-medium">Documento</th>
-                        {canManage && <th className="pb-3 font-medium">SC-4-04</th>}
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Trabajador</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">CI</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Área</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Salida</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Reincorporación</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Días</th>
+                        <th className="whitespace-nowrap pb-3 pr-3 font-medium">Documento</th>
+                        {canManage && <th className="whitespace-nowrap pb-3 font-medium">SC-4-04</th>}
                       </tr>
                     </thead>
                     <tbody>

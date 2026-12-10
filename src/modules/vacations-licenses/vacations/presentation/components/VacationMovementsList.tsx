@@ -46,11 +46,11 @@ const VacationMovementsList = ({ movements }: { movements: VacationMovement[] })
           <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-semibold">Fecha</th>
-                <th className="px-3 py-2 font-semibold">Tipo</th>
-                <th className="px-3 py-2 font-semibold">Descripción</th>
-                <th className="px-3 py-2 text-right font-semibold">Movimiento</th>
-                <th className="px-3 py-2 text-right font-semibold">Saldo resultante</th>
+                <th className="whitespace-nowrap px-3 py-2 font-semibold">Fecha</th>
+                <th className="whitespace-nowrap px-3 py-2 font-semibold">Tipo</th>
+                <th className="whitespace-nowrap px-3 py-2 font-semibold">Descripción</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">Movimiento</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">Saldo resultante</th>
               </tr>
             </thead>
             <tbody>

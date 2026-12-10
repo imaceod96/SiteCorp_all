@@ -279,8 +279,8 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
         <div className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
             <div>
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-sitecorp-secondary-orange" />
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-sitecorp-secondary-orange" />
                 <h2 className="text-lg font-semibold text-ink">
                   3. Identificación y Evaluación de Riesgos Laborales (Matriz de Riesgos)
                 </h2>
@@ -384,12 +384,12 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
               <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Peligro / Factor de riesgo</th>
-                    <th className="px-4 py-3">Cargo / Área</th>
-                    <th className="px-4 py-3">Valoración</th>
-                    <th className="px-4 py-3">Controles existentes</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
+                    <th className="whitespace-nowrap px-4 py-3">Peligro / Factor de riesgo</th>
+                    <th className="whitespace-nowrap px-4 py-3">Cargo / Área</th>
+                    <th className="whitespace-nowrap px-4 py-3">Valoración</th>
+                    <th className="whitespace-nowrap px-4 py-3">Controles existentes</th>
+                    <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-white">
@@ -487,8 +487,8 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
         <div className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
             <div>
-              <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-5 w-5 text-sitecorp-primary" />
+              <div className="flex items-start gap-2">
+                <ClipboardCheck className="mt-0.5 h-5 w-5 shrink-0 text-sitecorp-primary" />
                 <h2 className="text-lg font-semibold text-ink">
                   4. Plan de Prevención y Medidas Correctivas
                 </h2>
@@ -525,12 +525,12 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
               <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Medida / Acción</th>
-                    <th className="px-4 py-3">Origen</th>
-                    <th className="px-4 py-3">Responsable / Área</th>
-                    <th className="px-4 py-3">Prioridad y Fecha límite</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3 text-right">Gestión</th>
+                    <th className="whitespace-nowrap px-4 py-3">Medida / Acción</th>
+                    <th className="whitespace-nowrap px-4 py-3">Origen</th>
+                    <th className="whitespace-nowrap px-4 py-3">Responsable / Área</th>
+                    <th className="whitespace-nowrap px-4 py-3">Prioridad y Fecha límite</th>
+                    <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right">Gestión</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-white">
@@ -752,7 +752,7 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -845,7 +845,7 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -912,7 +912,7 @@ export const SstRiskAndPreventionSection: React.FC<SstRiskAndPreventionSectionPr
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <SiteCorpButton
                   type="button"
                   variant="outline"

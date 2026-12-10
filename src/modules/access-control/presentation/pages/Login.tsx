@@ -39,7 +39,7 @@ const Login = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-sitecorp-background p-4">
+    <div className="min-h-dvh flex items-center justify-center bg-sitecorp-background p-4">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center">
           <SiteCorpBrand

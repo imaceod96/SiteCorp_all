@@ -909,8 +909,8 @@ const WorkerDetail = () => {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Datos personales */}
         <SiteCorpCard>
-          <div className="p-6">
-            <div className="mb-4 flex items-center justify-between">
+          <div>
+            <div className="mb-4 flex items-center justify-between gap-2">
               <h3 className="text-lg font-semibold text-ink">Datos personales</h3>
               {canManage && (
                 <button
@@ -1035,7 +1035,7 @@ const WorkerDetail = () => {
                   <dt className="text-xs text-muted-foreground flex items-center gap-1">
                     <Mail className="h-3 w-3" /> Email
                   </dt>
-                  <dd className="text-sm text-ink">{worker.email}</dd>
+                  <dd className="break-all text-sm text-ink">{worker.email}</dd>
                 </div>
               )}
             </div>
@@ -1044,8 +1044,8 @@ const WorkerDetail = () => {
 
         {/* Fase 11A.4: información profesional de la persona (no del cargo ni del puesto) */}
         <SiteCorpCard>
-          <div className="p-6">
-            <div className="mb-4 flex items-center justify-between">
+          <div>
+            <div className="mb-4 flex items-center justify-between gap-2">
               <h3 className="text-lg font-semibold text-ink">Información profesional</h3>
               {canManage && (
                 <button
@@ -1097,7 +1097,7 @@ const WorkerDetail = () => {
 
         {/* Datos laborales */}
         <SiteCorpCard>
-          <div className="p-6">
+          <div>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-semibold text-ink">Datos laborales</h3>
               {canManage && (
@@ -1366,7 +1366,7 @@ const WorkerDetail = () => {
       {/* Información de baja (trabajador inactivo) */}
       {isInactive && (
         <SiteCorpCard>
-          <div className="p-6">
+          <div>
             <h3 className="mb-4 text-lg font-semibold text-ink">Información de baja</h3>
             {lastBaja ? (
               <dl className="grid gap-4 sm:grid-cols-2">
@@ -1406,7 +1406,7 @@ const WorkerDetail = () => {
 
       {/* Historial laboral */}
       <SiteCorpCard>
-        <div className="p-6">
+        <div>
           <h3 className="mb-4 text-lg font-semibold text-ink">Trayectoria laboral</h3>
           {sortedAssignments.length === 0 ? (
             <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>
@@ -1509,7 +1509,7 @@ const WorkerDetail = () => {
           {/* Pluriempleo: selección del contrato y alta del segundo contrato */}
           {isPluriempleo && (
             <SiteCorpCard>
-              <div className="space-y-3 p-6">
+              <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Layers className="h-5 w-5 text-sitecorp-primary" />
                   <h3 className="text-lg font-semibold text-ink">Pluriempleo</h3>
@@ -1555,8 +1555,8 @@ const WorkerDetail = () => {
           {/* Alta del SEGUNDO contrato: sólo con exactamente un contrato vigente */}
           {canOfferPluriempleoOption && canManage && currentAssignment && (
             <SiteCorpCard>
-              <div className="flex flex-wrap items-center justify-between gap-3 p-6">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <h3 className="text-lg font-semibold text-ink">Pluriempleo</h3>
                   <p className="text-sm text-muted-foreground">
                     Formaliza un segundo contrato para otro puesto de esta misma entidad. El
@@ -1956,7 +1956,7 @@ const WorkerDetail = () => {
       {/* Diálogo de edición */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
-          <DialogHeader className="border-b border-border px-6 pb-4 pt-6">
+          <DialogHeader className="border-b border-border px-4 pb-3 pt-5 sm:px-6 sm:pb-4 sm:pt-6">
             <DialogTitle>Editar trabajador</DialogTitle>
             <DialogDescription>Modifica los datos personales y laborales del trabajador.</DialogDescription>
           </DialogHeader>
@@ -1967,7 +1967,7 @@ const WorkerDetail = () => {
             }}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Nombre</Label>
@@ -2180,7 +2180,7 @@ const WorkerDetail = () => {
 
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
+            <div className="flex flex-col-reverse gap-2 border-t border-border px-4 py-4 sm:flex-row sm:justify-end sm:px-6">
               <SiteCorpButton variant="outline" type="button" onClick={() => setEditDialogOpen(false)}>
                 Cancelar
               </SiteCorpButton>
@@ -2192,7 +2192,7 @@ const WorkerDetail = () => {
 
       {/* Diálogo de registro de contrato */}
       <Dialog open={contractDialogOpen} onOpenChange={setContractDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[680px]">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[680px]">
           <DialogHeader>
             <DialogTitle>Registrar contrato</DialogTitle>
             <DialogDescription>
@@ -2343,7 +2343,7 @@ const WorkerDetail = () => {
               components={contractForm.components}
             />
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 variant="outline"
                 type="button"

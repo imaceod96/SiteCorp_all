@@ -170,24 +170,24 @@ const FilterChip: React.FC<{
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5 text-sm",
+        "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5 text-sm",
         incomplete
           ? "border-dashed border-border bg-card text-muted-foreground"
           : "border-sitecorp-primary/30 bg-sitecorp-primary/5 text-ink"
       )}
     >
-      <span className="font-medium">{definition.label}:</span>
+      <span className="shrink-0 font-medium">{definition.label}:</span>
       <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="max-w-[16rem] truncate rounded px-1 py-0.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-w-0 max-w-[9rem] sm:max-w-[16rem] truncate rounded px-1 py-0.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={summary}
           >
             {summary}
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-2">
+        <PopoverContent align="start" className="w-[min(16rem,calc(100vw-1.5rem))] p-2">
           <ValueControl definition={definition} values={values} onChange={onChange} />
         </PopoverContent>
       </Popover>
@@ -195,7 +195,7 @@ const FilterChip: React.FC<{
         type="button"
         onClick={onRemove}
         title="Eliminar filtro"
-        className="rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -218,7 +218,7 @@ const AddFilterButton: React.FC<{
           title="Añadir filtro"
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border border-border bg-card font-medium text-ink transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            compact ? "h-7 w-7 justify-center" : "px-3 py-1.5 text-sm"
+            compact ? "h-8 w-8 justify-center" : "px-3 py-1.5 text-sm"
           )}
         >
           {compact ? (
@@ -231,7 +231,7 @@ const AddFilterButton: React.FC<{
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className="w-56 max-w-[calc(100vw-1.5rem)]">
         <DropdownMenuLabel className="text-xs uppercase tracking-wide text-muted-foreground">
           Añadir filtro
         </DropdownMenuLabel>

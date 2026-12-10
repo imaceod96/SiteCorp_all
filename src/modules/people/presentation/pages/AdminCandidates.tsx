@@ -614,12 +614,12 @@ export default function AdminCandidates() {
             <table className="w-full min-w-[760px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-xs font-semibold text-muted-foreground">
-                  <th className="py-3 px-4">Candidato</th>
-                  <th className="py-3 px-4">Carnet de Identidad</th>
-                  <th className="py-3 px-4">Área de Interés</th>
-                  <th className="py-3 px-4">Profesión / Especialidad</th>
-                  <th className="py-3 px-4">Entidades Postuladas</th>
-                  <th className="py-3 px-4 text-right">Acciones</th>
+                  <th className="whitespace-nowrap py-3 px-4">Candidato</th>
+                  <th className="whitespace-nowrap py-3 px-4">Carnet de Identidad</th>
+                  <th className="whitespace-nowrap py-3 px-4">Área de Interés</th>
+                  <th className="whitespace-nowrap py-3 px-4">Profesión / Especialidad</th>
+                  <th className="whitespace-nowrap py-3 px-4">Entidades Postuladas</th>
+                  <th className="whitespace-nowrap py-3 px-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
@@ -728,7 +728,7 @@ export default function AdminCandidates() {
 
       {/* Modal Nuevo Candidato en Bolsa */}
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Registrar Nuevo Candidato en la Bolsa Global</DialogTitle>
           </DialogHeader>
@@ -754,7 +754,7 @@ export default function AdminCandidates() {
         open={!!editingCandidate}
         onOpenChange={(open) => !open && setEditingCandidate(null)}
       >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               Editar Ficha: {editingCandidate?.fullName}
@@ -784,7 +784,7 @@ export default function AdminCandidates() {
         open={!!assignModalGroup}
         onOpenChange={(open) => !open && setAssignModalGroup(null)}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Asignar Candidato a Entidades</DialogTitle>
           </DialogHeader>
@@ -829,7 +829,7 @@ export default function AdminCandidates() {
                 })}
               </div>
 
-              <DialogFooter className="pt-4">
+              <DialogFooter className="pt-2">
                 <SiteCorpButton
                   variant="outline"
                   onClick={() => setAssignModalGroup(null)}

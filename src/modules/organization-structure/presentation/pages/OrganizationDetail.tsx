@@ -348,17 +348,17 @@ const OrganizationDetail = () => {
         </div>
         
         {/* Entity switcher */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <label className="text-sm font-medium text-ink">Cambiar entidad:</label>
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="flex h-10 w-56 items-center gap-2 rounded-lg border border-input bg-white px-3 py-2 text-sm font-medium text-ink hover:bg-muted hover:text-ink transition-colors"
+              className="flex h-10 w-full sm:w-56 items-center gap-2 rounded-lg border border-input bg-white px-3 py-2 text-sm font-medium text-ink hover:bg-muted hover:text-ink transition-colors"
             >
               {typeIcon(entity.entity_type)}
               <span className="truncate">{entity.name}</span>
-              <ChevronDown className="ml-auto h-4 w-4" />
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-56">
+            <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)] sm:w-64">
               {tenantEntities.map((tenantEntity) => (
                 <DropdownMenuItem
                   key={tenantEntity.id}
@@ -366,11 +366,11 @@ const OrganizationDetail = () => {
                     navigate(`/organization/${tenantEntity.id}`)
                   }}
                   className={entity.id === tenantEntity.id
-                    ? "bg-sitecorp-primary text-white"
-                    : "text-ink hover:bg-muted"}
+                    ? "bg-sitecorp-primary text-white gap-2"
+                    : "text-ink hover:bg-muted gap-2"}
                 >
                   {typeIcon(tenantEntity.entity_type)}
-                  <span className="flex-1">{tenantEntity.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{tenantEntity.name}</span>
                   <SiteCorpStatusBadge
                     status={tenantEntity.is_sitecorp_account ? "success" : "neutral"}
                   >
@@ -454,7 +454,7 @@ const OrganizationDetail = () => {
                 </div>
                 
                 <div className="space-y-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-muted-foreground">Estado de la cuenta</p>
                     <SiteCorpStatusBadge
                       status={entity.account_is_active ? "success" : "warning"}
@@ -463,7 +463,7 @@ const OrganizationDetail = () => {
                     </SiteCorpStatusBadge>
                   </div>
                   
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-muted-foreground">Entidad activa</p>
                     <SiteCorpStatusBadge
                       status={entity.is_active ? "success" : "danger"}
@@ -705,7 +705,7 @@ const OrganizationDetail = () => {
         open={Boolean(deleteEntity)}
         onOpenChange={(open) => !open && closeDeleteEntityDialog()}
       >
-        <DialogContent className="max-w-md rounded-2xl">
+        <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <Trash2 className="h-5 w-5 text-destructive" />
@@ -721,7 +721,7 @@ const OrganizationDetail = () => {
               {deleteEntityError}
             </SiteCorpAlert>
           )}
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"

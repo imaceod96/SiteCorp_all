@@ -108,7 +108,7 @@ const CompanyClientUsers = () => {
   const rows = users.map((user) => ({
     full_name: user.full_name,
     username: user.username,
-    email: user.email,
+    email: <span className="break-all">{user.email}</span>,
     role_name: user.role_name,
     status: (
       <SiteCorpStatusBadge status={user.is_active ? "success" : "warning"}>
@@ -209,10 +209,7 @@ const CompanyClientUsers = () => {
                 required
               />
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <SiteCorpButton type="submit" className="w-full justify-center">
-                Guardar
-              </SiteCorpButton>
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -222,6 +219,9 @@ const CompanyClientUsers = () => {
                 }}
               >
                 Cancelar
+              </SiteCorpButton>
+              <SiteCorpButton type="submit">
+                Guardar
               </SiteCorpButton>
             </div>
           </form>

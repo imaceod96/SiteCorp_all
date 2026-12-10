@@ -274,7 +274,7 @@ export default function MedicalCertificateFormDialog({
                   setDocument(e.target.files?.[0] ?? null)
                   if (formError) setFormError(null)
                 }}
-                className="flex-1"
+                className="min-w-0 flex-1"
               />
               {document && (
                 <button
@@ -291,7 +291,7 @@ export default function MedicalCertificateFormDialog({
               )}
             </div>
             {document && (
-              <p className="text-xs text-muted-foreground">
+              <p className="break-all text-xs text-muted-foreground">
                 {document.name} ({formatFileSize(document.size)})
               </p>
             )}
@@ -301,7 +301,7 @@ export default function MedicalCertificateFormDialog({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <SiteCorpButton variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </SiteCorpButton>

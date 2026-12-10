@@ -271,7 +271,7 @@ export const RegisterVacationDialog = ({
               type={periodValid ? (balanceOk ? "success" : "warning") : "danger"}
               title={periodValid ? "Previsualización" : "Período inválido"}
             >
-              <div className={cn("grid gap-2 text-sm", hasHalfDaySaturday && preview.saturdays > 0 ? "grid-cols-4" : "grid-cols-3")}>
+              <div className={cn("grid gap-2 text-sm", hasHalfDaySaturday && preview.saturdays > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3")}>
                 <div>
                   <p className="text-muted-foreground">Días naturales</p>
                   <p className="font-medium text-ink">{preview.naturalDays}</p>
@@ -310,7 +310,7 @@ export const RegisterVacationDialog = ({
             </SiteCorpAlert>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"

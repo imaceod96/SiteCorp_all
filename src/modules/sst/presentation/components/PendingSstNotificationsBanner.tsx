@@ -50,7 +50,7 @@ export const PendingSstNotificationsBanner: React.FC<PendingSstNotificationsBann
       <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-sitecorp-secondary-orange/15 p-2.5 text-sitecorp-secondary-orange">
+            <div className="shrink-0 rounded-xl bg-sitecorp-secondary-orange/15 p-2.5 text-sitecorp-secondary-orange">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>
@@ -88,7 +88,7 @@ export const PendingSstNotificationsBanner: React.FC<PendingSstNotificationsBann
               className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-white p-3 shadow-xs"
             >
               <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
                     <UserCheck className="h-4 w-4 text-sitecorp-primary" />
                     {notif.worker_name}
@@ -113,7 +113,7 @@ export const PendingSstNotificationsBanner: React.FC<PendingSstNotificationsBann
                 )}
               </div>
 
-              <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
                 <span className="font-mono text-muted-foreground tabular-nums">
                   Fecha: {formatIsoDateToDisplay(notif.effective_date) || notif.effective_date}
                 </span>

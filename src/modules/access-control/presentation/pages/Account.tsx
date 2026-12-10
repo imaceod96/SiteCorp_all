@@ -188,8 +188,8 @@ const Account = () => {
       <div className="grid gap-4 md:grid-cols-2">
         <SiteCorpCard title="Información personal">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16">
+            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+              <Avatar className="h-16 w-16 shrink-0">
                 {/*
                   La imagen se pinta con una URL FIRMADA (temporal): el bucket de avatares es
                   privado y `profiles.avatar_url` guarda sólo la ruta del objeto.
@@ -205,7 +205,7 @@ const Account = () => {
                   {profile?.full_name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "U"}
                 </AvatarFallback>
               </Avatar>
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <label className="text-sm font-medium text-ink" htmlFor="avatar-upload">
                   Foto de perfil
                 </label>
@@ -264,11 +264,11 @@ const Account = () => {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-ink">Email</label>
-              <div className="flex h-10 items-center rounded-md border border-input bg-muted px-3 text-sm font-medium text-ink">
+              <div className="flex min-h-10 items-center break-all rounded-md border border-input bg-muted px-3 py-2 text-sm font-medium text-ink">
                 {user?.email}
               </div>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm text-muted-foreground">Estado</span>
               <SiteCorpStatusBadge status={isProfileActive ? "success" : "warning"}>
                 {isProfileActive ? "Activo" : "Inactivo"}

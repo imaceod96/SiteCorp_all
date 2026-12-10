@@ -175,7 +175,7 @@ const Organization = () => {
                 <p className="truncate text-xs text-muted-foreground">{entity.code}</p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <SiteCorpStatusBadge
                 status={entity.is_active ? "success" : "danger"}
               >
@@ -193,7 +193,8 @@ const Organization = () => {
               {isPlatformSuperAdmin && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
-                    className="h-8 w-8 p-0"
+                    aria-label={`Opciones de ${entity.name}`}
+                    className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Pencil className="h-4 w-4 text-muted-foreground" />
@@ -293,7 +294,7 @@ const Organization = () => {
         open={Boolean(deleteEntity)}
         onOpenChange={(open) => !open && closeDeleteEntityDialog()}
       >
-        <DialogContent className="max-w-md rounded-2xl">
+        <DialogContent className="sm:max-w-md rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <Trash2 className="h-5 w-5 text-destructive" />
@@ -309,7 +310,7 @@ const Organization = () => {
               {deleteEntityError}
             </SiteCorpAlert>
           )}
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"

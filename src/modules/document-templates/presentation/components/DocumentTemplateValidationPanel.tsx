@@ -120,11 +120,11 @@ const DocumentTemplateValidationPanel = ({ validation, loading }: Props) => {
             }
           >
             {validation.ready ? (
-              <CheckCircle2 className="h-5 w-5 text-sitecorp-success" />
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-sitecorp-success" />
             ) : (
-              <AlertTriangle className="h-5 w-5 text-sitecorp-warning" />
+              <AlertTriangle className="h-5 w-5 shrink-0 text-sitecorp-warning" />
             )}
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-ink">
                 {validation.ready
                   ? "Plantilla lista para activar"
@@ -156,7 +156,7 @@ const DocumentTemplateValidationPanel = ({ validation, loading }: Props) => {
             </SiteCorpAlert>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
             <div className="rounded-xl border border-border bg-muted/30 p-3">
               <p className="text-xs text-muted-foreground">Variables encontradas</p>
               <p className="text-lg font-semibold text-ink">{validation.variables_found}</p>
@@ -296,7 +296,7 @@ const DocumentTemplateValidationPanel = ({ validation, loading }: Props) => {
               {validation.required_variables.map((key) => (
                 <code
                   key={key}
-                  className="rounded-lg border border-border bg-white px-2 py-1 font-mono text-xs text-ink"
+                  className="break-all rounded-lg border border-border bg-white px-2 py-1 font-mono text-xs text-ink"
                 >
                   {`{{${key}}}`}
                 </code>
@@ -355,7 +355,7 @@ const DocumentTemplateValidationPanel = ({ validation, loading }: Props) => {
                       key={occurrence.key}
                       className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-2 py-1"
                     >
-                      <code className="font-mono text-xs text-ink">{`{{${occurrence.key}}}`}</code>
+                      <code className="break-all font-mono text-xs text-ink">{`{{${occurrence.key}}}`}</code>
                       <SiteCorpStatusBadge status="neutral">×{occurrence.count}</SiteCorpStatusBadge>
                       {occurrence.split_runs > 0 && (
                         <SiteCorpStatusBadge status="info">dividido</SiteCorpStatusBadge>
