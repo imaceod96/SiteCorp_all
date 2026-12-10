@@ -602,7 +602,7 @@ const EntitySettingsStaffing = () => {
           </div>
 
           {canManage && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-8 sm:pl-0">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-0">
               {node.is_active && (
                 <SiteCorpButton
                   type="button"
@@ -712,15 +712,15 @@ const EntitySettingsStaffing = () => {
 
       <SiteCorpCard>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="areas">
-              <FolderTree className="mr-2 h-4 w-4" /> Áreas
+          <TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-1 rounded-md bg-muted p-1">
+            <TabsTrigger value="areas" className="flex-1 min-w-[96px]">
+              <FolderTree className="mr-2 h-4 w-4 shrink-0" /> Áreas
             </TabsTrigger>
-            <TabsTrigger value="cargos">
-              <Briefcase className="mr-2 h-4 w-4" /> Cargos
+            <TabsTrigger value="cargos" className="flex-1 min-w-[96px]">
+              <Briefcase className="mr-2 h-4 w-4 shrink-0" /> Cargos
             </TabsTrigger>
-            <TabsTrigger value="puestos">
-              <Network className="mr-2 h-4 w-4" /> Puestos
+            <TabsTrigger value="puestos" className="flex-1 min-w-[96px]">
+              <Network className="mr-2 h-4 w-4 shrink-0" /> Puestos
             </TabsTrigger>
           </TabsList>
 
@@ -772,10 +772,8 @@ const EntitySettingsStaffing = () => {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <div className="min-w-[320px] space-y-0.5">
-                  {tree.map(node => renderNode(node))}
-                </div>
+              <div className="min-w-0 space-y-0.5">
+                {tree.map(node => renderNode(node))}
               </div>
             )}
           </TabsContent>
@@ -1097,7 +1095,7 @@ const EntitySettingsStaffing = () => {
                             {/* Información principal del Puesto. Categoría ocupacional,
                                 nivel de preparación y grupo escala se muestran derivados
                                 del Cargo; sólo la cantidad autorizada es del Puesto. */}
-                            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+                            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
                               <div>
                                 <dt className="text-xs text-muted-foreground">Categoría Ocupacional</dt>
                                 <dd className="text-sm font-medium text-ink">
@@ -1208,7 +1206,7 @@ const EntitySettingsStaffing = () => {
           }
         }}
       >
-        <DialogContent className="sm:max-w-[480px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[480px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingArea ? "Editar área" : defaultParentAreaId ? "Nueva subárea" : "Nueva área"}
@@ -1248,7 +1246,7 @@ const EntitySettingsStaffing = () => {
           }
         }}
       >
-        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[600px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingJob ? "Editar cargo" : "Nuevo cargo"}</DialogTitle>
             <DialogDescription>
@@ -1281,7 +1279,7 @@ const EntitySettingsStaffing = () => {
           }
         }}
       >
-        <DialogContent className="sm:max-w-[660px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[660px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingPosition ? "Editar puesto" : "Nuevo puesto"}</DialogTitle>
             <DialogDescription>
@@ -1331,7 +1329,7 @@ const EntitySettingsStaffing = () => {
           {toggleConfirm?.warning && (
             <SiteCorpAlert type="warning">{toggleConfirm.warning}</SiteCorpAlert>
           )}
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"

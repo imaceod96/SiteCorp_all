@@ -151,7 +151,7 @@ const CreateDocumentTemplateDialog = ({ open, onOpenChange, entityId, onCreated 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-sitecorp-primary" />
@@ -215,12 +215,14 @@ const CreateDocumentTemplateDialog = ({ open, onOpenChange, entityId, onCreated 
 
           <div className="space-y-2">
             <Label>{usesXlsx ? "Plantilla Excel original *" : "Documento Word original *"}</Label>
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-3 text-sm">
-              <span className="flex items-center gap-2 text-ink">
-                <FileUp className="h-4 w-4 text-sitecorp-primary" />
-                {file ? file.name : usesXlsx ? "Subir plantilla Excel" : "Subir documento Word"}
+            <label className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-muted/30 p-3 text-sm sm:flex-nowrap">
+              <span className="flex min-w-0 items-center gap-2 text-ink">
+                <FileUp className="h-4 w-4 shrink-0 text-sitecorp-primary" />
+                <span className="break-all">
+                  {file ? file.name : usesXlsx ? "Subir plantilla Excel" : "Subir documento Word"}
+                </span>
               </span>
-              <span className="text-xs text-muted-foreground">Máx. 10 MB</span>
+              <span className="shrink-0 text-xs text-muted-foreground">Máx. 10 MB</span>
               <input
                 type="file"
                 accept={templateAcceptForType(documentTypeCode)}

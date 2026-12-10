@@ -804,7 +804,7 @@ const EntityTraining: React.FC = () => {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Carpetas de área
               </p>
@@ -815,7 +815,7 @@ const EntityTraining: React.FC = () => {
                 de {areas.filter((a) => a.is_active).length} área(s) en la entidad
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
+            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
               <FolderOpen className="h-5 w-5" />
             </div>
           </div>
@@ -823,7 +823,7 @@ const EntityTraining: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Temas de capacitación
               </p>
@@ -834,7 +834,7 @@ const EntityTraining: React.FC = () => {
                 {state.documents.length} documento(s) Word / PDF
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-secondary-orange/10 p-2.5 text-sitecorp-secondary-orange">
+            <div className="shrink-0 rounded-xl bg-sitecorp-secondary-orange/10 p-2.5 text-sitecorp-secondary-orange">
               <BookOpen className="h-5 w-5" />
             </div>
           </div>
@@ -842,7 +842,7 @@ const EntityTraining: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Sesiones en {selectedYear}
               </p>
@@ -854,7 +854,7 @@ const EntityTraining: React.FC = () => {
                 {kpis.notCompletedCount} no realizadas
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-success/10 p-2.5 text-sitecorp-success">
+            <div className="shrink-0 rounded-xl bg-sitecorp-success/10 p-2.5 text-sitecorp-success">
               <CalendarIcon className="h-5 w-5" />
             </div>
           </div>
@@ -862,7 +862,7 @@ const EntityTraining: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Capacitaciones recibidas
               </p>
@@ -873,7 +873,7 @@ const EntityTraining: React.FC = () => {
                 Registros en fichas de trabajadores
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
+            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
               <GraduationCap className="h-5 w-5" />
             </div>
           </div>
@@ -915,7 +915,7 @@ const EntityTraining: React.FC = () => {
                   </div>
 
                   {/* Filtro Año */}
-                  <div className="w-28">
+                  <div className="w-full sm:w-28">
                     <SiteCorpSelect
                       value={String(selectedYear)}
                       onValueChange={(val) => setSelectedYear(Number(val))}
@@ -929,7 +929,7 @@ const EntityTraining: React.FC = () => {
                   </div>
 
                   {/* Filtro Área */}
-                  <div className="w-44">
+                  <div className="w-full sm:w-44">
                     <SiteCorpSelect
                       value={filterAreaId}
                       onValueChange={(val) => {
@@ -947,7 +947,7 @@ const EntityTraining: React.FC = () => {
                   </div>
 
                   {/* Filtro Tema */}
-                  <div className="w-48">
+                  <div className="w-full sm:w-48">
                     <SiteCorpSelect
                       value={filterTopicId}
                       onValueChange={(val) => setFilterTopicId(val)}
@@ -962,7 +962,7 @@ const EntityTraining: React.FC = () => {
                   </div>
 
                   {/* Filtro Estado */}
-                  <div className="w-40">
+                  <div className="w-full sm:w-40">
                     <SiteCorpSelect
                       value={filterStatus}
                       onValueChange={(val) => setFilterStatus(val)}
@@ -1063,13 +1063,13 @@ const EntityTraining: React.FC = () => {
                     <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          <th className="px-4 py-2.5">Fecha</th>
-                          <th className="px-4 py-2.5">Carpeta de área</th>
-                          <th className="px-4 py-2.5">Tema</th>
-                          <th className="px-4 py-2.5">Frecuencia</th>
-                          <th className="px-4 py-2.5">Estado</th>
-                          <th className="px-4 py-2.5">Participantes</th>
-                          <th className="px-4 py-2.5 text-right">Acciones</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Fecha</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Carpeta de área</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Tema</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Frecuencia</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Estado</th>
+                          <th className="whitespace-nowrap px-4 py-2.5">Participantes</th>
+                          <th className="whitespace-nowrap px-4 py-2.5 text-right">Acciones</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border bg-white">
@@ -1102,7 +1102,7 @@ const EntityTraining: React.FC = () => {
                                   : "—"}
                               </td>
                               <td className="px-4 py-2.5 text-right">
-                                <div className="inline-flex items-center gap-1.5">
+                                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                                   <SiteCorpButton
                                     type="button"
                                     size="sm"
@@ -1222,17 +1222,17 @@ const EntityTraining: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => toggleFolderExpand(folder.id)}
-                            className="flex items-center gap-3 text-left"
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
                           >
                             {isExpanded ? (
-                              <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                              <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground" />
                             ) : (
-                              <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
                             )}
-                            <div className="rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
+                            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2.5 text-sitecorp-primary">
                               <FolderOpen className="h-5 w-5" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-base font-semibold text-ink">{areaName}</h3>
                                 <SiteCorpStatusBadge status="neutral">
@@ -1249,7 +1249,7 @@ const EntityTraining: React.FC = () => {
                           </button>
 
                           {canManage && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               {!isAreaInactive && (
                                 <SiteCorpButton
                                   type="button"
@@ -1567,7 +1567,7 @@ const EntityTraining: React.FC = () => {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1648,7 +1648,7 @@ const EntityTraining: React.FC = () => {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1732,7 +1732,7 @@ const EntityTraining: React.FC = () => {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1757,7 +1757,7 @@ const EntityTraining: React.FC = () => {
       {/* ===================================================================== */}
       <Dialog open={sessionModalOpen} onOpenChange={setSessionModalOpen}>
         <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[680px]">
-          <DialogHeader className="border-b border-border px-6 pb-4 pt-6">
+          <DialogHeader className="border-b border-border px-4 pb-4 pt-5 sm:px-6 sm:pt-6">
             <DialogTitle>
               {activeSession
                 ? topicById.get(activeSession.topic_id)?.title || "Sesión de capacitación"
@@ -1775,7 +1775,7 @@ const EntityTraining: React.FC = () => {
               onSubmit={handleSaveSessionOutcome}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
                 {sessionError && (
                   <SiteCorpAlert type="danger" title="No se pudo guardar la sesión">
                     {sessionError}
@@ -1955,7 +1955,7 @@ const EntityTraining: React.FC = () => {
                                 hiredAfterSession && "cursor-not-allowed opacity-60 bg-muted/20"
                               )}
                             >
-                              <div className="flex items-center gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
                                 <input
                                   type="checkbox"
                                   checked={checked && !hiredAfterSession}
@@ -1963,9 +1963,9 @@ const EntityTraining: React.FC = () => {
                                   onChange={() => {
                                     if (!hiredAfterSession) toggleParticipant(w.id)
                                   }}
-                                  className="h-4 w-4 rounded border-border text-sitecorp-primary focus:ring-sitecorp-primary"
+                                  className="h-4 w-4 shrink-0 rounded border-border text-sitecorp-primary focus:ring-sitecorp-primary"
                                 />
-                                <div>
+                                <div className="min-w-0">
                                   <p className="font-medium text-ink">
                                     {w.fullName}{" "}
                                     {w.code ? (
@@ -1989,7 +1989,7 @@ const EntityTraining: React.FC = () => {
                               <Link
                                 to={`/workers/${w.id}?tab=informacion-adicional`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="text-xs font-medium text-sitecorp-primary hover:underline"
+                                className="shrink-0 text-xs font-medium text-sitecorp-primary hover:underline"
                               >
                                 Ver ficha
                               </Link>

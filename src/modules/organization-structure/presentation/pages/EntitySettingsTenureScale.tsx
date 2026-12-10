@@ -305,7 +305,7 @@ const EntitySettingsTenureScale = () => {
           if (!open) setFormError(null)
         }}
       >
-        <DialogContent className="p-6 space-y-4">
+        <DialogContent className="space-y-4">
           <DialogHeader>
             <DialogTitle>
               {formMode === "create" ? "Nuevo tramo" : "Editar tramo"}
@@ -321,7 +321,7 @@ const EntitySettingsTenureScale = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Desde</Label>
-                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <div className="grid grid-cols-2 gap-2">
                   <SiteCorpInput
                     type="number"
                     min="0"
@@ -352,30 +352,32 @@ const EntitySettingsTenureScale = () => {
 
               <div className="space-y-2">
                 <Label>Hasta</Label>
-                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                  <SiteCorpInput
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={formData.to_amount}
-                    onChange={(e) => {
-                      setFormError(null)
-                      setFormData((d) => ({ ...d, to_amount: e.target.value }))
-                    }}
-                    placeholder="0"
-                    disabled={formData.to_limit}
-                  />
-                  <SiteCorpSelect
-                    value={formData.to_unit}
-                    onValueChange={(v) => {
-                      setFormError(null)
-                      setFormData((d) => ({ ...d, to_unit: v as "Meses" | "Años" }))
-                    }}
-                    disabled={formData.to_limit}
-                  >
-                    <option value="Meses">Meses</option>
-                    <option value="Años">Años</option>
-                  </SiteCorpSelect>
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <SiteCorpInput
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.to_amount}
+                      onChange={(e) => {
+                        setFormError(null)
+                        setFormData((d) => ({ ...d, to_amount: e.target.value }))
+                      }}
+                      placeholder="0"
+                      disabled={formData.to_limit}
+                    />
+                    <SiteCorpSelect
+                      value={formData.to_unit}
+                      onValueChange={(v) => {
+                        setFormError(null)
+                        setFormData((d) => ({ ...d, to_unit: v as "Meses" | "Años" }))
+                      }}
+                      disabled={formData.to_limit}
+                    >
+                      <option value="Meses">Meses</option>
+                      <option value="Años">Años</option>
+                    </SiteCorpSelect>
+                  </div>
                   <SiteCorpCheckbox
                     label="Sin límite"
                     checked={formData.to_limit}
@@ -416,7 +418,7 @@ const EntitySettingsTenureScale = () => {
               </p>
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 variant="outline"
                 type="button"
@@ -460,7 +462,7 @@ const EntitySettingsTenureScale = () => {
                 : "¿Está seguro de eliminar este tramo?"}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex justify-end gap-2">
+          <DialogFooter>
             <SiteCorpButton
               variant="outline"
               type="button"

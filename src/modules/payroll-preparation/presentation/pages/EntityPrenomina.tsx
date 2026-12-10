@@ -881,17 +881,17 @@ const EntityPrenomina = () => {
                 resultCount={periodFilters.result.length}
                 totalCount={periods.length}
               />
-              <Table>
+              <Table className="min-w-[780px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Mes</TableHead>
-                    <TableHead>Año</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead>Total</TableHead>
-                    <TableHead>Fecha cierre</TableHead>
-                    <TableHead className="text-right">Acción</TableHead>
+                    <TableHead className="whitespace-nowrap">Nombre</TableHead>
+                    <TableHead className="whitespace-nowrap">Tipo</TableHead>
+                    <TableHead className="whitespace-nowrap">Mes</TableHead>
+                    <TableHead className="whitespace-nowrap">Año</TableHead>
+                    <TableHead className="whitespace-nowrap">Estado</TableHead>
+                    <TableHead className="whitespace-nowrap">Total</TableHead>
+                    <TableHead className="whitespace-nowrap">Fecha cierre</TableHead>
+                    <TableHead className="whitespace-nowrap text-right">Acción</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -915,7 +915,7 @@ const EntityPrenomina = () => {
                         {p.closed_at ? new Date(p.closed_at).toLocaleDateString("es-CU") : "—"}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           <SiteCorpButton
                             variant="outline"
                             onClick={() => handleOpenExisting(p.id)}
@@ -1039,18 +1039,18 @@ const EntityPrenomina = () => {
 
                 {isHolidayPeriod ? (
                   <>
-                    <Table>
+                    <Table className="min-w-[960px]">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Trabajador</TableHead>
-                          <TableHead>Cargo / Puesto</TableHead>
-                          <TableHead>Salario escala</TableHead>
-                          <TableHead>Feriados / Horas</TableHead>
-                          <TableHead>Condición y pago salarial</TableHead>
-                          <TableHead>Pago salario escala</TableHead>
-                          <TableHead>Antigüedad</TableHead>
-                          <TableHead>Total</TableHead>
-                          <TableHead className="text-right">Ajuste</TableHead>
+                          <TableHead className="whitespace-nowrap">Trabajador</TableHead>
+                          <TableHead className="whitespace-nowrap">Cargo / Puesto</TableHead>
+                          <TableHead className="whitespace-nowrap">Salario escala</TableHead>
+                          <TableHead className="whitespace-nowrap">Feriados / Horas</TableHead>
+                          <TableHead className="whitespace-nowrap">Condición y pago salarial</TableHead>
+                          <TableHead className="whitespace-nowrap">Pago salario escala</TableHead>
+                          <TableHead className="whitespace-nowrap">Antigüedad</TableHead>
+                          <TableHead className="whitespace-nowrap">Total</TableHead>
+                          <TableHead className="whitespace-nowrap text-right">Ajuste</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1148,26 +1148,26 @@ const EntityPrenomina = () => {
                       </TableBody>
                     </Table>
 
-                    <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
-                      <div className="rounded-xl border border-border px-5 py-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Incluidos en Excel: </span>
                         <span className="text-base font-semibold text-ink">
                           {holidayIncludedCount} de {entries.length}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-border px-5 py-3">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Total salario escala: </span>
                         <span className="text-base font-semibold text-ink">
                           {formatMoney(grandScaleSalary)} {entries[0]?.salary_currency || "CUP"}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-border px-5 py-3">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Total antigüedad: </span>
                         <span className="text-base font-semibold text-ink">
                           {formatMoney(grandTenure)} {entries[0]?.salary_currency || "CUP"}
                         </span>
                       </div>
-                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-5 py-3">
+                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
                         <span className="text-lg font-semibold text-ink">
                           {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
@@ -1177,31 +1177,31 @@ const EntityPrenomina = () => {
                   </>
                 ) : (
                   <>
-                    <Table>
+                    <Table className="min-w-[1260px]">
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Trabajador</TableHead>
-                          <TableHead>Cargo</TableHead>
-                          <TableHead>Puesto</TableHead>
-                          <TableHead>Grupo escala</TableHead>
-                          <TableHead>Salario escala</TableHead>
-                          <TableHead>Días trabajados</TableHead>
-                          <TableHead>Horas calculadas</TableHead>
-                          <TableHead>Pago salario escala</TableHead>
-                          <TableHead>Antigüedad</TableHead>
-                          <TableHead>
+                          <TableHead className="whitespace-nowrap">Trabajador</TableHead>
+                          <TableHead className="whitespace-nowrap">Cargo</TableHead>
+                          <TableHead className="whitespace-nowrap">Puesto</TableHead>
+                          <TableHead className="whitespace-nowrap">Grupo escala</TableHead>
+                          <TableHead className="whitespace-nowrap">Salario escala</TableHead>
+                          <TableHead className="whitespace-nowrap">Días trabajados</TableHead>
+                          <TableHead className="whitespace-nowrap">Horas calculadas</TableHead>
+                          <TableHead className="whitespace-nowrap">Pago salario escala</TableHead>
+                          <TableHead className="whitespace-nowrap">Antigüedad</TableHead>
+                          <TableHead className="whitespace-nowrap">
                             <span title="Pago por categoría académica: se añade automáticamente (Máster o Doctor).">
                               Pago categoría académica
                             </span>
                           </TableHead>
-                          <TableHead>
+                          <TableHead className="whitespace-nowrap">
                             <span title="Condiciones Laborales Anormales (concepto independiente de la Nocturnidad). Pulsa el importe para ver el detalle.">
                               CLA
                             </span>
                           </TableHead>
-                          <TableHead>Nocturnidad</TableHead>
-                          <TableHead>Total</TableHead>
-                          <TableHead className="text-right">Detalle</TableHead>
+                          <TableHead className="whitespace-nowrap">Nocturnidad</TableHead>
+                          <TableHead className="whitespace-nowrap">Total</TableHead>
+                          <TableHead className="whitespace-nowrap text-right">Detalle</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1336,26 +1336,26 @@ const EntityPrenomina = () => {
                       </TableBody>
                     </Table>
 
-                    <div className="flex flex-wrap items-center justify-end gap-4 border-t pt-4">
-                      <div className="rounded-xl border border-border px-5 py-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Total antigüedad: </span>
                         <span className="text-base font-semibold text-ink">
                           {formatMoney(grandTenure)} {entries[0]?.salary_currency || "CUP"}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-border px-5 py-3">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Total categoría académica: </span>
                         <span className="text-base font-semibold text-ink">
                           {formatMoney(grandAcademic)} {entries[0]?.salary_currency || "CUP"}
                         </span>
                       </div>
-                      <div className="rounded-xl border border-border px-5 py-3">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">Total CLA: </span>
                         <span className="text-base font-semibold text-ink">
                           {formatMoney(grandCla)} {entries[0]?.salary_currency || "CUP"}
                         </span>
                       </div>
-                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-5 py-3">
+                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-4 py-2.5 sm:px-5 sm:py-3">
                         <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
                         <span className="text-lg font-semibold text-ink">
                           {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
@@ -1404,7 +1404,7 @@ const EntityPrenomina = () => {
                 {holidaysInSelectedMonth.map((h) => {
                   const checked = selectedHolidayIds.includes(h.id)
                   return (
-                    <div key={h.id} className="flex items-center gap-2.5 text-sm">
+                    <div key={h.id} className="flex items-start gap-2.5 text-sm">
                       <SiteCorpCheckbox
                         id={`select-holiday-${h.id}`}
                         checked={checked}

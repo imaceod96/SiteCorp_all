@@ -427,7 +427,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-sitecorp-primary" />
+                <Calendar className="h-5 w-5 shrink-0 text-sitecorp-primary" />
                 <h2 className="text-lg font-semibold text-ink">
                   1. Calendario Anual de Capacitaciones de SST ({selectedYear})
                 </h2>
@@ -600,7 +600,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
         <div className="space-y-4 lg:col-span-4">
           <SiteCorpCard className="rounded-2xl">
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                 <div>
                   <h3 className="text-base font-semibold text-ink">2. Carpetas por Cargo</h3>
                   <p className="text-xs text-muted-foreground">
@@ -665,11 +665,11 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                         <button
                           type="button"
                           onClick={() => setSelectedFolderId(folder.id)}
-                          className="flex-1 text-left"
+                          className="min-w-0 flex-1 text-left"
                         >
                           <div className="flex items-center gap-2">
-                            <Briefcase className="h-4 w-4 text-sitecorp-primary" />
-                            <span className="text-sm font-semibold text-ink">
+                            <Briefcase className="h-4 w-4 shrink-0 text-sitecorp-primary" />
+                            <span className="truncate text-sm font-semibold text-ink">
                               {displayJobName}
                             </span>
                           </div>
@@ -880,7 +880,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                                         </p>
                                       </div>
                                     </div>
-                                    <div className="flex items-center gap-1">
+                                    <div className="flex shrink-0 items-center gap-1">
                                       <button
                                         type="button"
                                         onClick={() => void handleDownloadDocument(doc)}
@@ -989,7 +989,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                 ))}
               </SiteCorpSelect>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1064,7 +1064,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                 />
               </div>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1120,7 +1120,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                 placeholder="Instructor, local o turno..."
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1258,7 +1258,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 {canManage ? (
                   <SiteCorpButton
                     type="button"
@@ -1276,7 +1276,7 @@ export const SstTrainingByJobSection: React.FC<SstTrainingByJobSectionProps> = (
                   <div />
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <SiteCorpButton
                     type="button"
                     variant="outline"

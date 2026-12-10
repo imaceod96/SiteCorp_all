@@ -81,14 +81,14 @@ const toneStyles: Record<NonNullable<KpiCardProps["tone"]>, string> = {
 const KpiCard: React.FC<KpiCardProps> = ({ title, value, subtitle, icon, tone = "primary" }) => (
   <SiteCorpCard className="rounded-2xl">
     <div className="flex items-start justify-between gap-3">
-      <div className="space-y-1">
+      <div className="min-w-0 space-y-1">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {title}
         </p>
-        <p className="text-3xl font-bold leading-none text-ink">{value}</p>
+        <p className="text-2xl font-bold leading-none text-ink sm:text-3xl">{value}</p>
         {subtitle && <p className="pt-1 text-xs text-muted-foreground">{subtitle}</p>}
       </div>
-      <div className={cn("rounded-xl p-2.5", toneStyles[tone])}>{icon}</div>
+      <div className={cn("shrink-0 rounded-xl p-2.5", toneStyles[tone])}>{icon}</div>
     </div>
   </SiteCorpCard>
 )
@@ -173,7 +173,7 @@ const DemographicReportCard: React.FC<DemographicReportCardProps> = ({
   if (loading) {
     return (
       <SiteCorpCard className="rounded-2xl">
-        <div className="p-4">
+        <div>
           <div className="h-5 w-1/3 animate-pulse rounded bg-muted" />
           <div className="mt-3 space-y-2">
             {[1, 2, 3].map((i) => (
@@ -192,48 +192,50 @@ const DemographicReportCard: React.FC<DemographicReportCardProps> = ({
 
   return (
     <SiteCorpCard className="rounded-2xl">
-      {title && (
-        <div className="border-b border-border px-4 pb-3">
-          <h3 className="text-base font-semibold text-ink">{title}</h3>
-          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-          {typeof total === "number" && total >= 0 && (
-            <p className="mt-1.5 text-sm font-medium text-muted-foreground">
-              {formatInt(total)} trabajador(es) activo(s) en el ámbito
+      <div className="space-y-4">
+        {title && (
+          <div className="border-b border-border pb-3">
+            <h3 className="text-base font-semibold text-ink">{title}</h3>
+            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+            {typeof total === "number" && total >= 0 && (
+              <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+                {formatInt(total)} trabajador(es) activo(s) en el ámbito
+              </p>
+            )}
+          </div>
+        )}
+        <div>
+          {slices && slices.length > 0 ? (
+            <div className="space-y-3">
+              {slices.map((slice) => {
+                const pct = max > 0 ? Math.round((slice.value / max) * 100) : 0
+                return (
+                  <div key={slice.key} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="truncate pr-3 text-ink" title={slice.label}>
+                        {slice.label}
+                      </span>
+                      <span className="shrink-0 font-semibold text-ink">{formatInt(slice.value)}</span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all",
+                          reportToneStyles[tone]
+                        )}
+                        style={{ width: `${Math.max(pct, 4)}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="py-4 text-sm text-muted-foreground">
+              No hay datos disponibles para este informe.
             </p>
           )}
         </div>
-      )}
-      <div className="p-4">
-        {slices && slices.length > 0 ? (
-          <div className="space-y-3">
-            {slices.map((slice) => {
-              const pct = max > 0 ? Math.round((slice.value / max) * 100) : 0
-              return (
-                <div key={slice.key} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="truncate pr-3 text-ink" title={slice.label}>
-                      {slice.label}
-                    </span>
-                    <span className="font-semibold text-ink">{formatInt(slice.value)}</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all",
-                        reportToneStyles[tone]
-                      )}
-                      style={{ width: `${Math.max(pct, 4)}%` }}
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-          <p className="py-4 text-sm text-muted-foreground">
-            No hay datos disponibles para este informe.
-          </p>
-        )}
       </div>
     </SiteCorpCard>
   )
@@ -363,7 +365,7 @@ const VistaGeneral: React.FC<VistaGeneralProps> = ({
         {/* CANDIDATOS */}
         {summary.permissions.candidates && (
           <SiteCorpCard title="Candidatos" className="rounded-2xl">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
               <div className="rounded-xl border border-border p-3">
                 <p className="text-xs text-muted-foreground">Totales</p>
                 <p className="text-2xl font-bold text-ink">
@@ -403,7 +405,7 @@ const VistaGeneral: React.FC<VistaGeneralProps> = ({
         {/* CONTRATOS — Total vigentes · Tiempo determinado · Tiempo indeterminado · Próximos a vencer */}
         {summary.permissions.contracts && (
           <SiteCorpCard title="Contratos vigentes" className="rounded-2xl">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-4">
               <div className="rounded-xl border border-border p-3">
                 <p className="text-xs text-muted-foreground">Total vigentes</p>
                 <p className="text-2xl font-bold text-ink">
@@ -664,7 +666,7 @@ const EntitySummary = () => {
 
       {/* Selector de ámbito (fuera de las pestañas: afecta a toda la vista) */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-xl border border-border bg-card p-1 shadow-sm">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-card p-1 shadow-sm">
           <button
             type="button"
             onClick={() => summary.setScope("self")}

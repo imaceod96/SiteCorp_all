@@ -22,15 +22,13 @@ const CandidateEdit = () => {
   }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
-      <CandidateForm
-        candidateId={candidateId}
-        entityId={entityId}
-        mode="edit"
-        onSuccess={handleSuccess}
-        onCancel={handleCancel}
-      />
-    </div>
+    <CandidateForm
+      candidateId={candidateId}
+      entityId={entityId}
+      mode="edit"
+      onSuccess={handleSuccess}
+      onCancel={handleCancel}
+    />
   )
 }
 

@@ -189,7 +189,7 @@ export const ContractualDocumentSection: React.FC<ContractualDocumentSectionProp
           </div>
 
           {!loading && !isCuadroContract && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {latest ? (
                 <SiteCorpStatusBadge status="success">Generado</SiteCorpStatusBadge>
               ) : jobStatus === "PENDIENTE" || jobStatus === "GENERANDO" || generating ? (
@@ -246,8 +246,8 @@ export const ContractualDocumentSection: React.FC<ContractualDocumentSectionProp
           </p>
         ) : latest ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs">
-            <div className="space-y-0.5">
-              <p className="font-medium text-ink">{latest.file_name}</p>
+            <div className="min-w-0 space-y-0.5">
+              <p className="break-all font-medium text-ink">{latest.file_name}</p>
               <p className="text-muted-foreground">
                 Generado el {formatGenerationMoment(latest.created_at)}
                 {latest.file_size != null
@@ -297,7 +297,7 @@ export const ContractualDocumentSection: React.FC<ContractualDocumentSectionProp
             )}
           </SiteCorpAlert>
         ) : jobStatus === "PENDIENTE" || jobStatus === "GENERANDO" ? (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-sitecorp-primary/30 bg-sitecorp-primary/5 px-3 py-2 text-xs text-sitecorp-primary">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sitecorp-primary/30 bg-sitecorp-primary/5 px-3 py-2 text-xs text-sitecorp-primary">
             <span className="flex items-center gap-2 font-medium">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Generando documento en la cola del servidor…
@@ -394,7 +394,7 @@ export const ContractualDocumentSection: React.FC<ContractualDocumentSectionProp
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"

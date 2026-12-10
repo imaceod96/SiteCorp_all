@@ -118,7 +118,7 @@ const CompanyClientInvitations = () => {
   ]
 
   const rows = invitations.map((inv) => ({
-    email: inv.email,
+    email: <span className="break-all">{inv.email}</span>,
     role_name: inv.role_name,
     status: (
           <SiteCorpStatusBadge

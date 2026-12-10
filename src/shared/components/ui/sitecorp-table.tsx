@@ -25,7 +25,7 @@ const SiteCorpTable = React.forwardRef<
         <TableHeader>
           <TableRow>
             {columns.map((col) => (
-              <TableHead key={col.accessor} className="text-ink font-semibold">
+              <TableHead key={col.accessor} className="whitespace-nowrap text-ink font-semibold">
                 {col.header}
               </TableHead>
             ))}

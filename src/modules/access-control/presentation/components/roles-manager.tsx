@@ -498,7 +498,7 @@ export const RolesManager = ({
         )}
 
         <Dialog open={dialogOpen} onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}>
-          <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto rounded-2xl">
+          <DialogContent className="max-h-[90dvh] sm:max-w-5xl overflow-y-auto rounded-2xl">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-xl">
                 <ShieldCheck className="h-5 w-5 text-sitecorp-primary" />
@@ -602,7 +602,7 @@ export const RolesManager = ({
               </div>
               )}
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <SiteCorpButton type="button" variant="outline" onClick={closeDialog} disabled={saving}>
                   Cancelar
                 </SiteCorpButton>
@@ -621,7 +621,7 @@ export const RolesManager = ({
             if (!open) setViewingRole(null)
           }}
         >
-          <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto rounded-2xl">
+          <DialogContent className="max-h-[90dvh] sm:max-w-3xl overflow-y-auto rounded-2xl">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-xl">
                 <ShieldCheck className="h-5 w-5 text-sitecorp-primary" />

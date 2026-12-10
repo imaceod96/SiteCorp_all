@@ -301,7 +301,7 @@ export const WorkerDocumentsTab: React.FC<WorkerDocumentsTabProps> = ({ workerId
 
       {/* Diálogo de carga */}
       <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle>Añadir documento</DialogTitle>
             <DialogDescription>
@@ -330,7 +330,7 @@ export const WorkerDocumentsTab: React.FC<WorkerDocumentsTabProps> = ({ workerId
                 id="worker-doc-file"
                 accept={DOCUMENT_ACCEPT_ATTR}
                 onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-sitecorp-primary file:px-4 file:py-1 file:text-white hover:file:bg-sitecorp-primary-dark"
+                className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs sm:px-3 sm:text-sm text-ink file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-sitecorp-primary file:px-2.5 sm:file:px-4 file:py-1 file:text-xs sm:file:text-sm file:text-white hover:file:bg-sitecorp-primary-dark"
               />
               <p className="text-xs text-muted-foreground">
                 Formatos permitidos: PDF, DOC, DOCX, JPG, JPEG, PNG (máx. 10 MB).
@@ -347,7 +347,7 @@ export const WorkerDocumentsTab: React.FC<WorkerDocumentsTabProps> = ({ workerId
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"

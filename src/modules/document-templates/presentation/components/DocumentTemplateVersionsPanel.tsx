@@ -100,7 +100,7 @@ const DocumentTemplateVersionsPanel = ({
                     <p className="mt-1 text-xs text-muted-foreground">
                       {templateVersionPeriodLabel(version)}
                     </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-1 break-words text-xs text-muted-foreground">
                       Original: {version.original_file_name || "sin archivo"}
                       {version.original_file_name && version.original_file_format
                         ? ` (${formatShortLabel(version.original_file_format)})`

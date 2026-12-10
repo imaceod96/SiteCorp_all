@@ -134,7 +134,7 @@ export const ResponsiveAppShell = React.forwardRef<HTMLDivElement, ResponsiveApp
                     onClick={collapseSidebar}
                     aria-label="Contraer menú lateral"
                     title="Contraer menú"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <PanelLeftClose className="h-4 w-4" />
                   </button>
@@ -165,7 +165,7 @@ export const ResponsiveAppShell = React.forwardRef<HTMLDivElement, ResponsiveApp
         </aside>
 
         {/* Área de trabajo principal */}
-        <main className="ml-14 md:ml-64 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-sitecorp-background">
+        <main className="ml-14 md:ml-64 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-sitecorp-background pb-[env(safe-area-inset-bottom)]">
           {children}
         </main>
       </div>

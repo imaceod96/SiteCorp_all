@@ -170,7 +170,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{entry.worker_name_snapshot}</DialogTitle>
           <DialogDescription>
@@ -183,7 +183,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
           {error && <SiteCorpAlert type="danger">{error}</SiteCorpAlert>}
 
           {/* Datos base del trabajador */}
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3.5 text-sm sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-muted/30 p-3.5 text-sm min-[420px]:grid-cols-2 sm:grid-cols-3">
             <div>
               <div className="text-xs text-muted-foreground">Grupo escala</div>
               <div className="font-medium text-ink">
@@ -255,7 +255,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                         {h.holiday_name_snapshot}
                       </span>
                       {worked && !readOnly ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Label
                             htmlFor={`holiday-hours-${h.id}`}
                             className="text-xs text-muted-foreground"
@@ -311,7 +311,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                     : "border-border bg-background hover:bg-muted/40"
                 } ${readOnly ? "cursor-not-allowed opacity-60" : ""}`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ink">Sí trabajó el día feriado</span>
                   <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
                     Pago doble (2×) + Antigüedad doble (2×)
@@ -334,7 +334,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                     : "border-border bg-background hover:bg-muted/40"
                 } ${readOnly ? "cursor-not-allowed opacity-60" : ""}`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ink">No trabajó, pero sí se le paga</span>
                   <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
                     Normal sencillo (1×) · Sin antigüedad
@@ -357,7 +357,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                     : "border-border bg-background hover:bg-muted/40"
                 } ${readOnly ? "cursor-not-allowed opacity-60" : ""}`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-ink">No se le va a pagar</span>
                   <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800 dark:bg-red-900/40 dark:text-red-300">
                     Quitar de la prenómina
@@ -374,7 +374,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
           {/* Previsualización del cálculo */}
           <div className="rounded-xl border-2 border-sitecorp-primary/25 bg-sitecorp-primary/5 p-3.5 text-sm">
             {selectedChoice === "NOT_PAID_REMOVE" ? (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-sitecorp-danger">
                   Trabajador no pagado: se quitará de esta prenómina al guardar
                 </span>
@@ -383,7 +383,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                 </span>
               </div>
             ) : !preview.includedInExcel ? (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-muted-foreground">
                   0.00 horas laborables en los feriados según horario del puesto
                 </span>
@@ -392,7 +392,7 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                 </span>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-4">
                 <div>
                   <div className="text-xs text-muted-foreground">Horas pagadas</div>
                   <div className="font-semibold text-ink">{formatHours(preview.payableHours)} h</div>

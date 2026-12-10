@@ -453,7 +453,7 @@ const EntitySettingsWorkContents: React.FC = () => {
             <div
               role="group"
               aria-label="Filtrar por estado"
-              className="inline-flex items-center gap-1 rounded-lg bg-muted p-1"
+              className="flex w-full sm:w-auto flex-wrap items-center gap-1 rounded-lg bg-muted p-1"
             >
               {(
                 [
@@ -466,7 +466,7 @@ const EntitySettingsWorkContents: React.FC = () => {
                   key={tab.key}
                   type="button"
                   onClick={() => setStatusFilter(tab.key)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  className={`flex-1 sm:flex-none rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     statusFilter === tab.key
                       ? "bg-card text-ink shadow-sm"
                       : "text-muted-foreground hover:text-ink"
@@ -528,7 +528,7 @@ const EntitySettingsWorkContents: React.FC = () => {
             </div>
           ) : (
             <div className="w-full min-w-0 overflow-x-auto">
-              <Table>
+              <Table className="min-w-[820px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="min-w-[220px]">Nombre de la función</TableHead>
@@ -594,7 +594,7 @@ const EntitySettingsWorkContents: React.FC = () => {
                               type="button"
                               onClick={() => openEditDialog(item)}
                               title="Editar funciones"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
@@ -602,7 +602,7 @@ const EntitySettingsWorkContents: React.FC = () => {
                               type="button"
                               onClick={() => void handleToggleActive(item)}
                               title={item.is_active ? "Desactivar" : "Reactivar"}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-ink"
                             >
                               <Power className="h-4 w-4" />
                             </button>
@@ -611,7 +611,7 @@ const EntitySettingsWorkContents: React.FC = () => {
                                 type="button"
                                 onClick={() => setDeletingItem(item)}
                                 title="Eliminar definitivamente"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -630,7 +630,7 @@ const EntitySettingsWorkContents: React.FC = () => {
 
       {/* Diálogo Crear / Editar */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] sm:max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {editingItem
@@ -720,7 +720,7 @@ const EntitySettingsWorkContents: React.FC = () => {
 
       {/* Diálogo Ver completo */}
       <Dialog open={!!viewingItem} onOpenChange={(open) => !open && setViewingItem(null)}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[85dvh] sm:max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{viewingItem?.name}</DialogTitle>
             <DialogDescription>

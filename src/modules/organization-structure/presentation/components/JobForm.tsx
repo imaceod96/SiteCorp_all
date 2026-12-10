@@ -493,7 +493,7 @@ export const JobForm: React.FC<JobFormProps> = ({
         {/* Salario derivado: nunca se escribe manualmente desde el cargo */}
                 {salaryVigente && (
                   <div className="rounded-lg border border-border bg-muted/30 p-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted-foreground">Salario actual</p>
                       <SiteCorpStatusBadge status="info">Calculado automáticamente</SiteCorpStatusBadge>
                     </div>
@@ -535,7 +535,7 @@ export const JobForm: React.FC<JobFormProps> = ({
                         onCheckedChange={(checked) => setClaDayEnabled(!!checked)}
                       />
                       {claDayEnabled && (
-                        <div className="space-y-2 pl-6">
+                        <div className="space-y-2 pl-0 sm:pl-6">
                           <Label htmlFor="job-cla-day-rate">Pago por hora diurna (CUP/h)</Label>
                           <SiteCorpInput
                             id="job-cla-day-rate"
@@ -558,7 +558,7 @@ export const JobForm: React.FC<JobFormProps> = ({
                         onCheckedChange={(checked) => setClaNightEnabled(!!checked)}
                       />
                       {claNightEnabled && (
-                        <div className="space-y-4 pl-6">
+                        <div className="space-y-4 pl-0 sm:pl-6">
                           <div className="space-y-2">
                             <p className="text-xs font-medium text-ink">Tramo nocturno 1</p>
                             <div className="grid gap-3 sm:grid-cols-3">
@@ -675,7 +675,7 @@ export const JobForm: React.FC<JobFormProps> = ({
                               </div>
                             </div>
 
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <SiteCorpButton variant="outline" type="button" onClick={onCancel}>
           Cancelar
         </SiteCorpButton>

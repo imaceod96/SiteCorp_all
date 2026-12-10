@@ -517,7 +517,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
             })}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
             <div className="space-y-1">
               <Label htmlFor="schedule-start" className="text-xs">
                 Desde
@@ -527,7 +527,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                 type="time"
                 value={draftStart}
                 onChange={(e) => setDraftStart(e.target.value)}
-                className="w-[120px]"
+                className="w-full sm:w-[120px]"
               />
             </div>
             <div className="space-y-1">
@@ -539,10 +539,10 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                 type="time"
                 value={draftEnd}
                 onChange={(e) => setDraftEnd(e.target.value)}
-                className="w-[120px]"
+                className="w-full sm:w-[120px]"
               />
             </div>
-            <SiteCorpButton type="button" variant="outline" onClick={handleAddSegments}>
+            <SiteCorpButton type="button" variant="outline" onClick={handleAddSegments} className="col-span-2 sm:col-span-1">
               <Plus className="mr-2 h-4 w-4" /> Añadir horario
             </SiteCorpButton>
           </div>
@@ -561,10 +561,10 @@ export const PositionForm: React.FC<PositionFormProps> = ({
             {sortedSegments.map((segment) => (
               <li
                 key={`${segment.day_of_week}-${segment.start_time}-${segment.end_time}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2"
               >
-                <span className="flex items-center gap-2 text-sm text-ink">
-                  <CalendarClock className="h-4 w-4 text-muted-foreground" />
+                <span className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                  <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="font-medium">{weekDayLabel(segment.day_of_week)}</span>
                   <span className="text-muted-foreground">
                     {formatTime(segment.start_time)}–{formatTime(segment.end_time)}
@@ -659,7 +659,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         </div>
       )}
 
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <SiteCorpButton variant="outline" type="button" onClick={onCancel}>
           Cancelar
         </SiteCorpButton>

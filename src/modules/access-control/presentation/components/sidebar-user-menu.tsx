@@ -81,7 +81,7 @@ export function SidebarUserMenu({ accountPath = null, compact = false, className
           aria-label={displayName}
           className={cn(
             "flex items-center rounded-lg text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
-            compact ? "mx-auto h-10 w-10 justify-center p-0" : "w-full gap-3 px-2 py-2",
+            compact ? "mx-auto h-11 w-11 justify-center p-0" : "w-full gap-3 px-2 py-2",
             className,
           )}
         >
@@ -109,7 +109,7 @@ export function SidebarUserMenu({ accountPath = null, compact = false, className
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="start" side={compact ? "right" : "top"} className="w-60">
+      <DropdownMenuContent align="start" side={compact ? "right" : "top"} className="w-60 max-w-[calc(100vw-1.5rem)]">
         <DropdownMenuLabel className="min-w-0">
           <span className="block truncate text-sm font-medium">{displayName}</span>
           {email ? <span className="block truncate text-xs font-normal text-muted-foreground">{email}</span> : null}

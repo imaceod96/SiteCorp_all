@@ -152,7 +152,7 @@ const DocumentTemplateVariablesPanel = ({ templateTypeCode, usedVariables }: Pro
                           <div className="flex flex-wrap items-center gap-2">
                             <Braces className="h-3.5 w-3.5 text-sitecorp-primary" />
                             <span className="text-sm font-medium text-ink">{definition.label}</span>
-                            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-ink">
+                            <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-ink">
                               {templatePlaceholder(definition.key)}
                             </code>
                             {occurrences !== undefined && (
@@ -171,6 +171,7 @@ const DocumentTemplateVariablesPanel = ({ templateTypeCode, usedVariables }: Pro
                         <SiteCorpButton
                           size="sm"
                           variant="outline"
+                          className="shrink-0 self-start sm:self-auto"
                           onClick={() => handleCopy(definition.key)}
                         >
                           <Copy className="mr-1 h-3.5 w-3.5" />

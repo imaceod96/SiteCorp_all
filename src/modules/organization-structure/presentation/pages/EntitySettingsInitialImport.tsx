@@ -264,13 +264,13 @@ const EntitySettingsInitialImport = () => {
 
       <SiteCorpCard className="rounded-2xl">
         <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-          <div className="rounded-2xl bg-sitecorp-primary/5 p-5">
+          <div className="rounded-2xl bg-sitecorp-primary/5 p-4 sm:p-5">
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-sitecorp-primary"><FileSpreadsheet className="h-5 w-5" /></div>
             <h2 className="text-lg font-semibold text-slate-900">1. Descarga la plantilla</h2>
             <p className="mt-1 text-sm text-slate-700">Plantilla oficial con listas de los catálogos (sexo, estado civil, color de piel y nivel educacional). La fecha de nacimiento no se solicita: se deriva de la identificación cuando es posible.</p>
             {allowed && <Button className="mt-4" onClick={handleDownload} disabled={busy}><Download className="mr-2 h-4 w-4" />Descargar plantilla Excel</Button>}
           </div>
-          <div className="rounded-2xl border border-dashed border-slate-300 p-5">
+          <div className="rounded-2xl border border-dashed border-slate-300 p-4 sm:p-5">
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-sitecorp-success/10 text-sitecorp-success"><Upload className="h-5 w-5" /></div>
             <h2 className="text-lg font-semibold text-slate-900">2. Cargar y validar archivo</h2>
             <p className="mt-1 text-sm text-slate-600">Archivo .xlsx, máximo 10 MB. Validar solo analiza el archivo: no crea trabajadores.</p>
@@ -346,7 +346,7 @@ const EntitySettingsInitialImport = () => {
             ? <SiteCorpAlert type="danger">Corrige los errores antes de iniciar la migración. El lote no se ejecutará.</SiteCorpAlert>
             : incompleteCount > 0 && <SiteCorpAlert type="warning">{incompleteCount} trabajadores tienen información pendiente de completar.</SiteCorpAlert>}
           <div className="mt-4 w-full min-w-0 overflow-x-auto rounded-xl border">
-            <Table>
+            <Table className="min-w-[680px]">
               <TableHeader><TableRow><TableHead>Fila</TableHead><TableHead>Identificación</TableHead><TableHead>Trabajador</TableHead><TableHead>Nacimiento</TableHead><TableHead>Incorporación</TableHead><TableHead>Estado y detalle</TableHead></TableRow></TableHeader>
               <TableBody>{preview.map((item, index) => {
                 const row = (rows[index] || {}) as MigrationRow
@@ -371,7 +371,7 @@ const EntitySettingsInitialImport = () => {
       <SiteCorpCard className="rounded-2xl">
         <h2 className="text-lg font-semibold text-slate-900">Historial de lotes</h2>
         <p className="mb-4 text-sm text-slate-600">Los registros provienen de los trabajadores creados por cada lote de migración.</p>
-        {history.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay lotes importados.</p> : <div className="w-full min-w-0 overflow-x-auto rounded-xl border"><Table><TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>Lote</TableHead><TableHead>Total</TableHead><TableHead>Vinculados</TableHead><TableHead>Pendientes</TableHead><TableHead>Estado</TableHead></TableRow></TableHeader><TableBody>{history.map((batch) => <TableRow key={batch.batchId}><TableCell>{batch.migratedAt ? new Date(batch.migratedAt).toLocaleString("es-CU") : "—"}</TableCell><TableCell className="font-mono text-xs">{batch.batchId}</TableCell><TableCell>{batch.total}</TableCell><TableCell>{batch.linked}</TableCell><TableCell>{batch.pending}</TableCell><TableCell><Badge variant="secondary">Importado</Badge></TableCell></TableRow>)}</TableBody></Table></div>}
+        {history.length === 0 ? <p className="text-sm text-slate-500">Todavía no hay lotes importados.</p> : <div className="w-full min-w-0 overflow-x-auto rounded-xl border"><Table className="min-w-[600px]"><TableHeader><TableRow><TableHead>Fecha</TableHead><TableHead>Lote</TableHead><TableHead>Total</TableHead><TableHead>Vinculados</TableHead><TableHead>Pendientes</TableHead><TableHead>Estado</TableHead></TableRow></TableHeader><TableBody>{history.map((batch) => <TableRow key={batch.batchId}><TableCell>{batch.migratedAt ? new Date(batch.migratedAt).toLocaleString("es-CU") : "—"}</TableCell><TableCell className="font-mono text-xs">{batch.batchId}</TableCell><TableCell>{batch.total}</TableCell><TableCell>{batch.linked}</TableCell><TableCell>{batch.pending}</TableCell><TableCell><Badge variant="secondary">Importado</Badge></TableCell></TableRow>)}</TableBody></Table></div>}
       </SiteCorpCard>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -394,7 +394,7 @@ const EntitySettingsInitialImport = () => {
       </Dialog>
 
       <Dialog open={individualOpen} onOpenChange={setIndividualOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Migración individual</DialogTitle>
             <DialogDescription>Crea un trabajador histórico directamente. Queda sin puesto y sin documentos; podrá vincularlo a la plantilla después.</DialogDescription>

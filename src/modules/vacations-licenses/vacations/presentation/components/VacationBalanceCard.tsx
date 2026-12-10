@@ -53,7 +53,7 @@ const VacationBalanceCard = ({ summary }: { summary: VacationSummary }) => {
             {formatVacationDays(summary.balance)}
             <span className="ml-1 text-base font-medium text-muted-foreground">días</span>
           </p>
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <SiteCorpStatusBadge status={statusTone[summary.status]}>
               {VACATION_STATUS_LABELS[summary.status]}
             </SiteCorpStatusBadge>
@@ -65,7 +65,7 @@ const VacationBalanceCard = ({ summary }: { summary: VacationSummary }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
           {stats.map((stat) => (
             <div key={stat.label} className="rounded-xl border border-border p-3">
               <div className="flex items-center gap-2 text-muted-foreground">

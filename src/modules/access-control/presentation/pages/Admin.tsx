@@ -102,20 +102,20 @@ const Admin = () => {
       />
 
       {capabilities.canViewClients && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <SiteCorpCard title="Total de clientes">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-3xl font-bold text-ink">{loading ? "—" : metrics.total}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-2xl sm:text-3xl font-bold text-ink">{loading ? "—" : metrics.total}</p>
                 <p className="text-sm text-muted-foreground">Clientes registrados</p>
               </div>
-              <Building2 className="h-8 w-8 text-sitecorp-primary" />
+              <Building2 className="h-8 w-8 shrink-0 text-sitecorp-primary" />
             </div>
           </SiteCorpCard>
           <SiteCorpCard title="Clientes activos">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-3xl font-bold text-sitecorp-success">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-2xl sm:text-3xl font-bold text-sitecorp-success">
                   {loading ? "—" : metrics.active}
                 </p>
                 <p className="text-sm text-muted-foreground">Clientes activos</p>
@@ -123,10 +123,10 @@ const Admin = () => {
               <SiteCorpStatusBadge status="success">Activo</SiteCorpStatusBadge>
             </div>
           </SiteCorpCard>
-          <SiteCorpCard title="Clientes inactivos">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-3xl font-bold text-sitecorp-warning">
+          <SiteCorpCard title="Clientes inactivos" className="sm:col-span-2 lg:col-span-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-2xl sm:text-3xl font-bold text-sitecorp-warning">
                   {loading ? "—" : metrics.inactive}
                 </p>
                 <p className="text-sm text-muted-foreground">Clientes inactivos</p>
@@ -144,12 +144,12 @@ const Admin = () => {
               {quickActions.map((action) => (
                 <SiteCorpButton
                   key={action.path}
-                  className="w-full justify-start"
+                  className="h-auto min-h-10 w-full justify-start whitespace-normal text-left"
                   variant="outline"
                   onClick={() => navigate(action.path)}
                 >
                   {action.icon}
-                  {action.label}
+                  <span className="min-w-0 break-words">{action.label}</span>
                 </SiteCorpButton>
               ))}
             </div>

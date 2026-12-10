@@ -530,7 +530,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
         <SiteCorpCard className="border-sitecorp-warning/40 bg-sitecorp-warning/5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-sitecorp-warning/15 p-2.5 text-sitecorp-warning">
+              <div className="shrink-0 rounded-xl bg-sitecorp-warning/15 p-2.5 text-sitecorp-warning">
                 <BellRing className="h-5 w-5" />
               </div>
               <div className="space-y-1">
@@ -581,7 +581,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
         <SiteCorpCard className="border-sitecorp-secondary-orange/40 bg-sitecorp-secondary-orange/5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-sitecorp-secondary-orange/15 p-2.5 text-sitecorp-secondary-orange">
+              <div className="shrink-0 rounded-xl bg-sitecorp-secondary-orange/15 p-2.5 text-sitecorp-secondary-orange">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div className="space-y-1">
@@ -690,18 +690,18 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
           </div>
 
           {/* Resumen de ubicación organizativa y filtro de origen */}
-          <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3.5 sm:grid-cols-4">
+          <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <p className="text-xs text-muted-foreground">Área actual</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-ink">
-                <Building2 className="h-3.5 w-3.5 text-sitecorp-primary" />
+                <Building2 className="h-3.5 w-3.5 shrink-0 text-sitecorp-primary" />
                 {currentAreaName || "Sin área asignada"}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Cargo actual (SST)</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-ink">
-                <Briefcase className="h-3.5 w-3.5 text-sitecorp-secondary-orange" />
+                <Briefcase className="h-3.5 w-3.5 shrink-0 text-sitecorp-secondary-orange" />
                 {currentJobName || currentPositionName || "Sin cargo asignado"}
               </p>
             </div>
@@ -711,7 +711,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
                 {profileData.records.length} general · {sstProfile.sstTrainingRecords.length} SST
               </p>
             </div>
-            <div className="flex items-center justify-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-start gap-1.5 lg:justify-end">
               {(["ALL", "GENERAL", "SST"] as TrainingOriginFilter[]).map((key) => (
                 <button
                   key={key}
@@ -746,17 +746,17 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full border-collapse text-left text-sm">
+            <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-border">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-3">Tema de capacitación</th>
-                    <th className="px-4 py-3">Ámbito</th>
-                    <th className="px-4 py-3">Área / Cargo (snapshot)</th>
-                    <th className="px-4 py-3">Fecha</th>
-                    <th className="px-4 py-3">Tipo de sesión</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3">Observaciones</th>
+                    <th className="whitespace-nowrap px-4 py-3">Tema de capacitación</th>
+                    <th className="whitespace-nowrap px-4 py-3">Ámbito</th>
+                    <th className="whitespace-nowrap px-4 py-3">Área / Cargo (snapshot)</th>
+                    <th className="whitespace-nowrap px-4 py-3">Fecha</th>
+                    <th className="whitespace-nowrap px-4 py-3">Tipo de sesión</th>
+                    <th className="whitespace-nowrap px-4 py-3">Estado</th>
+                    <th className="whitespace-nowrap px-4 py-3">Observaciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-white">
@@ -874,15 +874,15 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full border-collapse text-left text-xs">
+              <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-border">
+                <table className="w-full min-w-[520px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 font-semibold uppercase text-muted-foreground">
-                      <th className="px-3 py-2.5">EPP</th>
-                      <th className="px-3 py-2.5">Fecha</th>
-                      <th className="px-3 py-2.5">Cant.</th>
-                      <th className="px-3 py-2.5">Estado</th>
-                      <th className="px-3 py-2.5">Conformidad</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">EPP</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">Fecha</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">Cant.</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">Estado</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">Conformidad</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border bg-white">
@@ -1084,7 +1084,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1172,7 +1172,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1298,7 +1298,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1401,7 +1401,7 @@ export const WorkerAdditionalInfoTab: React.FC<WorkerAdditionalInfoTabProps> = (
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"

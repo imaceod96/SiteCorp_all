@@ -233,7 +233,7 @@ export const AddendumDetailDialog: React.FC<AddendumDetailDialogProps> = ({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[720px]">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
               {numberLabel}
@@ -491,7 +491,7 @@ export const AddendumDetailDialog: React.FC<AddendumDetailDialogProps> = ({
             Cancelar el anexo no revierte el cambio laboral realizado. Si el cambio ya se ejecutó,
             seguirá vigente en la asignación y en el salario actual.
           </SiteCorpAlert>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               variant="outline"
               type="button"

@@ -319,7 +319,7 @@ const AdminSettingsSalaryScale = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       {group.current_value ? (
-                        <div className="text-right">
+                        <div className="text-left sm:text-right">
                           <p className="text-sm font-medium text-ink">
                             {group.current_value.amount.toLocaleString("es-CU", { minimumFractionDigits: 2 })} {group.current_value.currency_code}
                           </p>
@@ -436,15 +436,16 @@ const SalaryHistoryModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div className="relative w-full max-w-2xl max-h-[90dvh] overflow-y-auto">
         <div className="rounded-xl border border-border bg-white p-4 sm:p-6 shadow-lg">
-          <div className="flex justify-between items-start mb-4">
-            <h2 className="text-xl font-bold text-ink">
+          <div className="flex items-start justify-between gap-2 mb-4">
+            <h2 className="text-lg sm:text-xl font-bold text-ink">
               Historial salarial
             </h2>
             <button 
               onClick={() => onOpenChange(false)}
-              className="rounded-md p-1.5 hover:bg-muted/50"
+              className="rounded-md p-2 hover:bg-muted/50 shrink-0"
+              aria-label="Cerrar historial salarial"
             >
               <XIcon className="h-4 w-4 text-muted-foreground hover:text-ink" />
             </button>
@@ -453,7 +454,7 @@ const SalaryHistoryModal = ({
           {groupId && (
             <div className="space-y-4">
               <div className="border-t border-border pt-4">
-                <h3 className="text-lg font-semibold text-ink mb-2">
+                <h3 className="text-base sm:text-lg font-semibold text-ink mb-2">
                   {groupLabel || `Grupo ${groupId}`}
                 </h3>
                 
@@ -468,8 +469,8 @@ const SalaryHistoryModal = ({
                 ) : (
                   <div className="space-y-3">
                     {historyData.map((value) => (
-                      <div key={value.id} className="rounded-lg border border-border bg-muted/50 p-4">
-                        <div className="grid gap-3 md:grid-cols-4 items-start">
+                      <div key={value.id} className="rounded-lg border border-border bg-muted/50 p-3.5 sm:p-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 items-start">
                           <div className="space-y-1">
                             <p className="text-sm font-medium text-ink">
                               {value.amount.toLocaleString("es-CU", { minimumFractionDigits: 2 })} {value.currency_code}

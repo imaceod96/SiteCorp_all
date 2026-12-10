@@ -521,7 +521,7 @@ const CreateRepresentativePositionDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl">
+      <DialogContent className="sm:max-w-lg rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-sitecorp-primary" />
@@ -638,7 +638,7 @@ const ChangeRepresentativeDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl">
+      <DialogContent className="sm:max-w-lg rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Replace className="h-5 w-5 text-sitecorp-primary" />
@@ -763,7 +763,7 @@ const RepresentativeHistoryDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-sitecorp-primary" />
@@ -787,10 +787,10 @@ const RepresentativeHistoryDialog = ({
             {history.map((row) => (
               <div
                 key={row.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3"
+                className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-xl border border-border bg-muted/30 p-3"
               >
-                <div>
-                  <p className="text-sm font-medium text-ink">{row.person_name}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink break-words">{row.person_name}</p>
                   <p className="text-xs text-muted-foreground">
                     {representativePeriodLabel(row.effective_from, row.effective_to)}
                   </p>
@@ -860,7 +860,7 @@ const EditRepresentativePositionDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl">
+      <DialogContent className="sm:max-w-lg rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-sitecorp-primary" />

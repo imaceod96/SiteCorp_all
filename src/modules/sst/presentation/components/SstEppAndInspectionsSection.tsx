@@ -308,8 +308,8 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
         <div className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
             <div>
-              <div className="flex items-center gap-2">
-                <HardHat className="h-5 w-5 text-sitecorp-primary" />
+              <div className="flex items-start gap-2">
+                <HardHat className="mt-0.5 h-5 w-5 shrink-0 text-sitecorp-primary" />
                 <h2 className="text-lg font-semibold text-ink">
                   5. Equipos de Protección Personal (EPP) — Catálogo, Cargos y Entregas
                 </h2>
@@ -370,9 +370,9 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-lg border border-border bg-white px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs"
                       >
-                        <div>
+                        <div className="min-w-0">
                           <p className="font-semibold text-ink">{item.name}</p>
                           <p className="text-muted-foreground">
                             Vida útil ref.: {item.default_lifespan_days} días
@@ -401,9 +401,9 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                   {state.jobEppRequirements.map((req) => (
                     <div
                       key={req.id}
-                      className="flex items-center justify-between rounded-lg border border-border bg-white px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2 text-xs"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-semibold text-ink">{req.epp_name_snapshot}</p>
                         <p className="text-muted-foreground">
                           Cargo: {jobMap.get(req.job_id) || req.job_name_snapshot || "—"}
@@ -439,12 +439,12 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                 <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      <th className="px-4 py-3">Trabajador</th>
-                      <th className="px-4 py-3">Cargo</th>
-                      <th className="px-4 py-3">Equipo entregado</th>
-                      <th className="px-4 py-3">Entrega / Reposición</th>
-                      <th className="px-4 py-3">Constancia</th>
-                      <th className="px-4 py-3">Estado</th>
+                      <th className="whitespace-nowrap px-4 py-3">Trabajador</th>
+                      <th className="whitespace-nowrap px-4 py-3">Cargo</th>
+                      <th className="whitespace-nowrap px-4 py-3">Equipo entregado</th>
+                      <th className="whitespace-nowrap px-4 py-3">Entrega / Reposición</th>
+                      <th className="whitespace-nowrap px-4 py-3">Constancia</th>
+                      <th className="whitespace-nowrap px-4 py-3">Estado</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border bg-white">
@@ -546,7 +546,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                     className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-white p-4 shadow-xs"
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold text-ink tabular-nums">
                           {formatIsoDateToDisplay(insp.scheduled_date)} • {insp.inspection_type}
                         </span>
@@ -581,9 +581,9 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                           {findings.map((f) => (
                             <div
                               key={f.id}
-                              className="flex items-center justify-between rounded bg-muted/30 px-2 py-1 text-xs"
+                              className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/30 px-2 py-1 text-xs"
                             >
-                              <span className="truncate">{f.item_checked}</span>
+                              <span className="min-w-0 truncate">{f.item_checked}</span>
                               {f.conforms ? (
                                 <span className="text-sitecorp-success">Conforme</span>
                               ) : (
@@ -665,7 +665,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -731,7 +731,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                 onChange={(e) => setReqRenewalMonths(e.target.value)}
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -861,7 +861,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
               Confirmación de recibido firmada por el trabajador
             </label>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -953,7 +953,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
                 </SiteCorpSelect>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"
@@ -1049,7 +1049,7 @@ export const SstEppAndInspectionsSection: React.FC<SstEppAndInspectionsSectionPr
               </>
             )}
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <SiteCorpButton
                 type="button"
                 variant="outline"

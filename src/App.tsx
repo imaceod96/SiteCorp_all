@@ -89,8 +89,8 @@ class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-sitecorp-background p-6">
-          <div className="w-full max-w-lg rounded-2xl border border-sitecorp-danger/30 bg-white p-6 shadow-sm">
+        <div className="min-h-dvh flex items-center justify-center bg-sitecorp-background p-4 sm:p-6">
+          <div className="w-full max-w-lg rounded-2xl border border-sitecorp-danger/30 bg-white p-4 sm:p-6 shadow-sm">
             <p className="text-sm font-semibold text-sitecorp-danger">Error de la aplicación</p>
             <p className="mt-2 text-sm text-ink">
               SiteCorp no pudo renderizar la interfaz. Recarga la página para continuar.
@@ -115,16 +115,16 @@ class AppErrorBoundary extends React.Component<
 }
 
 const LoadingScreen = () => (
-  <div className="flex min-h-screen w-full items-center justify-center bg-white">
+  <div className="flex min-h-dvh w-full items-center justify-center bg-white p-4">
     <div
       role="status"
       aria-live="polite"
-      className="flex flex-col items-center gap-6 px-6 text-center"
+      className="flex flex-col items-center gap-6 px-4 sm:px-6 text-center"
     >
       <SiteCorpBrand
         variant="full"
         size="lg"
-        className="w-full max-w-[280px] sm:max-w-[420px]"
+        className="w-full max-w-[260px] sm:max-w-[420px]"
         alt="SiteCorp"
       />
       <span
@@ -137,12 +137,12 @@ const LoadingScreen = () => (
 )
 
 const IdentityErrorScreen = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="flex min-h-screen w-full items-center justify-center bg-white">
-    <div role="alert" className="w-full max-w-md px-6 text-center">
+  <div className="flex min-h-dvh w-full items-center justify-center bg-white p-4">
+    <div role="alert" className="w-full max-w-md px-4 sm:px-6 text-center">
       <SiteCorpBrand
         variant="full"
         size="md"
-        className="mx-auto w-full max-w-[240px]"
+        className="mx-auto w-full max-w-[220px] sm:max-w-[240px]"
         alt="SiteCorp"
       />
       <p className="mt-6 text-sm font-semibold text-ink">No se pudo verificar tu identidad</p>
@@ -168,12 +168,12 @@ const PasswordRequirementErrorScreen = ({
   onRetry: () => void
   onLogout: () => void
 }) => (
-  <div className="flex min-h-screen w-full items-center justify-center bg-white">
-    <div role="alert" className="w-full max-w-md px-6 text-center">
+  <div className="flex min-h-dvh w-full items-center justify-center bg-white p-4">
+    <div role="alert" className="w-full max-w-md px-4 sm:px-6 text-center">
       <SiteCorpBrand
         variant="full"
         size="md"
-        className="mx-auto w-full max-w-[240px]"
+        className="mx-auto w-full max-w-[220px] sm:max-w-[240px]"
         alt="SiteCorp"
       />
       <p className="mt-6 text-sm font-semibold text-ink">No se pudo verificar tu acceso</p>
@@ -181,7 +181,7 @@ const PasswordRequirementErrorScreen = ({
         No pudimos comprobar el estado de tu contraseña. Por seguridad no se concede acceso
         hasta verificarlo. Comprueba tu conexión e inténtalo de nuevo.
       </p>
-      <div className="mt-6 flex items-center justify-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <SiteCorpButton onClick={onRetry}>Reintentar</SiteCorpButton>
         <SiteCorpButton variant="outline" onClick={onLogout}>
           Cerrar sesión

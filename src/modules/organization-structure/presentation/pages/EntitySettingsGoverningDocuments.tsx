@@ -356,7 +356,7 @@ const EntitySettingsGoverningDocuments = () => {
                 accept={DOCUMENT_ACCEPT_ATTR}
                 disabled={saving}
                 onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-sitecorp-primary file:px-4 file:py-1 file:text-white hover:file:bg-sitecorp-primary-dark"
+                className="w-full max-w-full rounded-md border border-border bg-background px-2.5 sm:px-3 py-2 text-xs sm:text-sm text-ink file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-sitecorp-primary file:px-2.5 sm:file:px-4 file:py-1 file:text-xs sm:file:text-sm file:text-white hover:file:bg-sitecorp-primary-dark"
               />
               <p className="text-xs text-muted-foreground">
                 Formatos permitidos: PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG, GIF (máx. 10 MB).
@@ -365,7 +365,7 @@ const EntitySettingsGoverningDocuments = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton type="button" variant="outline" onClick={closeDialog} disabled={saving}>
               Cancelar
             </SiteCorpButton>

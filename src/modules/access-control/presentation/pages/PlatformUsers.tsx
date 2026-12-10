@@ -534,13 +534,14 @@ const PlatformUsers = () => {
               </>
             )}
 
-            <div className="flex flex-wrap items-center gap-3">
-              <SiteCorpButton type="submit" className="w-full justify-center">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+              <SiteCorpButton type="submit" className="w-full sm:w-auto justify-center">
                 {editingUser ? "Guardar cambios" : "Crear usuario de plataforma"}
               </SiteCorpButton>
               <SiteCorpButton
                 type="button"
                 variant="outline"
+                className="w-full sm:w-auto justify-center"
                 onClick={() => {
                   setEditingUser(null)
                   setShowCreateForm(false)
@@ -590,12 +591,12 @@ const PlatformUsers = () => {
                 )}
               </SiteCorpButton>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground break-words">
               Usuario: {createdUser.username} · Email: {createdUser.email}
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <SiteCorpButton type="button" onClick={closeCreatedUser}>
               Entendido, cerrar
             </SiteCorpButton>
@@ -633,7 +634,7 @@ const PlatformUsers = () => {
                   </p>
                 )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <SiteCorpButton onClick={() => assignRole(assigningRole)}>
                 Asignar
               </SiteCorpButton>

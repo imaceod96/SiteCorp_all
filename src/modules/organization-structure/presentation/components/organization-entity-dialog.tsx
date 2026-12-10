@@ -422,7 +422,7 @@ export const OrganizationEntityDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl rounded-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             {editingEntity ? (
@@ -607,7 +607,7 @@ export const OrganizationEntityDialog = ({
             )}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton
               type="button"
               variant="outline"
@@ -627,7 +627,7 @@ export const OrganizationEntityDialog = ({
 
         {/* Confirmación al desactivar una Cuenta SiteCorp */}
         <Dialog open={deactivateConfirmOpen} onOpenChange={setDeactivateConfirmOpen}>
-          <DialogContent className="max-w-lg rounded-2xl">
+          <DialogContent className="sm:max-w-lg rounded-2xl">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-xl">
                 <ShieldOff className="h-5 w-5 text-sitecorp-warning" />

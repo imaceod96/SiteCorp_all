@@ -487,7 +487,7 @@ const EntityStaffing = () => {
         <SiteCorpAlert type="danger" title="Error">
           {error}
         </SiteCorpAlert>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <SiteCorpButton variant="outline" onClick={() => void loadData()}>
             Reintentar
           </SiteCorpButton>
@@ -783,7 +783,7 @@ const EntityStaffing = () => {
       )}
 
       <Dialog open={migrationDialogOpen} onOpenChange={setMigrationDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Migrar trabajador</DialogTitle>
             <DialogDescription>
@@ -835,7 +835,7 @@ const EntityStaffing = () => {
           if (!open) setEditingWorker(null)
         }}
       >
-        <DialogContent className="sm:max-w-[640px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[640px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingWorker ? "Editar trabajador" : "Nuevo trabajador"}</DialogTitle>
             <DialogDescription>

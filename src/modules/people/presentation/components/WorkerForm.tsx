@@ -863,10 +863,10 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
                             const file = e.target.files?.[0] || null
                             setForm((prev) => ({ ...prev, pre_employment_check_file: file }))
                           }}
-                          className="block w-full text-sm text-muted-foreground"
+                          className="block w-full text-xs sm:text-sm text-muted-foreground file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 sm:file:px-3 file:py-1.5 file:text-xs sm:file:text-sm file:font-medium file:text-ink"
                         />
                         {form.pre_employment_check_file && (
-                          <p className="text-xs text-muted-foreground mt-1">
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
                             {form.pre_employment_check_file.name}
                           </p>
                         )}
@@ -899,10 +899,10 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
                             const file = e.target.files?.[0] || null
                             setForm((prev) => ({ ...prev, criminal_record_check_file: file }))
                           }}
-                          className="block w-full text-sm text-muted-foreground"
+                          className="block w-full text-xs sm:text-sm text-muted-foreground file:mr-2 sm:file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 sm:file:px-3 file:py-1.5 file:text-xs sm:file:text-sm file:font-medium file:text-ink"
                         />
                         {form.criminal_record_check_file && (
-                          <p className="text-xs text-muted-foreground mt-1">
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
                             {form.criminal_record_check_file.name}
                           </p>
                         )}
@@ -1158,7 +1158,7 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
         )}
       </div>
 
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <SiteCorpButton variant="outline" type="button" onClick={onCancel}>
           Cancelar
         </SiteCorpButton>

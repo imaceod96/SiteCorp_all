@@ -183,7 +183,7 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
 
   return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="sm:max-w-6xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-6xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />
@@ -195,18 +195,18 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
           </DialogHeader>
 
         {error && (
-          <SiteCorpAlert type="danger" className="mx-6">
+          <SiteCorpAlert type="danger">
             <AlertCircle className="h-4 w-4" />
             {error}
           </SiteCorpAlert>
         )}
 
         {step === 'upload' && (
-          <div className="space-y-6 p-6">
+          <div className="space-y-6 py-2">
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="excel-file">Archivo Excel</Label>
-                <div className="border-2 border-dashed rounded-lg p-8 text-center hover:border-primary/50 transition-colors">
+                <div className="border-2 border-dashed rounded-lg p-5 sm:p-8 text-center hover:border-primary/50 transition-colors">
                   <input
                     id="excel-file"
                     type="file"
@@ -227,17 +227,19 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
               </div>
 
               {file && (
-                <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    <span className="text-sm font-medium">{file.name}</span>
-                    <Badge variant="secondary">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4 bg-muted/50 rounded-lg">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    <span className="truncate text-sm font-medium">{file.name}</span>
+                    <Badge variant="secondary" className="shrink-0">
                       {(file.size / 1024 / 1024).toFixed(2)} MB
                     </Badge>
                   </div>
                   <button
+                    type="button"
+                    aria-label="Quitar archivo"
                     onClick={() => setFile(null)}
-                    className="text-muted-foreground hover:text-destructive"
+                    className="p-1 text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -248,7 +250,7 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
         )}
 
         {step === 'importing' && (
-          <div className="space-y-6 p-6">
+          <div className="space-y-6 py-4">
             <div className="text-center space-y-4">
               <SiteCorpLoading />
               <div>
@@ -261,9 +263,9 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
         )}
 
         {step === 'preview' && importResult && (
-          <div className="space-y-6 p-6">
-            <div className="flex items-center justify-between">
-              <div>
+          <div className="space-y-6 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="text-lg font-semibold">Vista Previa de Validación</h3>
                 <p className="text-sm text-muted-foreground">
                   {importResult.total} filas analizadas, {importResult.valid} válidas, {importResult.invalid} inválidas
@@ -297,8 +299,8 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
             )}
 
             <div className="border rounded-lg overflow-hidden">
-              <div className="max-h-64 overflow-y-auto">
-                <table className="w-full text-sm">
+              <div className="max-h-64 overflow-auto">
+                <table className="w-full min-w-[560px] text-sm">
                   <thead className="bg-muted sticky top-0">
                     <tr>
                       <th className="px-4 py-3 text-left font-medium">Fila</th>
@@ -342,7 +344,7 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
         )}
 
         {step === 'complete' && importResult && (
-          <div className="space-y-6 p-6">
+          <div className="space-y-6 py-2">
             <div className="text-center space-y-4">
               <CheckCircle className="h-16 w-16 mx-auto text-green-500" />
               <div>
@@ -353,7 +355,7 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 text-center">
               <div className="space-y-2">
                 <div className="text-2xl font-bold text-green-600">{importResult.valid}</div>
                 <div className="text-xs text-muted-foreground">Válidas</div>
@@ -370,7 +372,7 @@ export const ExcelImportDialog: React.FC<ExcelImportDialogProps> = ({
           </div>
         )}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter>
           {step !== 'upload' && (
             <SiteCorpButton
               variant="outline"

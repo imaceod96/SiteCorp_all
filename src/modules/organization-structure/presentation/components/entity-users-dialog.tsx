@@ -269,10 +269,10 @@ export const EntityUsersDialog = ({
         if (!open) onClose()
       }}
     >
-      <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto rounded-2xl">
+      <DialogContent className="max-h-[90dvh] sm:max-w-5xl overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2 text-xl">
-            <ShieldCheck className="h-5 w-5 text-sitecorp-primary" />
+            <ShieldCheck className="h-5 w-5 shrink-0 text-sitecorp-primary" />
             Usuarios — {entity?.name || ""}
           </DialogTitle>
           <DialogDescription>

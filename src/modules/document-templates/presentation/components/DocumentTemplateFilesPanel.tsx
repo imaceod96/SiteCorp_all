@@ -71,8 +71,8 @@ const DocumentTemplateFilesPanel = ({ version, canManage, busy, onUpload, onRean
     <div className="rounded-xl border border-border bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-sitecorp-primary" />
+          <div className="flex flex-wrap items-center gap-2">
+            <FileText className="h-4 w-4 shrink-0 text-sitecorp-primary" />
             <p className="text-sm font-semibold text-ink">{title}</p>
             {path && (
               <SiteCorpStatusBadge
@@ -83,7 +83,7 @@ const DocumentTemplateFilesPanel = ({ version, canManage, busy, onUpload, onRean
             )}
           </div>
           {path ? (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 break-words text-xs text-muted-foreground">
               {name || (usesXlsx ? "plantilla Excel" : "documento Word")} · {formatTemplateFileSize(size)} · cargado el{" "}
               {formatDocumentDate(uploadedAt) || "—"}
             </p>

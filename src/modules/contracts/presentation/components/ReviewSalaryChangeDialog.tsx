@@ -236,7 +236,7 @@ const ReviewSalaryChangeDialog: React.FC<ReviewSalaryChangeDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[720px]">
         <DialogHeader>
           <DialogTitle>Revisar cambio salarial</DialogTitle>
           <DialogDescription>
@@ -434,7 +434,7 @@ const ReviewSalaryChangeDialog: React.FC<ReviewSalaryChangeDialogProps> = ({
                           <span className="font-mono text-xs text-muted-foreground">
                             CI: {row.identification}
                           </span>
-                          <span className="ml-auto text-sm text-ink">
+                          <span className="text-sm text-ink sm:ml-auto">
                             {money(row.previous_amount, row.currency_code)} →{" "}
                             <span className="font-medium">
                               {money(preview.new_amount, row.currency_code)}

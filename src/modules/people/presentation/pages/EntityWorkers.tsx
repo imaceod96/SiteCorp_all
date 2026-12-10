@@ -291,7 +291,7 @@ const EntityWorkers = () => {
                         <span className="text-xs text-muted-foreground">Tel: {w.phone}</span>
                       )}
                       {w.email && (
-                        <span className="text-xs text-muted-foreground">{w.email}</span>
+                        <span className="break-all text-xs text-muted-foreground">{w.email}</span>
                       )}
                     </div>
 

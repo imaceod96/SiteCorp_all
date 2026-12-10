@@ -133,7 +133,7 @@ export const SalaryGroupDialog = ({
               <p className="text-xs text-sitecorp-danger">{dateError}</p>
             )}
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <SiteCorpButton variant="outline" type="button" onClick={handleClose} disabled={isLoading}>
               Cancelar
             </SiteCorpButton>

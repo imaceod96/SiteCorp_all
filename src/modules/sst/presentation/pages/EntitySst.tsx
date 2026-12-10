@@ -150,7 +150,7 @@ const EntitySst: React.FC = () => {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Trabajadores al día SST
               </p>
@@ -161,7 +161,7 @@ const EntitySst: React.FC = () => {
                 {pendingSstWorkersCount} pendiente(s)
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
+            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
               <GraduationCap className="h-5 w-5" />
             </div>
           </div>
@@ -169,7 +169,7 @@ const EntitySst: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Sesiones SST
               </p>
@@ -180,7 +180,7 @@ const EntitySst: React.FC = () => {
                 Realizadas • {notDoneSessionsCount} no real.
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-success/10 p-2 text-sitecorp-success">
+            <div className="shrink-0 rounded-xl bg-sitecorp-success/10 p-2 text-sitecorp-success">
               <CheckCircle2 className="h-5 w-5" />
             </div>
           </div>
@@ -188,7 +188,7 @@ const EntitySst: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Riesgos Críticos/Altos
               </p>
@@ -199,7 +199,7 @@ const EntitySst: React.FC = () => {
                 De {state.risks.length} evaluados
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-secondary-orange/10 p-2 text-sitecorp-secondary-orange">
+            <div className="shrink-0 rounded-xl bg-sitecorp-secondary-orange/10 p-2 text-sitecorp-secondary-orange">
               <AlertTriangle className="h-5 w-5" />
             </div>
           </div>
@@ -207,7 +207,7 @@ const EntitySst: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Medidas Vencidas
               </p>
@@ -223,7 +223,7 @@ const EntitySst: React.FC = () => {
                 De {state.preventiveActions.length} en plan
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-danger/10 p-2 text-sitecorp-danger">
+            <div className="shrink-0 rounded-xl bg-sitecorp-danger/10 p-2 text-sitecorp-danger">
               <ClipboardCheck className="h-5 w-5" />
             </div>
           </div>
@@ -231,7 +231,7 @@ const EntitySst: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Entregas EPP
               </p>
@@ -242,7 +242,7 @@ const EntitySst: React.FC = () => {
                 {pendingEppRenewalsCount} por reponer
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
+            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
               <HardHat className="h-5 w-5" />
             </div>
           </div>
@@ -250,7 +250,7 @@ const EntitySst: React.FC = () => {
 
         <SiteCorpCard className="rounded-2xl">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Inspecciones / Salud Ocup.
               </p>
@@ -264,7 +264,7 @@ const EntitySst: React.FC = () => {
                 </span>
               </p>
             </div>
-            <div className="rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
+            <div className="shrink-0 rounded-xl bg-sitecorp-primary/10 p-2 text-sitecorp-primary">
               <SearchCheck className="h-5 w-5" />
             </div>
           </div>
