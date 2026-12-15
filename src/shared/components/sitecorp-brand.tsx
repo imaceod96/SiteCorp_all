@@ -4,28 +4,26 @@ import { cn } from "@/lib/utils"
 /**
  * Identidad visual oficial de SiteCorp.
  *
- * Los recursos viven en `public/brand` y esta es la ÚNICA implementación de la
- * marca: cualquier layout/pantalla debe reutilizarla en lugar de repetir el logo.
+ * Esta es la ÚNICA implementación de la marca: cualquier layout o pantalla debe
+ * reutilizarla en lugar de repetir el logo.
  *
- * Variante `full`: logotipo completo oficial A COLOR (isotipo + «SITECORP»).
- * Variante `isotype`: isotipo oficial a color para espacios reducidos.
+ * Variante `full`: logotipo completo oficial a color («SITECORP · Servicios de Capital Humano»).
+ * Variante `isotype`: isotipo oficial a color (Rr Hh) para espacios reducidos.
  */
 const SITECORP_BRAND = {
-  /** Isotipo oficial a color (símbolo sin texto). Recurso principal en UI. */
-  isotype: "/brand/isotipo-sitecorp.png",
-  /** Logo completo oficial a color (isotipo + nombre). */
-  full: "/brand/logo-sitecorp-full.png",
-  /** Logo completo alternativo (SVG oficial monocromo), conservado para otros usos. */
-  logoSvg: "/brand/logo-sitecorp.svg",
+  /** Isotipo oficial a color (símbolo Rr Hh sin texto). Recurso principal en UI compacta. */
+  isotype: "/brand/isotipo-sitecorp.png?v=20261215",
+  /** Logo completo oficial a color (isotipo + nombre y subtítulo). */
+  full: "/assets/aistudio/Logo_Sitecorp_sin_MIPYME_transparente_01dd5b2d.png",
 } as const
 
 export type SiteCorpBrandVariant = "full" | "isotype"
 
 // Alturas que conservan la proporción original (object-contain + width auto).
 const VARIANT_HEIGHT: Record<SiteCorpBrandVariant, { sm: string; md: string; lg: string }> = {
-  // El logo completo es horizontal (1400 × 788): con object-contain + width auto
-  // conserva su proporción exacta. Alturas para una presencia clara sin dominar.
-  full: { sm: "h-12", md: "h-16", lg: "h-28 sm:h-36" },
+  // El logo completo es 1614 × 1239 (~1.30:1): con object-contain + width auto
+  // conserva su proporción exacta.
+  full: { sm: "h-12", md: "h-16", lg: "h-24 sm:h-28" },
   isotype: { sm: "h-9", md: "h-10", lg: "h-16 sm:h-20" },
 }
 

@@ -124,7 +124,7 @@ const LoadingScreen = () => (
       <SiteCorpBrand
         variant="full"
         size="lg"
-        className="w-full max-w-[260px] sm:max-w-[420px]"
+        className="w-full max-w-[130px] sm:max-w-[190px] h-auto sm:h-auto"
         alt="SiteCorp"
       />
       <span
@@ -142,7 +142,7 @@ const IdentityErrorScreen = ({ onRetry }: { onRetry: () => void }) => (
       <SiteCorpBrand
         variant="full"
         size="md"
-        className="mx-auto w-full max-w-[220px] sm:max-w-[240px]"
+        className="mx-auto w-full max-w-[140px] sm:max-w-[160px] h-auto sm:h-auto"
         alt="SiteCorp"
       />
       <p className="mt-6 text-sm font-semibold text-ink">No se pudo verificar tu identidad</p>
@@ -173,7 +173,7 @@ const PasswordRequirementErrorScreen = ({
       <SiteCorpBrand
         variant="full"
         size="md"
-        className="mx-auto w-full max-w-[220px] sm:max-w-[240px]"
+        className="mx-auto w-full max-w-[140px] sm:max-w-[160px] h-auto sm:h-auto"
         alt="SiteCorp"
       />
       <p className="mt-6 text-sm font-semibold text-ink">No se pudo verificar tu acceso</p>
