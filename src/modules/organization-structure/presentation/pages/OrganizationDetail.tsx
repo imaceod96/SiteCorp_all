@@ -12,6 +12,7 @@ import {
   type EntityAccessRow,
 } from "@/modules/access-control"
 import {
+  EntityLogoManager,
   deleteOrganizationEntity,
   loadOrganizationEntityDetail,
   type OrganizationEntity,
@@ -117,6 +118,7 @@ const OrganizationDetail = () => {
   const [deleting, setDeleting] = React.useState(false)
   const [canDeleteEntities, setCanDeleteEntities] = React.useState(false)
   const [canConsultRoles, setCanConsultRoles] = React.useState(false)
+  const [canManageLogo, setCanManageLogo] = React.useState(isPlatformSuperAdmin)
   const [canAccessEntityPlans, setCanAccessEntityPlans] = React.useState(isPlatformSuperAdmin)
   const { plan: entityPlan, loading: entityPlanLoading } = useEntityPlan(
     entity?.is_sitecorp_account ? entity.id : null
@@ -187,13 +189,16 @@ const OrganizationDetail = () => {
     const targetEntityId = entity?.id
     if (!targetEntityId) return
 
-    const [entityAllowed, platformAllowed] = await Promise.all([
+    const [entityAllowed, platformAllowed, contractAllowed, orgAllowed] = await Promise.all([
       loadEntityPermission(targetEntityId, "roles.manage").catch(() => false),
       loadPlatformPermission("tenant_roles.manage").catch(() => false),
+      loadEntityPermission(targetEntityId, "contract_data.manage").catch(() => false),
+      loadEntityPermission(targetEntityId, "organization.manage").catch(() => false),
     ])
 
     setCanConsultRoles(entityAllowed || platformAllowed)
-  }, [entity?.id])
+    setCanManageLogo(isPlatformSuperAdmin || contractAllowed || orgAllowed)
+  }, [entity?.id, isPlatformSuperAdmin])
 
   React.useEffect(() => {
     checkRolePermissions()
@@ -388,6 +393,16 @@ const OrganizationDetail = () => {
         {/* Entity information card */}
         <SiteCorpCard title="Información de la entidad" description="Detalles completos de la entidad organizativa">
           <div className="space-y-4">
+            <EntityLogoManager
+              entityId={entity.id}
+              entityName={entity.name}
+              logoStoragePath={entity.logo_storage_path}
+              canManage={canManageLogo}
+              onLogoChanged={(newPath) =>
+                setEntity((prev) => (prev ? { ...prev, logo_storage_path: newPath } : prev))
+              }
+            />
+
             {/* Entity type and status */}
             <div className="flex flex-wrap items-center gap-3">
               {typeIcon(entity.entity_type)}

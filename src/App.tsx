@@ -37,6 +37,7 @@ import AdminSettingsSalaryScale from "@/modules/organization-structure/presentat
 import AdminEntityPlans from "@/modules/entity-plans/presentation/pages/AdminEntityPlans"
 import EntitySummary from "@/modules/entity-summary/presentation/pages/EntitySummary"
 import EntityCandidates from "@/modules/people/presentation/pages/EntityCandidates"
+import PublicCandidateRegistration from "@/modules/people/presentation/pages/PublicCandidateRegistration"
 import EntityPrenomina from "@/modules/payroll-preparation/presentation/pages/EntityPrenomina"
 import EntitySettingsAnnualCalendar from "@/modules/payroll-preparation/presentation/pages/EntitySettingsAnnualCalendar"
 import CandidateDetail from "@/modules/people/presentation/pages/CandidateDetail"
@@ -449,6 +450,32 @@ const AppRoutes = () => {
   )
 }
 
+const RootRouter = () => {
+  const location = useLocation()
+
+  // El portal público /registro/:token se renderiza sin proveedores de sesión ni contexto interno
+  if (location.pathname.startsWith("/registro/") || location.pathname === "/registro") {
+    return (
+      <Routes>
+        <Route path="/registro/:token" element={<PublicCandidateRegistration />} />
+        <Route path="/registro" element={<PublicCandidateRegistration />} />
+      </Routes>
+    )
+  }
+
+  return (
+    <AuthProvider>
+      <CurrentCompanyClientProvider>
+        <CurrentEntityProvider>
+          <SalaryProvider>
+            <AppRoutes />
+          </SalaryProvider>
+        </CurrentEntityProvider>
+      </CurrentCompanyClientProvider>
+    </AuthProvider>
+  )
+}
+
 const App = () => (
   <AppErrorBoundary>
     <QueryClientProvider client={queryClient}>
@@ -456,15 +483,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
-          <AuthProvider>
-            <CurrentCompanyClientProvider>
-              <CurrentEntityProvider>
-                <SalaryProvider>
-                  <AppRoutes />
-                </SalaryProvider>
-              </CurrentEntityProvider>
-            </CurrentCompanyClientProvider>
-          </AuthProvider>
+          <RootRouter />
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

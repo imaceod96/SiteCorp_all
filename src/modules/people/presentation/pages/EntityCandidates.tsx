@@ -1,11 +1,15 @@
 import * as React from "react"
 import { useCurrentEntity } from "@/contexts/CurrentEntityContext"
+import { useAuth } from "@/contexts/AuthContext"
+import { loadEntityPermission } from "@/modules/access-control"
 import {
+  EntitySelfRegistrationDialog,
   loadCandidateRegistryCatalogs,
   loadEntityCandidatesView,
   type CatalogOption,
   type PersonCandidate,
 } from "@/modules/people"
+import { prefetchEntitySelfRegistrationLink } from "@/modules/people/infrastructure/self-registration.repository"
 import { useNavigate } from "react-router-dom"
 import { SiteCorpPageHeader } from "@/shared/components/ui/sitecorp-page-header"
 import { SiteCorpCard } from "@/shared/components/ui/sitecorp-card"
@@ -16,7 +20,7 @@ import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/shared/components/ui/table"
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationPrevious, PaginationNext, PaginationEllipsis } from "@/shared/components/ui/pagination"
 import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
-import { Users, Edit3, Plus, Eye } from "lucide-react"
+import { Users, Edit3, Plus, Eye, QrCode } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -80,6 +84,32 @@ const EntityCandidates = () => {
   // Alta: la ficha unificada se muestra dentro del diálogo del listado.
   const [formOpen, setFormOpen] = React.useState(false)
   const [formSuccess, setFormSuccess] = React.useState(false)
+  const [qrDialogOpen, setQrDialogOpen] = React.useState(false)
+  const [canManageLink, setCanManageLink] = React.useState(false)
+  const { isPlatformSuperAdmin } = useAuth()
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!entityId) {
+      setCanManageLink(false)
+      return
+    }
+    if (isPlatformSuperAdmin) {
+      setCanManageLink(true)
+      return
+    }
+    void Promise.all([
+      loadEntityPermission(entityId, "candidates.manage").catch(() => false),
+      loadEntityPermission(entityId, "organization.manage").catch(() => false),
+    ]).then(([candManage, orgManage]) => {
+      if (!cancelled) {
+        setCanManageLink(candManage || orgManage)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [entityId, isPlatformSuperAdmin])
 
   // Fetch reference data (catálogos cacheados en memoria)
   React.useEffect(() => {
@@ -332,10 +362,25 @@ const EntityCandidates = () => {
         title="Candidatos"
         description={`Listado de candidatos para ${currentEntity?.name}`}
         actions={
-          <SiteCorpButton onClick={() => setFormOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Nuevo candidato
-          </SiteCorpButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <SiteCorpButton
+              variant="outline"
+              onMouseEnter={() => entityId && prefetchEntitySelfRegistrationLink(entityId)}
+              onFocus={() => entityId && prefetchEntitySelfRegistrationLink(entityId)}
+              onClick={() => setQrDialogOpen(true)}
+              className="whitespace-nowrap shrink-0"
+            >
+              <QrCode className="mr-2 h-4 w-4" />
+              Enlace y QR
+            </SiteCorpButton>
+            <SiteCorpButton
+              onClick={() => setFormOpen(true)}
+              className="whitespace-nowrap shrink-0"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Nuevo candidato
+            </SiteCorpButton>
+          </div>
         }
       />
 
@@ -615,6 +660,14 @@ const EntityCandidates = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <EntitySelfRegistrationDialog
+        open={qrDialogOpen}
+        onOpenChange={setQrDialogOpen}
+        entityId={entityId}
+        entityName={currentEntity?.name || "la entidad"}
+        canManage={canManageLink}
+      />
     </div>
   )
 }
