@@ -27,6 +27,7 @@ import {
   type RepresentativeHistoryRow,
   type RepresentativePositionConfig,
 } from "@/modules/representatives"
+import { EntityLogoManager } from "@/modules/organization-structure/presentation/components/EntityLogoManager"
 import { Building2, Clock, Edit3, Plus, Replace, UserPlus, Users } from "lucide-react"
 
 type PositionWithOccupant = RepresentativePositionConfig
@@ -57,6 +58,7 @@ const EntitySettingsContractData = () => {
   const [contractData, setContractData] = React.useState<EntityContractDataInput>(emptyContractData)
   /** Fase 11A.7 — Año de la Revolución: se edita como texto y se guarda como entero. */
   const [revolutionYearText, setRevolutionYearText] = React.useState("")
+  const [logoStoragePath, setLogoStoragePath] = React.useState<string | null>(null)
   const [savingData, setSavingData] = React.useState(false)
 
   const [positions, setPositions] = React.useState<PositionWithOccupant[]>([])
@@ -103,6 +105,7 @@ const EntitySettingsContractData = () => {
           revolution_year: data.revolution_year,
         })
         setRevolutionYearText(data.revolution_year || "")
+        setLogoStoragePath(data.logo_storage_path ?? null)
       }
 
       setPositions(workspace.positions)
@@ -191,6 +194,15 @@ const EntitySettingsContractData = () => {
         title="Datos contractuales de la entidad"
         description="Datos que se conservan en el snapshot contractual de cada contrato formalizado."
       >
+        <div className="mb-6">
+          <EntityLogoManager
+            entityId={entityId}
+            entityName={entityName}
+            logoStoragePath={logoStoragePath}
+            canManage={canManage}
+            onLogoChanged={setLogoStoragePath}
+          />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Organismo al que pertenece</Label>

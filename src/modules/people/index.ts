@@ -500,3 +500,23 @@ export {
 
 export { PendingEmploymentRegistryBanner } from "./presentation/components/PendingEmploymentRegistryBanner"
 
+/* Autoregistro público por entidad mediante enlace y código QR propio */
+export type {
+  EntitySelfRegistrationLink,
+  PublicSelfRegistrationErrorCode,
+  PublicSelfRegistrationPortalData,
+  PublicSelfRegistrationSubmitResult,
+} from "./infrastructure/self-registration.repository"
+
+export {
+  PublicSelfRegistrationError,
+  buildSelfRegistrationPublicUrl,
+  getOrCreateEntitySelfRegistrationLink,
+  setEntitySelfRegistrationActive,
+  regenerateEntitySelfRegistrationToken,
+  fetchPublicSelfRegistrationPortal,
+  submitPublicSelfRegistration,
+} from "./infrastructure/self-registration.repository"
+
+export { EntitySelfRegistrationDialog } from "./presentation/components/EntitySelfRegistrationDialog"
+

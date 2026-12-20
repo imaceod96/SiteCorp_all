@@ -485,6 +485,7 @@ export interface OrganizationEntity {
   is_sitecorp_account: boolean
   account_is_active: boolean
   account_code: string | null
+  logo_storage_path?: string | null
 }
 
 /**

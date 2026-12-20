@@ -1,0 +1,2 @@
+[functions.candidate-self-register]
+verify_jwt = false

@@ -10,6 +10,17 @@ import { initSchemaTarget } from "@/integrations/supabase/schema-target";
  * estado actual de producción (legacy), de modo que la aplicación no se activa
  * por su cuenta contra el esquema nuevo.
  */
-void initSchemaTarget().finally(() => {
-  createRoot(document.getElementById("root")!).render(<App />);
-});
+const isPublicSelfRegistrationRoute =
+  typeof window !== "undefined" &&
+  (window.location.pathname.startsWith("/registro/") ||
+    window.location.pathname === "/registro");
+
+const rootElement = document.getElementById("root")!;
+
+if (isPublicSelfRegistrationRoute) {
+  createRoot(rootElement).render(<App />);
+} else {
+  void initSchemaTarget().finally(() => {
+    createRoot(rootElement).render(<App />);
+  });
+}
