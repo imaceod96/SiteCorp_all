@@ -3,6 +3,7 @@ import { isPendingCandidate, isReentryWorker } from "../domain/rules"
 import { fetchPersonIdentificationStatus } from "../infrastructure/candidate-registration.repository"
 import { rpcMigrationTemplateData } from "../infrastructure/worker-migration.repository"
 import {
+  fetchActiveEmploymentSummariesByCi,
   fetchCandidatesWithLicense,
   fetchClientEmploymentIndex,
   fetchEducationLevels,
@@ -18,6 +19,7 @@ import {
   fetchWorkersLinkageDetails,
   fetchDeduplicatedGlobalAreas,
   fetchEntityActiveAreas,
+  type ActiveEmploymentSummary,
   type WorkerLinkageInfo,
 } from "../infrastructure/people.repository"
 import type {
@@ -59,10 +61,12 @@ const optional = async <T>(read: () => Promise<T[]>): Promise<T[]> => {
 }
 
 export interface EntityCandidatesView {
-  /** Personas pendientes de contratación (nunca contratadas). */
+  /** Personas pendientes de contratación (nunca contratadas en este cliente). */
   candidates: PersonCandidate[]
   /** Candidatos con al menos una categoría de licencia registrada. */
   candidatesWithLicense: Set<string>
+  /** Entidades donde cada carnet tiene un contrato activo actualmente. */
+  activeEmploymentsByCi: Map<string, ActiveEmploymentSummary[]>
 }
 
 /** Vista Candidatos: personas de la entidad sin ninguna relación laboral en el cliente. */
@@ -72,22 +76,25 @@ export async function loadEntityCandidatesView(input: {
 }): Promise<EntityCandidatesView> {
   const rows = await fetchEntityCandidates(input.entityId)
   if (rows.length === 0) {
-    return { candidates: [], candidatesWithLicense: new Set() }
+    return {
+      candidates: [],
+      candidatesWithLicense: new Set(),
+      activeEmploymentsByCi: new Map(),
+    }
   }
 
-  // Ejecutamos en paralelo el índice de empleo del cliente y las licencias de los candidatos
-  // para reducir a la mitad las rondas de red al abrir la vista de Candidatos.
-  const [employmentIndex, candidatesWithLicense] = await Promise.all([
-    fetchClientEmploymentIndex(
-      input.companyClientId,
-      rows.map((row) => row.identification)
-    ),
+  const identifications = rows.map((row) => row.identification)
+
+  // Ejecutamos en paralelo el índice de empleo del cliente, las licencias y contrataciones activas
+  const [employmentIndex, candidatesWithLicense, activeEmploymentsByCi] = await Promise.all([
+    fetchClientEmploymentIndex(input.companyClientId, identifications),
     fetchCandidatesWithLicense(rows.map((row) => row.id)),
+    fetchActiveEmploymentSummariesByCi(input.entityId, identifications),
   ])
 
   const candidates = rows.filter((row) => isPendingCandidate(row, employmentIndex))
 
-  return { candidates, candidatesWithLicense }
+  return { candidates, candidatesWithLicense, activeEmploymentsByCi }
 }
 
 export interface EntityWorkersDirectoryView {

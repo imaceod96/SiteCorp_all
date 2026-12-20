@@ -452,24 +452,13 @@ const PublicCandidateRegistration = () => {
                 <CheckCircle2 className="h-7 w-7" />
               </div>
               <h2 className="mt-4 text-xl font-bold text-ink">
-                Registro enviado correctamente
+                Inscripción realizada con éxito
               </h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                 Los datos de <span className="font-semibold text-ink">{submittedCandidateName}</span>{" "}
                 quedaron registrados como candidato en{" "}
                 <span className="font-semibold text-ink">{portal.entity.name}</span>.
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <SiteCorpButton
-                  type="button"
-                  onClick={() => {
-                    setSubmittedCandidateName(null)
-                    setFormError(null)
-                  }}
-                >
-                  Registrar otro candidato
-                </SiteCorpButton>
-              </div>
             </div>
           </SiteCorpCard>
         ) : (
