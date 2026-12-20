@@ -31,12 +31,28 @@ export async function fetchEntityContractData(
   const { data, error } = await supabase
     .from("organization_entities")
     .select(
-      "id, name, code, organism, branch, labor_identification_code, address, province, municipality, revolution_year"
+      "id, name, code, organism, branch, labor_identification_code, address, province, municipality, revolution_year, logo_storage_path"
     )
     .eq("id", entityId)
     .single()
 
-  if (error) throw error
+  if (error) {
+    const msg = typeof error.message === "string" ? error.message : ""
+    if (error.code === "42703" || msg.includes("logo_storage_path")) {
+      const fallback = await supabase
+        .from("organization_entities")
+        .select(
+          "id, name, code, organism, branch, labor_identification_code, address, province, municipality, revolution_year"
+        )
+        .eq("id", entityId)
+        .single()
+      if (fallback.error) throw fallback.error
+      return fallback.data
+        ? ({ ...(fallback.data as EntityContractData), logo_storage_path: null } as EntityContractData)
+        : null
+    }
+    throw error
+  }
   return (data as EntityContractData) || null
 }
 

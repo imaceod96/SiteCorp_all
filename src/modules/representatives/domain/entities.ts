@@ -23,6 +23,8 @@ export interface EntityContractData {
   municipality: string | null
   /** Fase 11A.7 — Año de la Revolución (dato institucional configurable, nunca calculado). Texto libre. */
   revolution_year: string | null
+  /** Ruta en el bucket entity-logos del logotipo institucional de la entidad. */
+  logo_storage_path?: string | null
 }
 
 export interface RepresentativePositionRow {

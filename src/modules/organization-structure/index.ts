@@ -393,3 +393,14 @@ export {
   removeGoverningDocument,
   saveGoverningDocument,
 } from "./application/governing-documents.commands"
+
+// --- Logotipo institucional de la entidad ---
+export {
+  ENTITY_LOGO_BUCKET,
+  ENTITY_LOGO_MAX_BYTES,
+  removeEntityLogoFile,
+  resolveEntityLogoUrl,
+  uploadEntityLogoFile,
+  validateEntityLogoFile,
+} from "./infrastructure/entity-logo.repository"
+export { EntityLogoManager } from "./presentation/components/EntityLogoManager"
