@@ -8,9 +8,9 @@ import { SiteCorpInput } from "@/shared/components/ui/sitecorp-input"
 import { SiteCorpSelect } from "@/shared/components/ui/sitecorp-select"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
 import { SelectItem } from "@/shared/components/ui/select"
-import { Users, UserPlus, Building2, Search, Edit, Eye } from "lucide-react"
+import { Users, UserPlus, Building2, Search, Edit, Eye, Briefcase } from "lucide-react"
 import { supabase } from "@/lib/supabase"
-import { selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
+import { columnName, selectColumn, selectQuery } from "@/integrations/supabase/schema-target"
 import {
   Dialog,
   DialogContent,
@@ -34,10 +34,11 @@ import {
 } from "@/modules/people/infrastructure/people.repository"
 import {
   buildEmploymentIndex,
+  emptyEmploymentIndex,
   filterUnlinkedCandidates,
   isPendingCandidate,
 } from "@/modules/people/domain/rules"
-import type { PersonCandidate } from "@/modules/people/domain/entities"
+import type { EmploymentIndex, PersonCandidate } from "@/modules/people/domain/entities"
 
 interface EntityRow {
   id: string
@@ -48,6 +49,12 @@ interface EntityRow {
 export interface AdminCandidateItem extends PersonCandidate {
   area_name: string | null
   postulatedEntityIds: string[]
+}
+
+export interface ActiveEmploymentDetail {
+  entityId: string
+  entityName: string
+  clientId: string
 }
 
 export interface GroupedPoolCandidate {
@@ -64,6 +71,8 @@ export interface GroupedPoolCandidate {
   area_id: string | null
   area_name: string | null
   postulatedEntityIds: string[]
+  activeEmployments: ActiveEmploymentDetail[]
+  workerClientIds: string[]
   records: AdminCandidateItem[]
 }
 
@@ -73,6 +82,12 @@ export default function AdminCandidates() {
 
   const [candidates, setCandidates] = React.useState<AdminCandidateItem[]>([])
   const [entities, setEntities] = React.useState<EntityRow[]>([])
+  const [activeEmploymentsByCi, setActiveEmploymentsByCi] = React.useState<
+    Map<string, ActiveEmploymentDetail[]>
+  >(new Map())
+  const [workerClientIdsByCi, setWorkerClientIdsByCi] = React.useState<Map<string, string[]>>(
+    new Map()
+  )
   const [globalAreas, setGlobalAreas] = React.useState<{ id: string; name: string }[]>([])
   const [areaNameById, setAreaNameById] = React.useState<Map<string, string>>(new Map())
   const [loading, setLoading] = React.useState(true)
@@ -128,7 +143,8 @@ export default function AdminCandidates() {
 
       const rawCandidates = ((rawCandRes.data || []) as unknown as PersonCandidate[])
 
-      // 2. Excluir candidatos que ya fueron contratados como trabajadores en cualquier entidad
+      // 2. Excluir candidatos que ya tienen relación laboral dentro de SU MISMO cliente
+      //    (si trabajan en otro cliente distinto, siguen siendo candidatos válidos en su cliente)
       const identifications = Array.from(
         new Set(rawCandidates.map((c) => (c.identification ?? "").trim()).filter(Boolean))
       )
@@ -137,19 +153,73 @@ export default function AdminCandidates() {
         identifications.length > 0
           ? supabase
               .from("workers")
-              .select("identification, employment_status")
+              .select(
+                selectQuery(
+                  `identification, employment_status, organization_entity_id, ${selectColumn("clientId")}`
+                )
+              )
               .in("identification", identifications)
           : Promise.resolve({ data: [] }),
         fetchCandidatesPoolMeta(rawCandidates.map((c) => c.id)),
       ])
 
-      const employmentIndex = buildEmploymentIndex(
-        (workerRes.data as { identification: string; employment_status: string | null }[]) || []
-      )
+      const entityNameById = new Map(fetchedEntities.map((e) => [e.id, e.name]))
+      const workerRowsByClient = new Map<
+        string,
+        { identification: string; employment_status: string | null }[]
+      >()
+      const activeByCi = new Map<string, ActiveEmploymentDetail[]>()
+      const clientsWithWorkerByCi = new Map<string, Set<string>>()
 
-      const pendingCandidates = rawCandidates.filter((c) =>
-        isPendingCandidate(c, employmentIndex)
-      )
+      for (const w of ((workerRes.data || []) as unknown as {
+        identification: string
+        employment_status: string | null
+        organization_entity_id?: string | null
+        tenant_id?: string | null
+      }[])) {
+        const ci = (w.identification ?? "").trim()
+        const clientId = w.tenant_id ?? ""
+        const entId = w.organization_entity_id ?? ""
+        if (clientId) {
+          const list = workerRowsByClient.get(clientId) || []
+          list.push(w)
+          workerRowsByClient.set(clientId, list)
+
+          if (ci) {
+            const set = clientsWithWorkerByCi.get(ci) || new Set<string>()
+            set.add(clientId)
+            clientsWithWorkerByCi.set(ci, set)
+          }
+        }
+
+        if (ci && entId && w.employment_status === "active") {
+          const entName = entityNameById.get(entId) || "Otra empresa"
+          const activeList = activeByCi.get(ci) || []
+          if (!activeList.some((item) => item.entityId === entId)) {
+            activeList.push({ entityId: entId, entityName: entName, clientId })
+            activeByCi.set(ci, activeList)
+          }
+        }
+      }
+
+      const clientListByCi = new Map<string, string[]>()
+      for (const [ci, set] of clientsWithWorkerByCi.entries()) {
+        clientListByCi.set(ci, Array.from(set))
+      }
+      setActiveEmploymentsByCi(activeByCi)
+      setWorkerClientIdsByCi(clientListByCi)
+
+      const employmentIndexByClient = new Map<string, EmploymentIndex>()
+      for (const [clientId, rows] of workerRowsByClient.entries()) {
+        employmentIndexByClient.set(clientId, buildEmploymentIndex(rows))
+      }
+
+      const pendingCandidates = rawCandidates.filter((c) => {
+        const clientIndex = c.tenant_id
+          ? (employmentIndexByClient.get(c.tenant_id) ?? emptyEmploymentIndex)
+          : emptyEmploymentIndex
+        return isPendingCandidate(c, clientIndex)
+      })
 
       // 3. Mapa de áreas y áreas globales sin duplicados
       const fullAreaMap = new Map<string, string>()
@@ -242,7 +312,8 @@ export default function AdminCandidates() {
     const map = new Map<string, GroupedPoolCandidate>()
 
     for (const c of candidates) {
-      const key = (c.identification ?? "").trim() || c.id
+      const ci = (c.identification ?? "").trim()
+      const key = ci || c.id
       if (!map.has(key)) {
         map.set(key, {
           identification: c.identification,
@@ -258,6 +329,8 @@ export default function AdminCandidates() {
           area_id: c.area_id,
           area_name: c.area_name,
           postulatedEntityIds: [],
+          activeEmployments: ci ? (activeEmploymentsByCi.get(ci) ?? []) : [],
+          workerClientIds: ci ? (workerClientIdsByCi.get(ci) ?? []) : [],
           records: [],
         })
       }
@@ -276,7 +349,7 @@ export default function AdminCandidates() {
     }
 
     return Array.from(map.values())
-  }, [candidates])
+  }, [candidates, activeEmploymentsByCi, workerClientIdsByCi])
 
   // Filtrado por texto, área (comparando también por nombre normalizado) y entidad
   const filteredGrouped = React.useMemo(() => {
@@ -315,7 +388,16 @@ export default function AdminCandidates() {
   const handleOpenAssignModal = (group: GroupedPoolCandidate) => {
     setAssignError(null)
     setAssignModalGroup(group)
-    setTargetEntityIds([...group.postulatedEntityIds])
+    const blockedEntityIds = new Set(group.activeEmployments.map((w) => w.entityId))
+    const blockedClients = new Set(group.workerClientIds)
+    setTargetEntityIds(
+      group.postulatedEntityIds.filter((entId) => {
+        if (blockedEntityIds.has(entId)) return false
+        const entClient = entityMap.get(entId)?.tenant_id
+        if (entClient && blockedClients.has(entClient)) return false
+        return true
+      })
+    )
   }
 
   const handleSaveAssignments = async () => {
@@ -339,28 +421,30 @@ export default function AdminCandidates() {
       }
 
       // 2. Comprobar que la persona no esté ya registrada como trabajador (activo o en reingresos)
-      //    en alguna de las entidades destino (no pueden coexistir dos registros con el mismo CI en una entidad)
-      if (normalizedCi && uniqueTargets.length > 0) {
+      //    en alguno de los clientes/entidades destino
+      const targetClientIds = Array.from(targetEntitiesByTenant.keys()).filter(Boolean)
+      if (normalizedCi && targetClientIds.length > 0) {
         const { data: conflictingWorkers } = await supabase
           .from("workers")
-          .select("id, organization_entity_id, employment_status")
+          .select(selectQuery(`id, organization_entity_id, employment_status, ${selectColumn("clientId")}`))
           .eq("identification", normalizedCi)
-          .in("organization_entity_id", uniqueTargets)
+          .in(columnName("clientId"), targetClientIds)
 
         const existingWorker = (
-          (conflictingWorkers || []) as {
+          (conflictingWorkers || []) as unknown as {
             id: string
             organization_entity_id: string
             employment_status: string | null
+            tenant_id?: string | null
           }[]
         )[0]
 
         if (existingWorker) {
           const conflictEntityName =
-            entityMap.get(existingWorker.organization_entity_id)?.name || "la entidad seleccionada"
+            entityMap.get(existingWorker.organization_entity_id)?.name || "la organización seleccionada"
           setAssignError(
             existingWorker.employment_status === "active"
-              ? `Esta persona (CI ${normalizedCi}) ya está registrada como trabajador activo en "${conflictEntityName}". No se puede duplicar en la misma entidad.`
+              ? `Esta persona (CI ${normalizedCi}) ya está registrada como trabajador activo en "${conflictEntityName}". No se puede duplicar en la misma organización.`
               : `Esta persona (CI ${normalizedCi}) ya tiene expediente en Reingresos en "${conflictEntityName}". Debe gestionarla desde Reingresos en lugar de duplicarla como candidato.`
           )
           return
@@ -436,7 +520,7 @@ export default function AdminCandidates() {
           const { data: existingRows } = await supabase
             .from("candidates")
             .select("id, organization_entity_id, worker_id")
-            .eq("company_client_id", tenantId)
+            .eq(columnName("clientId"), tenantId)
             .eq("identification", normalizedCi)
             .order("created_at", { ascending: false })
 
@@ -643,6 +727,15 @@ export default function AdminCandidates() {
                         <div className="text-xs text-muted-foreground">
                           {item.email || item.phone || "Sin contacto"}
                         </div>
+                        {item.activeEmployments.length > 0 && (
+                          <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-sitecorp-warning/30 bg-sitecorp-warning/10 px-2 py-0.5 text-xs font-semibold text-sitecorp-warning">
+                            <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              Contratado en{" "}
+                              {item.activeEmployments.map((w) => w.entityName).join(", ")}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-ink">
                         {item.identification}
@@ -802,13 +895,24 @@ export default function AdminCandidates() {
 
               <div className="space-y-2 max-h-60 overflow-y-auto border border-border rounded-lg p-3">
                 {entities.map((ent) => {
-                  const isChecked = targetEntityIds.includes(ent.id)
+                  const isHiredInThisEntity = assignModalGroup.activeEmployments.some(
+                    (w) => w.entityId === ent.id
+                  )
+                  const hasWorkerInThisClient = assignModalGroup.workerClientIds.includes(
+                    ent.tenant_id
+                  )
+                  const isBlocked = isHiredInThisEntity || hasWorkerInThisClient
+                  const isChecked = !isBlocked && targetEntityIds.includes(ent.id)
+
                   return (
-                    <div key={ent.id} className="flex items-center space-x-3 py-1.5">
+                    <div key={ent.id} className="flex items-start space-x-3 py-1.5">
                       <Checkbox
                         id={`ent-${ent.id}`}
                         checked={isChecked}
+                        disabled={isBlocked}
+                        className="mt-0.5"
                         onCheckedChange={(checked) => {
+                          if (isBlocked) return
                           if (checked) {
                             setTargetEntityIds((prev) =>
                               prev.includes(ent.id) ? prev : [...prev, ent.id]
@@ -818,12 +922,28 @@ export default function AdminCandidates() {
                           }
                         }}
                       />
-                      <Label
-                        htmlFor={`ent-${ent.id}`}
-                        className="text-sm font-medium text-ink cursor-pointer"
-                      >
-                        {ent.name}
-                      </Label>
+                      <div className="min-w-0 flex-1">
+                        <Label
+                          htmlFor={`ent-${ent.id}`}
+                          className={`text-sm font-medium ${
+                            isBlocked
+                              ? "text-muted-foreground cursor-not-allowed"
+                              : "text-ink cursor-pointer"
+                          }`}
+                        >
+                          {ent.name}
+                        </Label>
+                        {isBlocked && (
+                          <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-sitecorp-warning">
+                            <Briefcase className="h-3 w-3 shrink-0" />
+                            <span>
+                              {isHiredInThisEntity
+                                ? "Ya está contratado en esta empresa"
+                                : "Ya tiene expediente laboral en esta organización"}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
