@@ -1,5 +1,5 @@
 import { toRomanNumeral } from "@/utils/roman-numerals"
-import type { Workbook } from "exceljs"
+import { loadExcelJS, triggerBlobDownload } from "@/shared/lib/exceljs-loader"
 import type { Anexo14Row, Anexo14Meta } from "../domain/entities"
 import {
   ANEXO_14_HEADERS,
@@ -28,22 +28,15 @@ const THIN_BORDER = {
 const AREA_FILL = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFEFF4FA" } }
 const HEADER_FILL = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF7F9FC" } }
 
-/** Tipado mínimo del módulo ExcelJS usado por esta exportación (solo `Workbook`). */
-type ExcelJSModule = {
-  Workbook: typeof Workbook
-  default?: { Workbook: typeof Workbook }
-}
-
 /**
  * Genera el .xlsx del Anexo 14 (hoja «Anexo 14»), agrupado por Área.
- * `exceljs` se importa dinámicamente, igual que en el resto de exportaciones.
+ * Carga el bundle UMD de ExcelJS desde `/vendor/exceljs.min.js` en navegador.
  */
 export async function buildAnexo14WorkbookBlob(
   rows: Anexo14Row[],
   meta: Anexo14Meta
 ): Promise<Blob> {
-  const mod: ExcelJSModule = await import("exceljs")
-  const ExcelJS = mod?.default ?? mod
+  const ExcelJS = await loadExcelJS()
 
   const workbook = new ExcelJS.Workbook()
   workbook.creator = "SiteCorp"
@@ -174,12 +167,5 @@ function groupRowsByArea(rows: Anexo14Row[]): AreaGroup[] {
 
 /** Dispara la descarga del archivo generado en el navegador. */
 export function saveAnexo14Blob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
+  triggerBlobDownload(blob, fileName)
 }

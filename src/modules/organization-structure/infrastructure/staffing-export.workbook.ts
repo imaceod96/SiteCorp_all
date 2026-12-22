@@ -1,5 +1,6 @@
 import { toRomanNumeral } from "@/utils/roman-numerals"
-import type { PaperSize, Workbook } from "exceljs"
+import { loadExcelJS, triggerBlobDownload } from "@/shared/lib/exceljs-loader"
+import type { PaperSize } from "exceljs"
 import type { StaffingExportRow, StaffingExportMeta } from "../domain/entities"
 import { ANEXO14_HEADERS } from "../domain/rules"
 import { buildAnexo14BFileName, formatService } from "../domain/formatters"
@@ -76,22 +77,15 @@ function computeTotal(row: StaffingExportRow): number | null {
   return Math.round(components.reduce((sum, value) => sum + value, 0) * 100) / 100
 }
 
-/** Tipado mínimo del módulo ExcelJS usado por esta exportación (solo `Workbook`). */
-type ExcelJSModule = {
-  Workbook: typeof Workbook
-  default?: { Workbook: typeof Workbook }
-}
-
 /**
  * Genera el .xlsx del Anexo14B (hoja «Anexo14B»).
- * `exceljs` se importa dinámicamente, igual que en el resto de exportaciones.
+ * Carga el bundle UMD de ExcelJS desde `/vendor/exceljs.min.js` en navegador.
  */
 export async function buildStaffingWorkbookBlob(
   rows: StaffingExportRow[],
   meta: StaffingExportMeta
 ): Promise<Blob> {
-  const mod: ExcelJSModule = await import("exceljs")
-  const ExcelJS = mod?.default ?? mod
+  const ExcelJS = await loadExcelJS()
 
   const workbook = new ExcelJS.Workbook()
   workbook.creator = "SiteCorp"
@@ -277,12 +271,5 @@ export async function buildStaffingWorkbookBlob(
 
 /** Dispara la descarga del Anexo14B generado en el navegador. */
 export function saveStaffingExcelBlob(blob: Blob, entityName: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = buildAnexo14BFileName(entityName)
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
+  triggerBlobDownload(blob, buildAnexo14BFileName(entityName))
 }
