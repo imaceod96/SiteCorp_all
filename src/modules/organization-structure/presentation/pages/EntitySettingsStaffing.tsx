@@ -406,7 +406,8 @@ const EntitySettingsStaffing = () => {
       saveAnexo14Blob(blob, buildAnexo14FileName(entityName))
     } catch (err) {
       console.error("Error generating Anexo 14:", err)
-      showNotice("danger", "No se pudo generar el Anexo 14. Inténtalo nuevamente.")
+      const detail = err instanceof Error && err.message.trim() ? ` (${err.message.trim()})` : ""
+      showNotice("danger", `No se pudo generar el Anexo 14${detail}. Inténtalo nuevamente.`)
     } finally {
       setExporting(false)
     }
