@@ -11,7 +11,7 @@ import {
   clearStoredActiveEntityId,
 } from "@/contexts/CurrentEntityContext"
 import {
-  ENTITY_INITIAL_SETUP_FLOW,
+  SETUP_GUIDE_STEPS,
   MANUAL_SECTIONS,
   GLOSSARY_TERMS,
 } from "@/modules/user-manual/domain/manual-data"
@@ -137,19 +137,23 @@ describe("QA Bajos #20 a #27", () => {
   })
 
   describe("#26 — Manual de Gestor alineado con normativa cubana y los 7 tipos documentales oficiales", () => {
-    it("documenta los 7 tipos oficiales (SC-4-04 Vacaciones y SC-4-04 Certificados Médicos), prefijo sc404.* y terminología laboral cubana (sin EMO ni IPERC)", () => {
-      const step5 = ENTITY_INITIAL_SETUP_FLOW.steps.find((s) => s.stepNumber === 5)
-      expect(step5).toBeDefined()
-      expect(step5?.keyElements.join(" ")).toContain("7 tipos oficiales")
-      expect(step5?.keyElements.join(" ")).toContain("SC-4-04 Vacaciones")
-      expect(step5?.keyElements.join(" ")).toContain("SC-4-04 Certificados Médicos")
-      expect(step5?.keyElements.join(" ")).toContain("sc404.")
+    it("documenta los 7 tipos oficiales (SC-4-04 Vacaciones y SC-4-04 Certificados Médicos), prefijo s. y terminología laboral cubana (sin EMO ni IPERC)", () => {
+      const step13 = SETUP_GUIDE_STEPS.find((s) => s.stepNumber === 13)
+      expect(step13).toBeDefined()
+      const step13Text = [
+        ...step13!.procedures.flatMap((p) => p.items),
+        ...step13!.keepInMind,
+      ].join(" ")
+      expect(step13Text).toContain("7 tipos documentales oficiales")
+      expect(step13Text).toContain("SC-4-04 Vacaciones")
+      expect(step13Text).toContain("SC-4-04 Certificados Médicos")
+      expect(step13Text).toContain("(s.)")
 
       const allGlossaryTerms = GLOSSARY_TERMS.map((g) => g.term).join(" ")
       expect(allGlossaryTerms).not.toContain("IPERC")
       expect(allGlossaryTerms).toContain("Chequeos Médicos Preempleo y Periódicos")
 
-      const allManualText = JSON.stringify(MANUAL_SECTIONS)
+      const allManualText = JSON.stringify({ SETUP_GUIDE_STEPS, MANUAL_SECTIONS })
       expect(allManualText).not.toContain("IPERC")
     })
   })

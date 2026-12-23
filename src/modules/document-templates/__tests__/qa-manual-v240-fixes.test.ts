@@ -250,8 +250,10 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
     }
   })
 
-  it("M17, V1–V6 y D8: mantiene política de no eliminación de plantillas, excluye variables descartadas y documenta flujos de Prenómina y SST en Manual v2.4.0", async () => {
-    const { MANUAL_SECTIONS } = await import("@/modules/user-manual/domain/manual-data")
+  it("M17, V1–V6 y D8: mantiene política de no eliminación de plantillas, excluye variables descartadas y documenta flujos de Prenómina y SST en Manual v2.5.0", async () => {
+    const { MANUAL_SECTIONS, SETUP_GUIDE_STEPS } = await import(
+      "@/modules/user-manual/domain/manual-data"
+    )
 
     // V1–V6 descartadas por decisión de negocio
     const discardedKeys = ["c.res_r", "a.res_r", "c.est_civ", "c.cta_ban", "c.pru_txt", "c.h_ent", "c.h_sal", "c.sal_let", "r.sal_let"]
@@ -260,20 +262,20 @@ describe("QA Manual de Gestor v2.4.0 — Plantillas Documentales y Catálogo de 
     }
 
     // M17: documentada la regla de no eliminación física en plantillas documentales
-    const templatesSection = MANUAL_SECTIONS.find((s) => s.id === "admin-setup-templates")
-    expect(templatesSection).toBeDefined()
+    const templatesStep = SETUP_GUIDE_STEPS.find((s) => s.id === "paso-13")
+    expect(templatesStep).toBeDefined()
     expect(
-      templatesSection?.businessRules.some((r) =>
+      templatesStep?.keepInMind.some((r) =>
         r.includes("nunca se eliminan físicamente")
       )
     ).toBe(true)
 
-    // D8: flujos completos de cierre de Prenómina y SST (IPERC, EMO, investigación de incidentes)
+    // D8: flujos completos de cierre de Prenómina y SST
     const payrollSection = MANUAL_SECTIONS.find((s) => s.id === "entity-payroll-preparation")
     const sstSection = MANUAL_SECTIONS.find((s) => s.id === "entity-sst")
     expect(payrollSection?.workflows.length).toBeGreaterThanOrEqual(2)
     expect(
-      payrollSection?.workflows.some((w) => w.title.includes("cierre contable"))
+      payrollSection?.workflows.some((w) => w.title.toLowerCase().includes("cierre contable"))
     ).toBe(true)
     expect(sstSection?.workflows.length).toBeGreaterThanOrEqual(2)
     expect(
