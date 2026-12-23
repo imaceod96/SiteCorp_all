@@ -59,11 +59,11 @@ const SingleScreenshotCard: React.FC<SingleScreenshotCardProps> = ({
       </figure>
 
       <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
-        <DialogContent className="max-w-5xl w-[95vw] p-3 sm:p-5 bg-white">
+        <DialogContent className="sm:max-w-5xl w-[95vw] p-3 sm:p-5 bg-white">
           <DialogTitle className="text-sm font-semibold text-slate-900 pr-6">
             {item.alt}
           </DialogTitle>
-          <div className="mt-2 max-h-[78vh] overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-1">
+          <div className="mt-2 max-h-[78dvh] overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-1">
             <img
               src={item.src}
               alt={item.alt}
