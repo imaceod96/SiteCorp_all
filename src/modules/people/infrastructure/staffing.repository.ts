@@ -66,6 +66,11 @@ interface RawPositionRow {
   monthly_hours?: number | null
   break_minutes?: number | null
   schedule_notes?: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   job: RawJobRow | RawJobRow[] | null
 }
 
@@ -89,6 +94,11 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
     monthly_hours: row.monthly_hours ?? null,
     break_minutes: row.break_minutes ?? null,
     schedule_notes: row.schedule_notes ?? null,
+    schedule_mode: row.schedule_mode ?? "REGULAR",
+    shift_hours: row.shift_hours ?? null,
+    shift_start_time: row.shift_start_time ?? null,
+    shift_end_time: row.shift_end_time ?? null,
+    rotation_start_date: row.rotation_start_date ?? null,
     job: job
       ? {
           id: job.id,
@@ -107,6 +117,7 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
 
 const POSITION_COLUMNS = `id, name, position_order, is_active, authorized_quantity,
    work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
+   schedule_mode, shift_hours, shift_start_time, shift_end_time, rotation_start_date,
    job:organization_jobs(
      id, name, hierarchy_order, is_active, area_id, is_cuadro, is_principal_specialist,
      area:organization_areas(id, name, hierarchy_order),

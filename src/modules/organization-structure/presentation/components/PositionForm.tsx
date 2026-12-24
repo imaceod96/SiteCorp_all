@@ -10,10 +10,13 @@ import { cn } from "@/lib/utils"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import {
   MAX_AUTHORIZED_QUANTITY,
+  POSITION_SCHEDULE_MODES,
+  WEEK_DAYS,
   NO_OCCUPATIONAL_CATEGORY_LABEL,
   NO_PREPARATION_LEVEL_LABEL,
-  WEEK_DAYS,
   addDraftScheduleSegments,
+  computeShiftDurationHours,
+  formatShiftScheduleText,
   formatTime,
   getScheduleWeeklyHoursWarning,
   normalizeScheduleTime,
@@ -27,6 +30,7 @@ import {
   weekDayLabel,
   type PositionEditingData,
   type PositionJobOption,
+  type PositionScheduleMode,
   type PositionScheduleSegment,
 } from "@/modules/organization-structure"
 import { CalendarClock, Plus, X } from "lucide-react"
@@ -106,6 +110,24 @@ export const PositionForm: React.FC<PositionFormProps> = ({
   const [scheduleNotes, setScheduleNotes] = React.useState<string>(
     editingPosition?.schedule_notes || ""
   )
+  const [scheduleMode, setScheduleMode] = React.useState<PositionScheduleMode>(
+    editingPosition?.schedule_mode ?? "REGULAR"
+  )
+  const [shiftStartTime, setShiftStartTime] = React.useState<string>(
+    editingPosition?.shift_start_time ? normalizeScheduleTime(editingPosition.shift_start_time) : ""
+  )
+  const [shiftEndTime, setShiftEndTime] = React.useState<string>(
+    editingPosition?.shift_end_time ? normalizeScheduleTime(editingPosition.shift_end_time) : ""
+  )
+  const [shiftHours, setShiftHours] = React.useState<string>(
+    editingPosition?.shift_hours !== null && editingPosition?.shift_hours !== undefined
+      ? String(editingPosition.shift_hours)
+      : ""
+  )
+  const [rotationStartDate, setRotationStartDate] = React.useState<string>(
+    editingPosition?.rotation_start_date ? String(editingPosition.rotation_start_date).slice(0, 10) : ""
+  )
+  const autoComputedShiftHoursRef = React.useRef<string | null>(null)
   const [segments, setSegments] = React.useState<PositionScheduleSegment[]>(
     (editingPosition?.schedule_segments || []).map((segment) => ({
       day_of_week: segment.day_of_week,
@@ -120,6 +142,24 @@ export const PositionForm: React.FC<PositionFormProps> = ({
   const [formError, setFormError] = React.useState<string | null>(null)
   const [submittedAttempt, setSubmittedAttempt] = React.useState(false)
   const errorAlertRef = React.useRef<HTMLDivElement | null>(null)
+
+  const isShiftMode = scheduleMode === "ROTATIVO" || scheduleMode === "IRREGULAR"
+
+  const updateShiftTimes = (nextStart: string, nextEnd: string) => {
+    setShiftStartTime(nextStart)
+    setShiftEndTime(nextEnd)
+    if (nextStart && nextEnd) {
+      const computed = computeShiftDurationHours(nextStart, nextEnd)
+      if (computed !== null) {
+        const computedStr = String(computed)
+        const currentTrimmed = shiftHours.trim()
+        if (!currentTrimmed || currentTrimmed === autoComputedShiftHoursRef.current) {
+          setShiftHours(computedStr)
+          autoComputedShiftHoursRef.current = computedStr
+        }
+      }
+    }
+  }
 
   const activeJobs = React.useMemo(() => jobs.filter(j => j.is_active), [jobs])
 
@@ -186,8 +226,23 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         segments: sortedSegments,
         weeklyHours: parseNullableNumber(weeklyHours),
         breakMinutes: parseNullableNumber(breakMinutes),
+        scheduleMode,
       }),
-    [sortedSegments, weeklyHours, breakMinutes]
+    [sortedSegments, weeklyHours, breakMinutes, scheduleMode]
+  )
+
+  const shiftSchedulePreview = React.useMemo(
+    () =>
+      isShiftMode
+        ? formatShiftScheduleText({
+            schedule_mode: scheduleMode,
+            shift_hours: parseNullableNumber(shiftHours),
+            daily_hours: parseNullableNumber(dailyHours),
+            shift_start_time: shiftStartTime || null,
+            shift_end_time: shiftEndTime || null,
+          })
+        : null,
+    [isShiftMode, scheduleMode, shiftHours, dailyHours, shiftStartTime, shiftEndTime]
   )
 
   const toggleDraftDay = (day: number) => {
@@ -236,6 +291,11 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       breakMinutes,
       segmentsCount: sortedSegments.length,
       scheduleNotes,
+      scheduleMode,
+      shiftHours,
+      shiftStartTime,
+      shiftEndTime,
+      rotationStartDate,
     })
     if (validation.error) {
       setSubmittedAttempt(true)
@@ -255,6 +315,14 @@ export const PositionForm: React.FC<PositionFormProps> = ({
           document.getElementById("position-monthly-hours")?.focus()
         } else if (!breakMinutes.trim()) {
           document.getElementById("position-break")?.focus()
+        } else if (isShiftMode && (validation.shiftHours === null || Number.isNaN(validation.shiftHours) || validation.shiftHours <= 0)) {
+          document.getElementById("position-shift-hours")?.focus()
+        } else if (isShiftMode && !shiftStartTime.trim()) {
+          document.getElementById("position-shift-start")?.focus()
+        } else if (isShiftMode && !shiftEndTime.trim()) {
+          document.getElementById("position-shift-end")?.focus()
+        } else if (scheduleMode === "ROTATIVO" && !rotationStartDate.trim()) {
+          document.getElementById("position-rotation-start")?.focus()
         }
         errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
       })
@@ -278,7 +346,12 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         monthlyHours: validation.monthlyHours,
         breakMinutes: validation.breakMinutes,
         scheduleNotes: scheduleNotes.trim() || null,
-        segments: positionSchedulePayload(sortedSegments),
+        scheduleMode,
+        shiftHours: isShiftMode ? validation.shiftHours : null,
+        shiftStartTime: isShiftMode ? normalizeScheduleTime(shiftStartTime) : null,
+        shiftEndTime: isShiftMode ? normalizeScheduleTime(shiftEndTime) : null,
+        rotationStartDate: scheduleMode === "ROTATIVO" ? rotationStartDate.trim() || null : null,
+        segments: scheduleMode === "REGULAR" ? positionSchedulePayload(sortedSegments) : [],
       })
       onSuccess()
     } catch (err) {
@@ -306,6 +379,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         <div className="space-y-2">
           <Label htmlFor="position-job">Cargo *</Label>
           <SiteCorpSelect
+            id="position-job"
             value={selectedJobId}
             onValueChange={handleJobChange}
             className={submittedAttempt && !selectedJobId ? "border-sitecorp-danger" : undefined}
@@ -430,7 +504,9 @@ export const PositionForm: React.FC<PositionFormProps> = ({
             )}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="position-weekly-hours">Horas semanales *</Label>
+            <Label htmlFor="position-weekly-hours">
+              {isShiftMode ? "Horas semanales de referencia *" : "Horas semanales *"}
+            </Label>
             <SiteCorpInput
               id="position-weekly-hours"
               inputMode="decimal"
@@ -443,6 +519,11 @@ export const PositionForm: React.FC<PositionFormProps> = ({
             />
             {submittedAttempt && !weeklyHours.trim() && (
               <p className="text-xs font-medium text-sitecorp-danger">Obligatorio.</p>
+            )}
+            {isShiftMode && (
+              <p className="text-xs text-muted-foreground">
+                Aparecen en el contrato. No se usan para calcular turnos ni prenómina.
+              </p>
             )}
           </div>
           <div className="space-y-2">
@@ -485,109 +566,239 @@ export const PositionForm: React.FC<PositionFormProps> = ({
         </div>
       </div>
 
-      {/* HORARIO HABITUAL */}
+      {/* HORARIO HABITUAL Y MODALIDAD */}
       <div className="space-y-4 border-t border-border pt-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Horario habitual
+          Modalidad y horario
         </p>
 
-        <div className="rounded-xl border border-border bg-muted/30 p-3">
-          <p className="mb-2 text-xs font-medium text-muted-foreground">
-            Selecciona los días y el rango horario; se añadirá a cada día seleccionado.
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {WEEK_DAYS.map((day) => {
-              const selected = draftDays.includes(day.value)
+        <div className="space-y-2">
+          <Label>Modalidad de horario *</Label>
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Modalidad de horario">
+            {POSITION_SCHEDULE_MODES.map((option) => {
+              const active = scheduleMode === option.value
               return (
                 <button
-                  key={day.value}
+                  key={option.value}
                   type="button"
-                  onClick={() => toggleDraftDay(day.value)}
-                  title={day.label}
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setScheduleMode(option.value)
+                    setFormError(null)
+                  }}
                   className={cn(
-                    "h-8 w-8 rounded-lg border text-xs font-semibold transition-colors",
-                    selected
-                      ? "border-sitecorp-primary bg-sitecorp-primary text-white"
-                      : "border-border bg-white text-muted-foreground hover:bg-muted"
+                    "rounded-xl border p-3 text-left transition-colors",
+                    active
+                      ? "border-sitecorp-primary bg-sitecorp-primary/5 ring-1 ring-sitecorp-primary"
+                      : "border-border bg-white hover:bg-muted/40"
                   )}
                 >
-                  {day.short}
+                  <p className={cn("text-sm font-semibold", active ? "text-sitecorp-primary" : "text-ink")}>
+                    {option.label}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{option.description}</p>
                 </button>
               )
             })}
           </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
-            <div className="space-y-1">
-              <Label htmlFor="schedule-start" className="text-xs">
-                Desde
-              </Label>
-              <SiteCorpInput
-                id="schedule-start"
-                type="time"
-                value={draftStart}
-                onChange={(e) => setDraftStart(e.target.value)}
-                className="w-full sm:w-[120px]"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="schedule-end" className="text-xs">
-                Hasta
-              </Label>
-              <SiteCorpInput
-                id="schedule-end"
-                type="time"
-                value={draftEnd}
-                onChange={(e) => setDraftEnd(e.target.value)}
-                className="w-full sm:w-[120px]"
-              />
-            </div>
-            <SiteCorpButton type="button" variant="outline" onClick={handleAddSegments} className="col-span-2 sm:col-span-1">
-              <Plus className="mr-2 h-4 w-4" /> Añadir horario
-            </SiteCorpButton>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Si la hora final es anterior a la inicial, se interpreta como turno que cruza
-            medianoche (por ejemplo 20:00 → 04:00).
-          </p>
         </div>
 
-        {sortedSegments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Sin configurar: no se ha definido ningún horario para este puesto.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {sortedSegments.map((segment) => (
-              <li
-                key={`${segment.day_of_week}-${segment.start_time}-${segment.end_time}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2"
-              >
-                <span className="flex flex-wrap items-center gap-2 text-sm text-ink">
-                  <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="font-medium">{weekDayLabel(segment.day_of_week)}</span>
-                  <span className="text-muted-foreground">
-                    {formatTime(segment.start_time)}–{formatTime(segment.end_time)}
-                    {segment.end_time < segment.start_time ? " (+1 día)" : ""}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeSegment(segment)}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-sitecorp-danger"
-                  aria-label="Eliminar horario"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {scheduleMode === "REGULAR" ? (
+          <>
+            <div className="rounded-xl border border-border bg-muted/30 p-3">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Selecciona los días y el rango horario; se añadirá a cada día seleccionado.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEK_DAYS.map((day) => {
+                  const selected = draftDays.includes(day.value)
+                  return (
+                    <button
+                      key={day.value}
+                      type="button"
+                      onClick={() => toggleDraftDay(day.value)}
+                      title={day.label}
+                      className={cn(
+                        "h-8 w-8 rounded-lg border text-xs font-semibold transition-colors",
+                        selected
+                          ? "border-sitecorp-primary bg-sitecorp-primary text-white"
+                          : "border-border bg-white text-muted-foreground hover:bg-muted"
+                      )}
+                    >
+                      {day.short}
+                    </button>
+                  )
+                })}
+              </div>
 
-        {weeklyHoursWarning && (
-          <SiteCorpAlert type="warning" title="Diferencia entre horario y horas semanales">
-            {weeklyHoursWarning}
-          </SiteCorpAlert>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+                <div className="space-y-1">
+                  <Label htmlFor="schedule-start" className="text-xs">
+                    Desde
+                  </Label>
+                  <SiteCorpInput
+                    id="schedule-start"
+                    type="time"
+                    value={draftStart}
+                    onChange={(e) => setDraftStart(e.target.value)}
+                    className="w-full sm:w-[120px]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="schedule-end" className="text-xs">
+                    Hasta
+                  </Label>
+                  <SiteCorpInput
+                    id="schedule-end"
+                    type="time"
+                    value={draftEnd}
+                    onChange={(e) => setDraftEnd(e.target.value)}
+                    className="w-full sm:w-[120px]"
+                  />
+                </div>
+                <SiteCorpButton type="button" variant="outline" onClick={handleAddSegments} className="col-span-2 sm:col-span-1">
+                  <Plus className="mr-2 h-4 w-4" /> Añadir horario
+                </SiteCorpButton>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Si la hora final es anterior a la inicial, se interpreta como turno que cruza
+                medianoche (por ejemplo 20:00 → 04:00).
+              </p>
+            </div>
+
+            {sortedSegments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Sin configurar: no se ha definido ningún horario para este puesto.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {sortedSegments.map((segment) => (
+                  <li
+                    key={`${segment.day_of_week}-${segment.start_time}-${segment.end_time}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2"
+                  >
+                    <span className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                      <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="font-medium">{weekDayLabel(segment.day_of_week)}</span>
+                      <span className="text-muted-foreground">
+                        {formatTime(segment.start_time)}–{formatTime(segment.end_time)}
+                        {segment.end_time < segment.start_time ? " (+1 día)" : ""}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeSegment(segment)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-sitecorp-danger"
+                      aria-label="Eliminar horario"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {weeklyHoursWarning && (
+              <SiteCorpAlert type="warning" title="Diferencia entre horario y horas semanales">
+                {weeklyHoursWarning}
+              </SiteCorpAlert>
+            )}
+          </>
+        ) : (
+          <div className="space-y-4 rounded-xl border border-border bg-muted/30 p-3">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="position-shift-start">Hora de inicio del turno *</Label>
+                <SiteCorpInput
+                  id="position-shift-start"
+                  type="time"
+                  value={shiftStartTime}
+                  onChange={(e) => updateShiftTimes(e.target.value, shiftEndTime)}
+                  aria-invalid={submittedAttempt && !shiftStartTime.trim()}
+                  className={submittedAttempt && !shiftStartTime.trim() ? "border-sitecorp-danger" : undefined}
+                  required
+                />
+                {submittedAttempt && !shiftStartTime.trim() && (
+                  <p className="text-xs font-medium text-sitecorp-danger">Obligatoria.</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="position-shift-end">Hora de fin del turno *</Label>
+                <SiteCorpInput
+                  id="position-shift-end"
+                  type="time"
+                  value={shiftEndTime}
+                  onChange={(e) => updateShiftTimes(shiftStartTime, e.target.value)}
+                  aria-invalid={submittedAttempt && !shiftEndTime.trim()}
+                  className={submittedAttempt && !shiftEndTime.trim() ? "border-sitecorp-danger" : undefined}
+                  required
+                />
+                {submittedAttempt && !shiftEndTime.trim() && (
+                  <p className="text-xs font-medium text-sitecorp-danger">Obligatoria.</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="position-shift-hours">Horas del turno *</Label>
+                <SiteCorpInput
+                  id="position-shift-hours"
+                  inputMode="decimal"
+                  value={shiftHours}
+                  onChange={(e) => {
+                    autoComputedShiftHoursRef.current = null
+                    setShiftHours(e.target.value)
+                  }}
+                  placeholder="Ej.: 24"
+                  aria-invalid={submittedAttempt && !shiftHours.trim()}
+                  className={submittedAttempt && !shiftHours.trim() ? "border-sitecorp-danger" : undefined}
+                  required
+                />
+                {submittedAttempt && !shiftHours.trim() && (
+                  <p className="text-xs font-medium text-sitecorp-danger">Obligatorio.</p>
+                )}
+              </div>
+            </div>
+
+            {shiftStartTime && shiftEndTime && shiftEndTime <= shiftStartTime && (
+              <p className="text-xs text-muted-foreground">
+                La hora de fin es igual o anterior a la de inicio: se interpreta hasta el día siguiente (+1 día).
+              </p>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              El descanso (minutos) es informativo y no se resta automáticamente de «Horas del turno». Si el descanso no es pagado, ajusta manualmente «Horas del turno».
+            </p>
+
+            {scheduleMode === "ROTATIVO" && (
+              <div className="space-y-2 sm:max-w-[260px]">
+                <Label htmlFor="position-rotation-start">Fecha de inicio de rotación *</Label>
+                <SiteCorpInput
+                  id="position-rotation-start"
+                  type="date"
+                  value={rotationStartDate}
+                  onChange={(e) => setRotationStartDate(e.target.value)}
+                  aria-invalid={submittedAttempt && !rotationStartDate.trim()}
+                  className={submittedAttempt && !rotationStartDate.trim() ? "border-sitecorp-danger" : undefined}
+                  required
+                />
+                {submittedAttempt && !rotationStartDate.trim() && (
+                  <p className="text-xs font-medium text-sitecorp-danger">Obligatoria.</p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Fecha base del ciclo para repartir los turnos entre las plazas ocupadas del puesto.
+                </p>
+              </div>
+            )}
+
+            {shiftSchedulePreview && (
+              <div className="rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink">
+                <span className="font-medium text-muted-foreground">Texto en contrato: </span>
+                <span>{shiftSchedulePreview}</span>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="space-y-2">
@@ -600,7 +811,9 @@ export const PositionForm: React.FC<PositionFormProps> = ({
             rows={2}
           />
           <p className="text-xs text-muted-foreground">
-            Sólo para información que no pueda representarse con los segmentos de horario.
+            {isShiftMode
+              ? "Opcional. Notas complementarias sobre la cobertura de turnos."
+              : "Sólo para información que no pueda representarse con los segmentos de horario."}
           </p>
         </div>
       </div>

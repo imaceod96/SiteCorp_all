@@ -53,6 +53,9 @@ export interface PositionScheduleSegment {
   display_order?: number
 }
 
+/** Modalidad de horario del puesto. */
+export type PositionScheduleMode = "REGULAR" | "ROTATIVO" | "IRREGULAR"
+
 /** Información laboral del puesto (lugar, jornada, descanso). */
 export interface PositionWorkInfo {
   work_location: string | null
@@ -61,6 +64,11 @@ export interface PositionWorkInfo {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: PositionScheduleMode | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
 }
 
 /** Valor salarial vigente de un grupo (resuelto por vigencia temporal en el backend). */
@@ -181,6 +189,11 @@ export interface OrganizationPosition {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: PositionScheduleMode | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   schedule_segments?: PositionScheduleSegment[]
   job: OrganizationPositionJobRef | null
 }
@@ -261,6 +274,11 @@ export interface SavePositionInput {
   breakMinutes: number | null
   scheduleNotes: string | null
   segments: { day_of_week: number; start_time: string; end_time: string; display_order: number }[]
+  scheduleMode?: PositionScheduleMode
+  shiftHours?: number | null
+  shiftStartTime?: string | null
+  shiftEndTime?: string | null
+  rotationStartDate?: string | null
 }
 
 /** Cargo disponible en el selector del formulario del puesto. */
@@ -302,6 +320,11 @@ export interface PositionEditingData {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: PositionScheduleMode | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   schedule_segments?: PositionScheduleSegment[]
 }
 

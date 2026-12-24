@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils"
 
 interface SiteCorpSelectProps extends React.ComponentPropsWithoutRef<typeof Select> {
+  id?: string
   label?: string
   error?: string
   placeholder?: string
@@ -24,7 +25,7 @@ const EMPTY_SELECT_VALUE = "__empty_val__"
 const SiteCorpSelect = React.forwardRef<
   React.ElementRef<typeof SelectTrigger>,
   SiteCorpSelectProps
->(({ label, error, placeholder: placeholderProp, children, className, name, value, defaultValue, onValueChange, required, ...props }, ref) => {
+>(({ id, label, error, placeholder: placeholderProp, children, className, name, value, defaultValue, onValueChange, required, ...props }, ref) => {
   const isControlled = value !== undefined
   const [uncontrolledValue, setUncontrolledValue] = React.useState<string>(() =>
     defaultValue === undefined || defaultValue === null ? "" : String(defaultValue)
@@ -101,6 +102,7 @@ const SiteCorpSelect = React.forwardRef<
         onValueChange={handleValueChange}
       >
         <SelectTrigger
+          id={id}
           ref={ref}
           className={cn(
             "h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sitecorp-primary",

@@ -235,6 +235,11 @@ const EntityStaffing = () => {
         monthly_hours: p.monthly_hours,
         break_minutes: p.break_minutes,
         schedule_notes: p.schedule_notes,
+        schedule_mode: p.schedule_mode ?? "REGULAR",
+        shift_hours: p.shift_hours ?? null,
+        shift_start_time: p.shift_start_time ?? null,
+        shift_end_time: p.shift_end_time ?? null,
+        rotation_start_date: p.rotation_start_date ?? null,
         schedule_segments: segmentsByPosition[p.id] || [],
         job: p.job
           ? {

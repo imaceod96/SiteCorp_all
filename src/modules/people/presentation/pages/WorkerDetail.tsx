@@ -83,11 +83,13 @@ import ReincorporateWorkerDialog from "@/modules/people/presentation/components/
 import { RepresentativeSelect } from "@/modules/representatives/presentation/components/RepresentativeSelect"
 import {
   NO_WORK_INFO_LABEL,
+  SCHEDULE_MODE_LABELS,
   fetchPositionScheduleSegments,
   formatBreak,
+  formatHoursValue,
   formatJornada,
   formatScheduleByDay,
-  formatScheduleSummary,
+  formatShiftScheduleText,
   type PositionScheduleSegment,
 } from "@/modules/organization-structure"
 import ChangeContractDialog from "@/modules/people/presentation/components/ChangeContractDialog"
@@ -788,6 +790,12 @@ const WorkerDetail = () => {
     () => formatScheduleByDay(positionSegments),
     [positionSegments]
   )
+  const positionScheduleMode = position?.schedule_mode ?? "REGULAR"
+  const isPositionShiftMode = positionScheduleMode === "ROTATIVO" || positionScheduleMode === "IRREGULAR"
+  const positionShiftSummary = React.useMemo(
+    () => (position && isPositionShiftMode ? formatShiftScheduleText(position) : null),
+    [position, isPositionShiftMode]
+  )
 
   const currentContractInfo: CurrentContractInfo | null = React.useMemo(() => {
     if (!displayContract) return null
@@ -1332,10 +1340,29 @@ const WorkerDetail = () => {
                     <dt className="text-xs text-muted-foreground">Descanso</dt>
                     <dd className="text-sm text-ink">{descansoPuesto || NO_WORK_INFO_LABEL}</dd>
                   </div>
+                  {isPositionShiftMode && (
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Modalidad</dt>
+                      <dd className="text-sm font-medium text-ink">
+                        {SCHEDULE_MODE_LABELS[positionScheduleMode]}
+                        {position.shift_hours != null ? ` (${formatHoursValue(position.shift_hours)} h/turno)` : ""}
+                      </dd>
+                    </div>
+                  )}
+                  {positionScheduleMode === "ROTATIVO" && position.rotation_start_date && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs text-muted-foreground">Inicio de rotación</dt>
+                      <dd className="text-sm text-ink">{formatIsoDateToDisplay(position.rotation_start_date)}</dd>
+                    </div>
+                  )}
                   <div className="sm:col-span-3">
-                    <dt className="text-xs text-muted-foreground">Horario habitual</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {isPositionShiftMode ? "Horario del turno" : "Horario habitual"}
+                    </dt>
                     <dd className="text-sm text-ink">
-                      {positionScheduleByDay.length === 0 ? (
+                      {isPositionShiftMode ? (
+                        positionShiftSummary || position.schedule_notes || NO_WORK_INFO_LABEL
+                      ) : positionScheduleByDay.length === 0 ? (
                         NO_WORK_INFO_LABEL
                       ) : (
                         <ul className="space-y-0.5">

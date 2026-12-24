@@ -286,6 +286,11 @@ export interface StaffingPosition {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   job: PositionJobRef | null
 }
 
@@ -916,6 +921,11 @@ export interface WorkerPositionRef {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   job: WorkerJobRef | null
 }
 

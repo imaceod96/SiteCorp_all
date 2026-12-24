@@ -108,5 +108,10 @@ export async function savePosition(input: SavePositionInput): Promise<void> {
     breakMinutes: input.breakMinutes,
     scheduleNotes: input.scheduleNotes,
     segments: input.segments,
+    scheduleMode: input.scheduleMode ?? "REGULAR",
+    shiftHours: input.shiftHours ?? null,
+    shiftStartTime: input.shiftStartTime ?? null,
+    shiftEndTime: input.shiftEndTime ?? null,
+    rotationStartDate: input.rotationStartDate ?? null,
   })
 }

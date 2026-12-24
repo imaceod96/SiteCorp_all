@@ -1,4 +1,5 @@
 import {
+  type PositionScheduleMode,
   type WeekDay,
   type PositionScheduleSegment,
   type PositionWorkInfo,
@@ -66,6 +67,53 @@ export const formatScheduleSummary = (
     .join(" · ")
 }
 
+/**
+ * Texto contractual y de resumen para puestos ROTATIVO e IRREGULAR.
+ * Espejo exacto de `public.format_position_schedule_text(uuid)`.
+ */
+export const formatShiftScheduleText = (info: {
+  schedule_mode?: PositionScheduleMode | null
+  shift_hours?: number | null
+  daily_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+}): string | null => {
+  const mode = info.schedule_mode ?? "REGULAR"
+  if (mode !== "ROTATIVO" && mode !== "IRREGULAR") return null
+  if (!info.shift_start_time || !info.shift_end_time) return null
+
+  const start = formatTime(info.shift_start_time)
+  const end = formatTime(info.shift_end_time)
+  const hoursVal = info.shift_hours ?? info.daily_hours ?? null
+  const hoursLabel =
+    hoursVal !== null && hoursVal !== undefined
+      ? ` de ${formatHoursValue(hoursVal)} ${hoursVal === 1 ? "hora" : "horas"},`
+      : ""
+  const nextDay = end <= start ? " del día siguiente" : ""
+  const modeLabel = mode === "ROTATIVO" ? "Turno rotativo" : "Turno irregular"
+
+  return `${modeLabel}${hoursLabel} de ${start} a ${end}${nextDay}, según calendario de turnos`
+}
+
+/** Resumen de horario de un puesto (soporta REGULAR, ROTATIVO e IRREGULAR). */
+export const formatPositionScheduleSummary = (
+  info:
+    | (Partial<PositionWorkInfo> & {
+        schedule_mode?: PositionScheduleMode | null
+        shift_hours?: number | null
+        shift_start_time?: string | null
+        shift_end_time?: string | null
+      })
+    | null
+    | undefined,
+  segments?: PositionScheduleSegment[] | null
+): string | null => {
+  if (info && (info.schedule_mode === "ROTATIVO" || info.schedule_mode === "IRREGULAR")) {
+    return formatShiftScheduleText(info) || info.schedule_notes?.trim() || null
+  }
+  return formatScheduleSummary(segments)
+}
+
 /** Línea de días con sus segmentos: útil para el detalle del puesto. */
 export const formatScheduleByDay = (
   segments: PositionScheduleSegment[] | null | undefined
@@ -131,6 +179,11 @@ export const hasWorkInfo = (
     (position.monthly_hours !== null && position.monthly_hours !== undefined) ||
     (position.break_minutes !== null && position.break_minutes !== undefined) ||
     position.schedule_notes ||
+    (position.schedule_mode && position.schedule_mode !== "REGULAR") ||
+    (position.shift_hours !== null && position.shift_hours !== undefined) ||
+    position.shift_start_time ||
+    position.shift_end_time ||
+    position.rotation_start_date ||
     (segments && segments.length > 0)
   )
 }

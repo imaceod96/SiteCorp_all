@@ -17,6 +17,7 @@
 export type { OccupationalCategory } from "./domain/entities"
 export type { PreparationLevel } from "./domain/entities"
 export type { WeekDay } from "./domain/entities"
+export type { PositionScheduleMode } from "./domain/entities"
 export type { PositionScheduleSegment } from "./domain/entities"
 export type { PositionWorkInfo } from "./domain/entities"
 
@@ -52,7 +53,11 @@ export type { SalaryScaleWithGroups } from "./domain/entities"
 export { NO_OCCUPATIONAL_CATEGORY_LABEL } from "./infrastructure/catalogs.repository"
 export { NO_PREPARATION_LEVEL_LABEL } from "./infrastructure/catalogs.repository"
 export { NO_WORK_INFO_LABEL } from "./domain/rules"
-export { WEEK_DAYS } from "./domain/rules"
+export {
+  POSITION_SCHEDULE_MODES,
+  SCHEDULE_MODE_LABELS,
+  WEEK_DAYS,
+} from "./domain/rules"
 
 // --- Funciones de formato (puras) ---
 export {
@@ -62,6 +67,8 @@ export {
   formatHoursValue,
   formatDayRange,
   formatScheduleSummary,
+  formatShiftScheduleText,
+  formatPositionScheduleSummary,
   formatScheduleByDay,
   formatJornada,
   formatBreak,
@@ -93,6 +100,7 @@ export {
   MAX_AUTHORIZED_QUANTITY,
   addDraftScheduleSegments,
   calculateScheduledWeeklyHours,
+  computeShiftDurationHours,
   getScheduleWeeklyHoursWarning,
   normalizeScheduleTime,
   parseNullableNumber,

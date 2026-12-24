@@ -74,6 +74,11 @@ interface RawWorkerPositionRow {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   job: RawWorkerJobRow | RawWorkerJobRow[] | null
 }
 
@@ -190,6 +195,7 @@ export async function fetchWorkerExpediente(
         position:organization_positions(
           id, name, is_active, job_id,
           work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
+          schedule_mode, shift_hours, shift_start_time, shift_end_time, rotation_start_date,
           job:organization_jobs(
             id, name, is_active, area_id,
             area:organization_areas(id, name),

@@ -1,4 +1,4 @@
-import type { PositionScheduleSegment } from "./entities"
+import type { PositionScheduleMode, PositionScheduleSegment } from "./entities"
 
 /**
  * Puestos — reglas puras del formulario.
@@ -108,6 +108,18 @@ export function positionSchedulePayload(segments: PositionScheduleSegment[]): {
   }))
 }
 
+/**
+ * Calcula las horas del turno entre hora de inicio y fin. Si end <= start
+ * (p. ej. 19:00 → 19:00 o 20:00 → 08:00), suma 24h del día siguiente.
+ */
+export function computeShiftDurationHours(startTime: string, endTime: string): number | null {
+  const start = timeToMinutes(startTime)
+  const end = timeToMinutes(endTime)
+  if (start === null || end === null) return null
+  const minutes = end > start ? end - start : 24 * 60 - start + end
+  return roundHours(minutes / 60)
+}
+
 export interface PositionFormValidation {
   error: string | null
   quantity: number
@@ -115,6 +127,8 @@ export interface PositionFormValidation {
   weeklyHours: number | null
   monthlyHours: number | null
   breakMinutes: number | null
+  scheduleMode: PositionScheduleMode
+  shiftHours: number | null
 }
 
 /**
@@ -134,12 +148,20 @@ export function validatePositionInput(input: {
   breakMinutes: string
   segmentsCount: number
   scheduleNotes: string
+  scheduleMode?: PositionScheduleMode
+  shiftHours?: string
+  shiftStartTime?: string
+  shiftEndTime?: string
+  rotationStartDate?: string
 }): PositionFormValidation {
+  const scheduleMode: PositionScheduleMode = input.scheduleMode ?? "REGULAR"
   const quantity = parseInt(input.authorizedQuantity, 10)
   const daily = parseNullableNumber(input.dailyHours)
   const weekly = parseNullableNumber(input.weeklyHours)
   const monthly = parseNullableNumber(input.monthlyHours)
   const breakValue = parseNullableNumber(input.breakMinutes)
+  const shiftHoursValue =
+    scheduleMode === "REGULAR" ? null : parseNullableNumber(input.shiftHours ?? "")
 
   const invalid = (error: string): PositionFormValidation => ({
     error,
@@ -148,6 +170,8 @@ export function validatePositionInput(input: {
     weeklyHours: weekly,
     monthlyHours: monthly,
     breakMinutes: breakValue,
+    scheduleMode,
+    shiftHours: shiftHoursValue,
   })
 
   if (!input.jobId) return invalid("El cargo es obligatorio")
@@ -174,8 +198,21 @@ export function validatePositionInput(input: {
     )
   }
   if (breakValue === null) return invalid("El descanso (minutos) es obligatorio")
-  if (input.segmentsCount === 0 && !input.scheduleNotes.trim()) {
-    return invalid("El horario es obligatorio: añade segmentos de horario o una descripción")
+
+  if (scheduleMode === "REGULAR") {
+    if (input.segmentsCount === 0 && !input.scheduleNotes.trim()) {
+      return invalid("El horario es obligatorio: añade segmentos de horario o una descripción")
+    }
+  } else {
+    if (shiftHoursValue === null || Number.isNaN(shiftHoursValue) || shiftHoursValue <= 0) {
+      return invalid("Las horas del turno son obligatorias y deben ser mayores que 0")
+    }
+    if (!(input.shiftStartTime ?? "").trim() || !(input.shiftEndTime ?? "").trim()) {
+      return invalid("La hora de inicio y la hora de fin del turno son obligatorias")
+    }
+    if (scheduleMode === "ROTATIVO" && !(input.rotationStartDate ?? "").trim()) {
+      return invalid("La fecha de inicio de rotación es obligatoria para turnos rotativos")
+    }
   }
 
   // Los valores deben ser >= 0; no se imponen límites legales no definidos.
@@ -205,6 +242,8 @@ export function validatePositionInput(input: {
     weeklyHours: weekly,
     monthlyHours: monthly,
     breakMinutes: breakValue,
+    scheduleMode,
+    shiftHours: shiftHoursValue,
   }
 }
 
@@ -263,7 +302,11 @@ export function getScheduleWeeklyHoursWarning(input: {
   segments: Pick<PositionScheduleSegment, "start_time" | "end_time">[]
   weeklyHours: number | null
   breakMinutes: number | null
+  scheduleMode?: PositionScheduleMode | null
 }): string | null {
+  if (input.scheduleMode && input.scheduleMode !== "REGULAR") {
+    return null
+  }
   if (
     input.segments.length === 0 ||
     input.weeklyHours === null ||

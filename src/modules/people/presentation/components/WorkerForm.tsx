@@ -80,6 +80,11 @@ export interface WorkerPositionOption {
   monthly_hours?: number | null
   break_minutes?: number | null
   schedule_notes?: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
+  shift_hours?: number | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  rotation_start_date?: string | null
   schedule_segments?: PositionScheduleSegment[]
   job: {
     id: string
@@ -991,6 +996,11 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
               monthlyHours={selectedPosition?.monthly_hours}
               breakMinutes={selectedPosition?.break_minutes}
               scheduleNotes={selectedPosition?.schedule_notes}
+              scheduleMode={selectedPosition?.schedule_mode}
+              shiftHours={selectedPosition?.shift_hours}
+              shiftStartTime={selectedPosition?.shift_start_time}
+              shiftEndTime={selectedPosition?.shift_end_time}
+              rotationStartDate={selectedPosition?.rotation_start_date}
               segments={selectedPosition?.schedule_segments || []}
             />
           </div>

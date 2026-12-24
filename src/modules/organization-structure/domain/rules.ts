@@ -1,4 +1,4 @@
-import { type WeekDay, type SalaryGroupRef, type SalaryValue } from "./entities"
+import { type PositionScheduleMode, type WeekDay, type SalaryGroupRef, type SalaryValue } from "./entities"
 
 /**
  * Constantes de etiqueta para catálogos globales de la estructura organizativa.
@@ -13,6 +13,35 @@ export const NO_PREPARATION_LEVEL_LABEL = "Sin nivel de preparación configurado
 
 /** Texto único usado por la UI cuando un puesto no tiene información laboral configurada. */
 export const NO_WORK_INFO_LABEL = "Sin configurar"
+
+/** Modalidades de horario admitidas para un puesto. */
+export const POSITION_SCHEDULE_MODES: {
+  value: PositionScheduleMode
+  label: string
+  description: string
+}[] = [
+  {
+    value: "REGULAR",
+    label: "Regular",
+    description: "Horario semanal fijo por días (lunes a domingo).",
+  },
+  {
+    value: "ROTATIVO",
+    label: "Rotativo",
+    description: "Turnos cíclicos repartidos entre las plazas ocupadas del puesto.",
+  },
+  {
+    value: "IRREGULAR",
+    label: "Irregular",
+    description: "Días laborables variables marcados manualmente en el calendario.",
+  },
+]
+
+export const SCHEDULE_MODE_LABELS: Record<PositionScheduleMode, string> = {
+  REGULAR: "Regular",
+  ROTATIVO: "Rotativo",
+  IRREGULAR: "Irregular",
+}
 
 /** Día ISO-8601: 1 = Lunes … 7 = Domingo */
 export const WEEK_DAYS: WeekDay[] = [

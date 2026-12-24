@@ -532,6 +532,11 @@ const ReincorporateWorkerDialog: React.FC<ReincorporateWorkerDialogProps> = ({
                 monthlyHours={selected.monthly_hours}
                 breakMinutes={selected.break_minutes}
                 scheduleNotes={selected.schedule_notes}
+                scheduleMode={selected.schedule_mode}
+                shiftHours={selected.shift_hours}
+                shiftStartTime={selected.shift_start_time}
+                shiftEndTime={selected.shift_end_time}
+                rotationStartDate={selected.rotation_start_date}
                 segments={segmentsByPosition[selected.id] || []}
               />
             </div>

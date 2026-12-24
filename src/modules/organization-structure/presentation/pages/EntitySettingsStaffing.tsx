@@ -36,20 +36,24 @@ import {
   Loader2,
   FileSpreadsheet,
 } from "lucide-react"
+import { formatIsoDateToDisplay } from "@/utils/cuba-date"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import {
   NO_OCCUPATIONAL_CATEGORY_LABEL,
   NO_PREPARATION_LEVEL_LABEL,
   NO_WORK_INFO_LABEL,
+  SCHEDULE_MODE_LABELS,
   buildAnexo14FileName,
   buildAnexo14WorkbookBlob,
   buildAreaTree,
   fetchAnexo14Rows,
   formatBreak,
+  formatHoursValue,
   formatJornada,
+  formatPositionScheduleSummary,
   formatPreparationLevels,
   formatScheduleByDay,
-  formatScheduleSummary,
+  formatShiftScheduleText,
   hasWorkInfo,
   loadStaffingConfiguration,
   saveAnexo14Blob,
@@ -369,6 +373,11 @@ const EntitySettingsStaffing = () => {
         monthly_hours: position.monthly_hours,
         break_minutes: position.break_minutes,
         schedule_notes: position.schedule_notes,
+        schedule_mode: position.schedule_mode ?? "REGULAR",
+        shift_hours: position.shift_hours ?? null,
+        shift_start_time: position.shift_start_time ?? null,
+        shift_end_time: position.shift_end_time ?? null,
+        rotation_start_date: position.rotation_start_date ?? null,
         schedule_segments: position.schedule_segments || [],
       })
       setFormError(null)
@@ -1091,6 +1100,11 @@ const EntitySettingsStaffing = () => {
                               <SiteCorpStatusBadge status={position.is_active ? "success" : "neutral"}>
                                 {position.is_active ? "Activo" : "Inactivo"}
                               </SiteCorpStatusBadge>
+                              {position.schedule_mode && position.schedule_mode !== "REGULAR" && (
+                                <SiteCorpStatusBadge status="info">
+                                  {SCHEDULE_MODE_LABELS[position.schedule_mode]}
+                                </SiteCorpStatusBadge>
+                              )}
                             </div>
 
                             {/* Información principal del Puesto. Categoría ocupacional,
@@ -1367,8 +1381,11 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
   const [open, setOpen] = React.useState(false)
 
   const segments = position.schedule_segments || []
+  const mode = position.schedule_mode ?? "REGULAR"
+  const isShiftMode = mode === "ROTATIVO" || mode === "IRREGULAR"
   const jornada = formatJornada(position)
-  const scheduleSummary = formatScheduleSummary(segments)
+  const scheduleSummary = formatPositionScheduleSummary(position, segments)
+  const shiftDetailText = isShiftMode ? formatShiftScheduleText(position) : null
   const descanso = formatBreak(position.break_minutes)
   const configured = hasWorkInfo(position, segments) || !!position.work_content
 
@@ -1417,10 +1434,29 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
                 {!jornada && NO_WORK_INFO_LABEL}
               </dd>
             </div>
+            {isShiftMode && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Modalidad</dt>
+                <dd className="text-sm font-medium text-ink">
+                  {SCHEDULE_MODE_LABELS[mode]}
+                  {position.shift_hours != null ? ` (${formatHoursValue(position.shift_hours)} h/turno)` : ""}
+                </dd>
+              </div>
+            )}
+            {mode === "ROTATIVO" && position.rotation_start_date && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Inicio de rotación</dt>
+                <dd className="text-sm text-ink">{formatIsoDateToDisplay(position.rotation_start_date)}</dd>
+              </div>
+            )}
             <div>
-              <dt className="text-xs text-muted-foreground">Horario</dt>
+              <dt className="text-xs text-muted-foreground">
+                {isShiftMode ? "Horario del turno" : "Horario"}
+              </dt>
               <dd className="text-sm text-ink">
-                {formatScheduleByDay(segments).length === 0 ? (
+                {isShiftMode ? (
+                  shiftDetailText || position.schedule_notes || NO_WORK_INFO_LABEL
+                ) : formatScheduleByDay(segments).length === 0 ? (
                   NO_WORK_INFO_LABEL
                 ) : (
                   <ul className="space-y-0.5">
