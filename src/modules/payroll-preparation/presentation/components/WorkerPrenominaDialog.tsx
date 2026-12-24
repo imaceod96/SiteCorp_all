@@ -29,10 +29,12 @@ import {
   computeEntryPreview,
   computeMaxWorkedDaysInPeriod,
   computeNightPreview,
+  computeRotationEntryPreview,
   deletedNightIds,
   getDaysInMonth,
   validateClaMinutes,
   validateNightInput,
+  validateRotationOverrides,
   validateWorkedDays,
 } from "@/modules/payroll-preparation/domain/rules"
 import type {
@@ -71,6 +73,24 @@ interface WorkerPrenominaDialogProps {
       night2Minutes: number
     }
   ) => Promise<void>
+  onSaveRotation?: (
+    overrides: {
+      excessPercentOverride: number | null
+      realNetHoursOverride: number | null
+    },
+    nightsChanged: boolean,
+    nights: { id: string | null; start: string; end: string; nights: number }[],
+    deletedNightIds: string[],
+    cla: {
+      applied: boolean
+      dayUsed: boolean
+      dayMinutes: number
+      nightUsed: boolean
+      night1Minutes: number
+      night2Minutes: number
+    }
+  ) => Promise<void>
+  onResetRotationNights?: (entryId: string) => Promise<void>
 }
 
 const defaultNight = (): NightRow => ({ id: null, start: "19:00", end: "07:00", nights: "1" })
@@ -85,10 +105,17 @@ const WorkerPrenominaDialog = ({
   claConfig,
   readOnly,
   onSave,
+  onSaveRotation,
+  onResetRotationNights,
 }: WorkerPrenominaDialogProps) => {
+  const isRotationPeriod = period?.period_type === "ROTATION"
   const [workedDays, setWorkedDays] = React.useState("0")
+  const [excessPctOverride, setExcessPctOverride] = React.useState("")
+  const [realNetHoursOverride, setRealNetHoursOverride] = React.useState("")
   const [rows, setRows] = React.useState<NightRow[]>([])
   const [originalIds, setOriginalIds] = React.useState<string[]>([])
+  const [nightsDirty, setNightsDirty] = React.useState(false)
+  const [resettingNights, setResettingNights] = React.useState(false)
   // CLA — Condiciones Laborales Anormales (captura por trabajador del período).
   // "Aplicar CLA" es mensual y por trabajador; las modalidades (used) se marcan
   // por separado según lo configurado en el Cargo.
@@ -104,6 +131,16 @@ const WorkerPrenominaDialog = ({
   React.useEffect(() => {
     if (!open || !entry) return
     setWorkedDays(formatDecimalInput(entry.worked_days))
+    setExcessPctOverride(
+      entry.excess_percent_override !== null && entry.excess_percent_override !== undefined
+        ? formatDecimalInput(entry.excess_percent_override)
+        : ""
+    )
+    setRealNetHoursOverride(
+      entry.real_net_hours_override !== null && entry.real_net_hours_override !== undefined
+        ? formatDecimalInput(entry.real_net_hours_override)
+        : ""
+    )
     setRows(
       nights.map((n) => ({
         id: n.id,
@@ -113,6 +150,7 @@ const WorkerPrenominaDialog = ({
       }))
     )
     setOriginalIds(nights.map((n) => n.id))
+    setNightsDirty(false)
     setClaApplied(!!entry.cla_applied)
     setClaDayUsed(!!entry.cla_day_used)
     setClaNightUsed(!!entry.cla_night_used)
@@ -143,7 +181,7 @@ const WorkerPrenominaDialog = ({
     night2Rate: claConfig?.night2_rate ?? null,
     night2Minutes: parseIntegerInput(claNight2Minutes),
   })
-  const preview = computeEntryPreview(
+  const regularPreview = computeEntryPreview(
     entry.salary_scale_amount,
     entry.tenure_base_amount,
     entry.workday_hours,
@@ -151,6 +189,50 @@ const WorkerPrenominaDialog = ({
     nightPreviews,
     entry.academic_monthly_amount,
     claPreview
+  )
+
+  const parsedExcessPctOverride =
+    excessPctOverride.trim() === "" ? null : parseDecimalInput(excessPctOverride)
+  const parsedRealNetHoursOverride =
+    realNetHoursOverride.trim() === "" ? null : parseDecimalInput(realNetHoursOverride)
+
+  const rotationPreview = isRotationPeriod
+    ? computeRotationEntryPreview({
+        salaryScaleAmount: entry.salary_scale_amount,
+        tenureBaseAmount: entry.tenure_base_amount,
+        academicMonthlyAmount: entry.academic_monthly_amount,
+        theoreticalHours: entry.theoretical_hours ?? 0,
+        theoreticalHolidayHours: entry.theoretical_holiday_hours ?? 0,
+        realHours: entry.real_hours ?? 0,
+        realHolidayHours: entry.real_holiday_hours ?? 0,
+        realNetHoursOverride: parsedRealNetHoursOverride,
+        excessPercentDefault: entry.excess_percent_default ?? 25,
+        excessPercentOverride: parsedExcessPctOverride,
+        nights: nightPreviews,
+        cla: claPreview,
+      })
+    : null
+
+  const preview = rotationPreview
+    ? {
+        hourlyRate: rotationPreview.hourlyRate,
+        workedHours: rotationPreview.normalHours,
+        scaleSalaryPayment: rotationPreview.scaleSalaryPayment,
+        tenureHourlyRate: rotationPreview.tenureHourlyRate,
+        tenurePayment: rotationPreview.tenurePayment,
+        academicHourlyRate: rotationPreview.academicHourlyRate,
+        academicPayment: rotationPreview.academicPayment,
+        claTotalPayment: rotationPreview.claTotalPayment,
+        nightPayment19_23: rotationPreview.nightPayment19_23,
+        nightPayment23_07: rotationPreview.nightPayment23_07,
+        totalNightPayment: rotationPreview.totalNightPayment,
+        totalPayment: rotationPreview.totalPayment,
+      }
+    : regularPreview
+
+  const calendarNetRealHours = Math.max(
+    0,
+    Math.round(((entry.real_hours ?? 0) - (entry.real_holiday_hours ?? 0)) * 100) / 100
   )
 
   // Antigüedad: dato derivado, solo lectura (se corrige en la ficha / escala).
@@ -161,11 +243,32 @@ const WorkerPrenominaDialog = ({
   const academicMissingConfig = entry.academic_status !== "OK"
 
   const updateRow = (index: number, patch: Partial<NightRow>) => {
+    setNightsDirty(true)
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   }
 
-  const addRow = () => setRows((prev) => [...prev, defaultNight()])
-  const removeRow = (index: number) => setRows((prev) => prev.filter((_, i) => i !== index))
+  const addRow = () => {
+    setNightsDirty(true)
+    setRows((prev) => [...prev, defaultNight()])
+  }
+  const removeRow = (index: number) => {
+    setNightsDirty(true)
+    setRows((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const handleResetNights = async () => {
+    if (!onResetRotationNights || !entry) return
+    setError(null)
+    setResettingNights(true)
+    try {
+      await onResetRotationNights(entry.id)
+      setNightsDirty(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo restaurar la nocturnidad de los turnos")
+    } finally {
+      setResettingNights(false)
+    }
+  }
 
   const maxMonthDays = period
     ? getDaysInMonth(period.period_year, period.period_month)
@@ -185,14 +288,25 @@ const WorkerPrenominaDialog = ({
 
   const handleSave = async () => {
     setError(null)
-    // Validaciones de dominio (mismos mensajes y mismo orden que antes + tope mensual/alta).
-    const daysError = validateWorkedDays(workedDaysValue, {
-      maxMonthDays,
-      maxActiveDays,
-    })
-    if (daysError) {
-      setError(daysError)
-      return
+    if (isRotationPeriod) {
+      const rotErr = validateRotationOverrides({
+        excessPercentOverride: parsedExcessPctOverride,
+        realNetHoursOverride: parsedRealNetHoursOverride,
+      })
+      if (rotErr) {
+        setError(rotErr)
+        return
+      }
+    } else {
+      // Validaciones de dominio (mismos mensajes y mismo orden que antes + tope mensual/alta).
+      const daysError = validateWorkedDays(workedDaysValue, {
+        maxMonthDays,
+        maxActiveDays,
+      })
+      if (daysError) {
+        setError(daysError)
+        return
+      }
     }
     for (const row of rows) {
       const nightError = validateNightInput({
@@ -240,26 +354,37 @@ const WorkerPrenominaDialog = ({
       rows.map((row) => ({ id: row.id }))
     )
 
+    const claPayload = {
+      applied: claApplied,
+      dayUsed: claApplied && claDayUsed && claDayEnabled,
+      dayMinutes: claDayMin,
+      nightUsed: claApplied && claNightUsed && claNightEnabled,
+      night1Minutes: claNight1Min,
+      night2Minutes: claNight2Min,
+    }
+    const nightsPayload = rows.map((r) => ({
+      id: r.id,
+      start: r.start,
+      end: r.end,
+      nights: parseIntegerInput(r.nights),
+    }))
+
     setSaving(true)
     try {
-      await onSave(
-        workedDaysValue,
-        rows.map((r) => ({
-          id: r.id,
-          start: r.start,
-          end: r.end,
-          nights: parseIntegerInput(r.nights),
-        })),
-        removedNightIds,
-        {
-          applied: claApplied,
-          dayUsed: claApplied && claDayUsed && claDayEnabled,
-          dayMinutes: claDayMin,
-          nightUsed: claApplied && claNightUsed && claNightEnabled,
-          night1Minutes: claNight1Min,
-          night2Minutes: claNight2Min,
-        }
-      )
+      if (isRotationPeriod && onSaveRotation) {
+        await onSaveRotation(
+          {
+            excessPercentOverride: parsedExcessPctOverride,
+            realNetHoursOverride: parsedRealNetHoursOverride,
+          },
+          nightsDirty,
+          nightsPayload,
+          removedNightIds,
+          claPayload
+        )
+      } else {
+        await onSave(workedDaysValue, nightsPayload, removedNightIds, claPayload)
+      }
       onOpenChange(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar")
@@ -273,7 +398,11 @@ const WorkerPrenominaDialog = ({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{entry.worker_name_snapshot}</DialogTitle>
-          <DialogDescription>Detalle mensual de prenómina</DialogDescription>
+          <DialogDescription>
+            {isRotationPeriod
+              ? `Detalle de prenómina de turnos rotativos${entry.plaza_number_snapshot ? ` · Plaza ${entry.plaza_number_snapshot}` : ""}`
+              : "Detalle mensual de prenómina"}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-5">
@@ -304,9 +433,15 @@ const WorkerPrenominaDialog = ({
               </span>
             </div>
             <div className="text-sm">
-              <span className="text-muted-foreground">Horas jornada: </span>
+              <span className="text-muted-foreground">
+                {isRotationPeriod ? "Plaza / Turnos teóricos: " : "Horas jornada: "}
+              </span>
               <span className="font-medium text-ink">
-                {entry.workday_hours !== null ? `${formatHours(entry.workday_hours)} h` : "Sin configurar"}
+                {isRotationPeriod
+                  ? `Plaza ${entry.plaza_number_snapshot ?? "—"} · ${entry.theoretical_shifts ?? 0} turno(s)`
+                  : entry.workday_hours !== null
+                    ? `${formatHours(entry.workday_hours)} h`
+                    : "Sin configurar"}
               </span>
             </div>
             <div className="text-sm">
@@ -444,61 +579,193 @@ const WorkerPrenominaDialog = ({
             </p>
           </div>
 
-          {/* Días trabajados */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor="prenomina-worked-days">Días trabajados</Label>
-              {!readOnly && entry.proposed_worked_days !== undefined && (
-                <button
-                  type="button"
-                  onClick={() => setWorkedDays(formatDecimalInput(entry.proposed_worked_days ?? 0))}
-                  className="text-xs font-medium text-sitecorp-primary hover:underline"
-                >
-                  Usar días propuestos ({formatDecimalInput(entry.proposed_worked_days ?? 0)})
-                </button>
-              )}
-            </div>
-            <input
-              id="prenomina-worked-days"
-              type="text"
-              inputMode="decimal"
-              value={workedDays}
-              onChange={(e) => setWorkedDays(e.target.value)}
-              disabled={readOnly}
-              className="flex h-10 w-full max-w-xs rounded-xl border border-input bg-background px-3 py-2 text-sm"
-              placeholder="Ej.: 20,5"
-            />
-            <p className="text-xs text-muted-foreground">
-              Acepta decimales con coma (20,5).
-              {maxActiveDays !== null ? ` Máximo permitido en el período: ${maxActiveDays} día(s).` : ""}
-              {(entry.absence_days_in_period ?? 0) > 0
-                ? ` Ausencias automáticas del período (certificados/vacaciones): ${entry.absence_days_in_period} día(s).`
-                : ""}
-            </p>
-            {(entry.period_active_start || entry.period_active_end) && (
-              <p className="text-xs text-muted-foreground">
-                Vigencia de la asignación en el período: {formatDateDMY(entry.period_active_start)} –{" "}
-                {formatDateDMY(entry.period_active_end)}
-              </p>
-            )}
-          </div>
+          {/* Días trabajados (REGULAR) o Horas de rotación + ajustes manuales (ROTATION) */}
+          {isRotationPeriod && rotationPreview ? (
+            <div className="space-y-4 rounded-xl border border-border bg-muted/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-ink">Horas de rotación y ajustes</h4>
+                <span className="rounded-full bg-sitecorp-primary/10 px-2 py-0.5 text-[11px] font-medium text-sitecorp-primary">
+                  Turnos rotativos
+                </span>
+              </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-border p-3 text-sm">
-              <span className="text-muted-foreground">Horas calculadas: </span>
-              <span className="font-medium text-ink">{formatHours(preview.workedHours)} h</span>
+              <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div className="rounded-lg border border-border bg-background p-3">
+                  <div className="text-xs text-muted-foreground">Horas teóricas (brutas / feriado / netas)</div>
+                  <div className="mt-1 font-medium text-ink">
+                    {formatHours(entry.theoretical_hours ?? 0)} h − {formatHours(entry.theoretical_holiday_hours ?? 0)} h ={" "}
+                    <strong>{formatHours(rotationPreview.netTheoreticalHours)} h</strong>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border bg-background p-3">
+                  <div className="text-xs text-muted-foreground">Horas reales calendario (brutas / feriado / netas)</div>
+                  <div className="mt-1 font-medium text-ink">
+                    {formatHours(entry.real_hours ?? 0)} h − {formatHours(entry.real_holiday_hours ?? 0)} h ={" "}
+                    <strong>{formatHours(calendarNetRealHours)} h</strong>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border bg-background p-3">
+                  <div className="text-xs text-muted-foreground">Normales / Exceso</div>
+                  <div className="mt-1 font-medium text-ink">
+                    {formatHours(rotationPreview.normalHours)} h normales ·{" "}
+                    <strong>{formatHours(rotationPreview.excessHours)} h exceso</strong> ({rotationPreview.excessPercentApplied}%)
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="rotation-real-hours-override">Horas reales netas manuales (opcional)</Label>
+                    {!readOnly && realNetHoursOverride.trim() !== "" && (
+                      <button
+                        type="button"
+                        onClick={() => setRealNetHoursOverride("")}
+                        className="text-xs font-medium text-sitecorp-primary hover:underline"
+                      >
+                        Usar horas del calendario ({formatDecimalInput(calendarNetRealHours)} h)
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="rotation-real-hours-override"
+                    type="text"
+                    inputMode="decimal"
+                    value={realNetHoursOverride}
+                    onChange={(e) => setRealNetHoursOverride(e.target.value)}
+                    disabled={readOnly}
+                    className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                    placeholder={`Automático: ${formatDecimalInput(calendarNetRealHours)} h`}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Si queda vacío se usan las horas netas del calendario. Un ajuste manual se conserva al refrescar el período.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="rotation-excess-pct-override">% de exceso manual (opcional)</Label>
+                    {!readOnly && excessPctOverride.trim() !== "" && (
+                      <button
+                        type="button"
+                        onClick={() => setExcessPctOverride("")}
+                        className="text-xs font-medium text-sitecorp-primary hover:underline"
+                      >
+                        Usar % del puesto ({formatDecimalInput(entry.excess_percent_default ?? 25)}%)
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="rotation-excess-pct-override"
+                    type="text"
+                    inputMode="decimal"
+                    value={excessPctOverride}
+                    onChange={(e) => setExcessPctOverride(e.target.value)}
+                    disabled={readOnly}
+                    className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                    placeholder={`Del puesto: ${formatDecimalInput(entry.excess_percent_default ?? 25)}%`}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Si queda vacío se aplica el porcentaje configurado en el puesto.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-background p-3 text-sm">
+                  <span className="text-muted-foreground">Pago horas normales: </span>
+                  <span className="font-medium text-ink">
+                    {formatMoneyWithCurrency(rotationPreview.scaleSalaryPayment, currency)}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-border bg-background p-3 text-sm">
+                  <span className="text-muted-foreground">Pago horas en exceso ({rotationPreview.excessPercentApplied}%): </span>
+                  <span className="font-medium text-ink">
+                    {formatMoneyWithCurrency(rotationPreview.excessPayment, currency)}
+                  </span>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Antigüedad y categoría académica se calculan exclusivamente sobre las horas normales ({formatHours(rotationPreview.normalHours)} h).
+              </p>
             </div>
-            <div className="rounded-xl border border-border p-3 text-sm">
-              <span className="text-muted-foreground">Pago salario escala: </span>
-              <span className="font-medium text-ink">
-                {formatMoneyWithCurrency(preview.scaleSalaryPayment, currency)}
-              </span>
-            </div>
-          </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="prenomina-worked-days">Días trabajados</Label>
+                  {!readOnly && entry.proposed_worked_days !== undefined && (
+                    <button
+                      type="button"
+                      onClick={() => setWorkedDays(formatDecimalInput(entry.proposed_worked_days ?? 0))}
+                      className="text-xs font-medium text-sitecorp-primary hover:underline"
+                    >
+                      Usar días propuestos ({formatDecimalInput(entry.proposed_worked_days ?? 0)})
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="prenomina-worked-days"
+                  type="text"
+                  inputMode="decimal"
+                  value={workedDays}
+                  onChange={(e) => setWorkedDays(e.target.value)}
+                  disabled={readOnly}
+                  className="flex h-10 w-full max-w-xs rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                  placeholder="Ej.: 20,5"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Acepta decimales con coma (20,5).
+                  {maxActiveDays !== null ? ` Máximo permitido en el período: ${maxActiveDays} día(s).` : ""}
+                  {(entry.absence_days_in_period ?? 0) > 0
+                    ? ` Ausencias automáticas del período (certificados/vacaciones): ${entry.absence_days_in_period} día(s).`
+                    : ""}
+                </p>
+                {(entry.period_active_start || entry.period_active_end) && (
+                  <p className="text-xs text-muted-foreground">
+                    Vigencia de la asignación en el período: {formatDateDMY(entry.period_active_start)} –{" "}
+                    {formatDateDMY(entry.period_active_end)}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border p-3 text-sm">
+                  <span className="text-muted-foreground">Horas calculadas: </span>
+                  <span className="font-medium text-ink">{formatHours(preview.workedHours)} h</span>
+                </div>
+                <div className="rounded-xl border border-border p-3 text-sm">
+                  <span className="text-muted-foreground">Pago salario escala: </span>
+                  <span className="font-medium text-ink">
+                    {formatMoneyWithCurrency(preview.scaleSalaryPayment, currency)}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Nocturnidad */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-ink">Nocturnidad</h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-sm font-semibold text-ink">Nocturnidad</h4>
+                {isRotationPeriod && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {entry.night_manual_override || nightsDirty ? "Editada manualmente" : "Automática desde turnos"}
+                  </span>
+                )}
+              </div>
+              {isRotationPeriod && !readOnly && entry.night_manual_override && onResetRotationNights && (
+                <SiteCorpButton
+                  type="button"
+                  variant="outline"
+                  onClick={handleResetNights}
+                  disabled={resettingNights || saving}
+                >
+                  {resettingNights ? "Restaurando..." : "Volver a la nocturnidad de los turnos"}
+                </SiteCorpButton>
+              )}
+            </div>
             {rows.length === 0 && (
               <p className="text-sm text-muted-foreground">Sin registros de nocturnidad.</p>
             )}

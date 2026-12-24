@@ -17,8 +17,8 @@
 /** Estado del período mensual. Sólo dos estados posibles, como en la base de datos. */
 export type PrenominaStatus = "BORRADOR" | "CERRADA"
 
-/** Tipo de prenómina: ordinaria mensual o adicional de días feriados. */
-export type PrenominaPeriodType = "REGULAR" | "HOLIDAY"
+/** Tipo de prenómina: ordinaria mensual, adicional de días feriados o turnos rotativos. */
+export type PrenominaPeriodType = "REGULAR" | "HOLIDAY" | "ROTATION"
 
 /** Período de prenómina de una entidad (ordinario o adicional de feriados). */
 export interface PrenominaPeriod {
@@ -169,6 +169,49 @@ export interface PrenominaWorkerEntry {
   holiday_payment_multiplier?: 1 | 2
   holiday_pay_tenure?: boolean
   holiday_tenure_multiplier?: 1 | 2
+  // Campos de prenómina de turnos rotativos (period_type = 'ROTATION')
+  plaza_number_snapshot?: number | null
+  theoretical_shifts?: number
+  theoretical_hours?: number
+  theoretical_holiday_hours?: number
+  real_hours?: number
+  real_holiday_hours?: number
+  real_net_hours_override?: number | null
+  net_theoretical_hours?: number
+  net_real_hours?: number
+  normal_hours?: number
+  excess_hours?: number
+  excess_percent_default?: number
+  excess_percent_override?: number | null
+  excess_percent_applied?: number
+  excess_payment?: number
+  night_manual_override?: boolean
+}
+
+/** Resumen congelado o en borrador por plaza (incluye plazas VACANTE) en prenómina de turnos rotativos. */
+export interface PrenominaRotationSeat {
+  id: string
+  period_id: string
+  organization_entity_id: string
+  position_id: string
+  position_name_snapshot: string | null
+  plaza_number: number
+  worker_entry_id: string | null
+  assignment_id: string | null
+  worker_id: string | null
+  worker_name_snapshot: string | null
+  is_vacant: boolean
+  theoretical_shifts: number
+  theoretical_hours: number
+  theoretical_holiday_hours: number
+  real_hours: number
+  real_holiday_hours: number
+  net_theoretical_hours: number
+  net_real_hours: number
+  excess_hours: number
+  difference_hours: number
+  created_at?: string
+  updated_at?: string
 }
 
 /** Registro de nocturnidad de un trabajador en el período. */

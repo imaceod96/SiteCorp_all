@@ -1,12 +1,14 @@
 import {
   rpcPrenominaClaConfig,
   selectEntityAnnualHolidays,
+  selectEntityHasRotativoPositions,
   selectPrenominaEntries,
   selectPrenominaHolidayEntries,
   selectPrenominaNights,
   selectPrenominaPeriod,
   selectPrenominaPeriodTotals,
   selectPrenominaPeriods,
+  selectPrenominaRotationSeats,
 } from "../infrastructure/payroll-preparation.repository"
 import { claConfigFromEntry } from "../domain/rules"
 import type {
@@ -15,6 +17,7 @@ import type {
   PrenominaHolidayEntry,
   PrenominaNightEntry,
   PrenominaPeriod,
+  PrenominaRotationSeat,
   PrenominaStatus,
   PrenominaWorkerEntry,
 } from "../domain/entities"
@@ -76,3 +79,13 @@ export const resolveEntryClaConfig = async (
     return claConfigFromEntry(entry)
   }
 }
+
+/** Resumen por plaza (incluye vacantes) de una prenómina de turnos rotativos. */
+export const fetchPrenominaRotationSeats = (
+  periodId: string
+): Promise<PrenominaRotationSeat[]> => selectPrenominaRotationSeats(periodId)
+
+/** Indica si la entidad tiene puestos configurados en modo ROTATIVO. */
+export const fetchEntityHasRotativoPositions = (entityId: string): Promise<boolean> =>
+  selectEntityHasRotativoPositions(entityId)
+

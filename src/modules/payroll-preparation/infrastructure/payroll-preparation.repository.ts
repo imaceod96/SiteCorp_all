@@ -5,6 +5,7 @@ import {
   normalizeHolidayEntry,
   normalizeNightEntry,
   normalizePrenominaPeriod,
+  normalizeRotationSeat,
   normalizeWorkerEntry,
 } from "../domain/normalization"
 import type {
@@ -16,6 +17,7 @@ import type {
   PrenominaNightEntry,
   PrenominaPeriod,
   PrenominaPeriodType,
+  PrenominaRotationSeat,
   PrenominaWorkerEntry,
 } from "../domain/entities"
 
@@ -344,3 +346,50 @@ export const rpcDeletePrenominaPeriod = async (periodId: string): Promise<void> 
   if (error) throw new Error(error.message || "No se pudo eliminar el período de prenómina")
 }
 
+/** Resumen por plaza (incluye vacantes) de una prenómina de turnos rotativos. */
+export const selectPrenominaRotationSeats = async (
+  periodId: string
+): Promise<PrenominaRotationSeat[]> => {
+  const { data, error } = await supabase
+    .from("prenomina_rotation_seats")
+    .select("*")
+    .eq("period_id", periodId)
+    .order("position_name_snapshot", { ascending: true })
+    .order("plaza_number", { ascending: true })
+  if (error) throw error
+  return ((data as PrenominaRotationSeat[]) || []).map(normalizeRotationSeat)
+}
+
+/** Comprueba si la entidad tiene al menos un puesto activo/existente en modo ROTATIVO. */
+export const selectEntityHasRotativoPositions = async (entityId: string): Promise<boolean> => {
+  const { data, error } = await supabase
+    .from("organization_positions")
+    .select("id")
+    .eq("organization_entity_id", entityId)
+    .eq("schedule_mode", "ROTATIVO")
+    .limit(1)
+  if (error) return false
+  return Array.isArray(data) && data.length > 0
+}
+
+/** Guarda ajustes manuales (% exceso y/o horas reales netas) de una fila ROTATION. */
+export const rpcSavePrenominaRotationOverrides = async (
+  entryId: string,
+  excessPercentOverride: number | null,
+  realNetHoursOverride: number | null
+): Promise<void> => {
+  const { error } = await supabase.rpc("prenomina_save_rotation_overrides", {
+    p_entry_id: entryId,
+    p_excess_percent_override: excessPercentOverride,
+    p_real_net_hours_override: realNetHoursOverride,
+  })
+  if (error) throw new Error(error.message || "No se pudieron guardar los ajustes de turnos rotativos")
+}
+
+/** Restaura la nocturnidad automática calculada desde los turnos reales del mes (ROTATION). */
+export const rpcResetPrenominaRotationNights = async (entryId: string): Promise<void> => {
+  const { error } = await supabase.rpc("prenomina_reset_rotation_nights", {
+    p_entry_id: entryId,
+  })
+  if (error) throw new Error(error.message || "No se pudo restaurar la nocturnidad de los turnos")
+}

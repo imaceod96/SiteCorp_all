@@ -4,6 +4,7 @@ import type {
   PrenominaHolidayEntry,
   PrenominaNightEntry,
   PrenominaPeriod,
+  PrenominaRotationSeat,
   PrenominaWorkerEntry,
 } from "./entities"
 
@@ -16,7 +17,12 @@ const toNumberOrNull = (value: unknown): number | null =>
 
 export const normalizePrenominaPeriod = (row: PrenominaPeriod): PrenominaPeriod => ({
   ...row,
-  period_type: row.period_type === "HOLIDAY" ? "HOLIDAY" : "REGULAR",
+  period_type:
+    row.period_type === "HOLIDAY"
+      ? "HOLIDAY"
+      : row.period_type === "ROTATION"
+        ? "ROTATION"
+        : "REGULAR",
   name: row.name?.trim() || "Prenómina mensual",
   holiday_ids: Array.isArray(row.holiday_ids) ? row.holiday_ids : null,
 })
@@ -119,6 +125,43 @@ export const normalizeWorkerEntry = (row: PrenominaWorkerEntry): PrenominaWorker
   holiday_payment_multiplier: Number(row.holiday_payment_multiplier) === 2 ? 2 : 1,
   holiday_pay_tenure: !!row.holiday_pay_tenure,
   holiday_tenure_multiplier: Number(row.holiday_tenure_multiplier) === 2 ? 2 : 1,
+  plaza_number_snapshot: toNumberOrNull(row.plaza_number_snapshot),
+  theoretical_shifts: Number(row.theoretical_shifts || 0),
+  theoretical_hours: Number(row.theoretical_hours || 0),
+  theoretical_holiday_hours: Number(row.theoretical_holiday_hours || 0),
+  real_hours: Number(row.real_hours || 0),
+  real_holiday_hours: Number(row.real_holiday_hours || 0),
+  real_net_hours_override: toNumberOrNull(row.real_net_hours_override),
+  net_theoretical_hours: Number(row.net_theoretical_hours || 0),
+  net_real_hours: Number(row.net_real_hours || 0),
+  normal_hours: Number(row.normal_hours || 0),
+  excess_hours: Number(row.excess_hours || 0),
+  excess_percent_default:
+    row.excess_percent_default !== null && row.excess_percent_default !== undefined
+      ? Number(row.excess_percent_default)
+      : 25,
+  excess_percent_override: toNumberOrNull(row.excess_percent_override),
+  excess_percent_applied:
+    row.excess_percent_applied !== null && row.excess_percent_applied !== undefined
+      ? Number(row.excess_percent_applied)
+      : 25,
+  excess_payment: Number(row.excess_payment || 0),
+  night_manual_override: !!row.night_manual_override,
+})
+
+export const normalizeRotationSeat = (row: PrenominaRotationSeat): PrenominaRotationSeat => ({
+  ...row,
+  plaza_number: Number(row.plaza_number || 0),
+  is_vacant: !!row.is_vacant,
+  theoretical_shifts: Number(row.theoretical_shifts || 0),
+  theoretical_hours: Number(row.theoretical_hours || 0),
+  theoretical_holiday_hours: Number(row.theoretical_holiday_hours || 0),
+  real_hours: Number(row.real_hours || 0),
+  real_holiday_hours: Number(row.real_holiday_hours || 0),
+  net_theoretical_hours: Number(row.net_theoretical_hours || 0),
+  net_real_hours: Number(row.net_real_hours || 0),
+  excess_hours: Number(row.excess_hours || 0),
+  difference_hours: Number(row.difference_hours || 0),
 })
 
 export const normalizeNightEntry = (row: PrenominaNightEntry): PrenominaNightEntry => ({

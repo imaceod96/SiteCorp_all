@@ -49,7 +49,7 @@ import WorkerPrenominaDialog from "@/modules/payroll-preparation/presentation/co
 import WorkerHolidayPrenominaDialog from "@/modules/payroll-preparation/presentation/components/WorkerHolidayPrenominaDialog"
 import { FilterBuilder } from "@/shared/components/filter-builder"
 import { useEntityFilters } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
-import { academicCategoryLabel } from "@/modules/organization-structure"
+import { academicCategoryLabel, ROTATIVO_SCHEDULE_ENABLED } from "@/modules/organization-structure"
 import { toRomanNumeral } from "@/utils/cuba-date"
 import { fetchContractAlerts } from "@/modules/contracts"
 import {
@@ -67,15 +67,18 @@ import {
   deletePrenominaNight,
   deletePrenominaPeriod,
   fetchEntityAnnualHolidays,
+  fetchEntityHasRotativoPositions,
   fetchPrenominaEntries,
   fetchPrenominaHolidayEntries,
   fetchPrenominaNights,
   fetchPrenominaPeriod,
   fetchPrenominaPeriodTotals,
   fetchPrenominaPeriods,
+  fetchPrenominaRotationSeats,
   formatDateDMY,
   formatHours,
   formatMissingHolidayPrenominaWarning,
+  formatMissingRotationPrenominaWarning,
   formatMoney,
   formatMoneyWithCurrency,
   getHolidaysInMonth,
@@ -84,18 +87,20 @@ import {
   isWorkerIncludedInHolidayExcel,
   refreshPrenominaWorkers,
   reopenPrenominaPeriod,
+  resetPrenominaRotationNights,
   resolveEntryClaConfig,
   savePrenominaCla,
   savePrenominaExcelBlob,
   savePrenominaHolidayEntries,
   savePrenominaInputs,
   savePrenominaNight,
+  savePrenominaRotationOverrides,
   type EntityAnnualHoliday,
   type PrenominaClaConfig,
-  type PrenominaHolidayConfigInput,
   type PrenominaHolidayEntry,
   type PrenominaNightEntry,
   type PrenominaPeriod,
+  type PrenominaRotationSeat,
   type PrenominaWorkerEntry,
 } from "@/modules/payroll-preparation"
 
@@ -188,6 +193,8 @@ const EntityPrenomina = () => {
   const [holidayEntriesByWorker, setHolidayEntriesByWorker] = React.useState<
     Record<string, PrenominaHolidayEntry[]>
   >({})
+  const [rotationSeats, setRotationSeats] = React.useState<PrenominaRotationSeat[]>([])
+  const [hasRotativoPositions, setHasRotativoPositions] = React.useState(false)
 
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -203,6 +210,7 @@ const EntityPrenomina = () => {
   const [activeClaConfig, setActiveClaConfig] = React.useState<PrenominaClaConfig | null>(null)
   const [expandedEntryId, setExpandedEntryId] = React.useState<string | null>(null)
   const [periodToDelete, setPeriodToDelete] = React.useState<PrenominaPeriod | null>(null)
+  const [closeConfirmOpen, setCloseConfirmOpen] = React.useState(false)
 
   // Modal para crear prenómina adicional de días feriados
   const [createHolidayModalOpen, setCreateHolidayModalOpen] = React.useState(false)
@@ -257,12 +265,14 @@ const EntityPrenomina = () => {
 
   const loadPeriods = React.useCallback(async () => {
     if (!entityId) return
-    const [list, totalsMap] = await Promise.all([
+    const [list, totalsMap, hasRot] = await Promise.all([
       fetchPrenominaPeriods(entityId),
       fetchPrenominaPeriodTotals(entityId),
+      fetchEntityHasRotativoPositions(entityId),
     ])
     setPeriods(list)
     setTotals(totalsMap)
+    setHasRotativoPositions(hasRot)
   }, [entityId])
 
   const loadDetail = React.useCallback(
@@ -278,15 +288,28 @@ const EntityPrenomina = () => {
       if (p) {
         void loadHolidaysForYearValue(p.period_year)
       }
-      const filteredList = list.filter((entry) => !isEntryExcludedByExpiredContract(entry, p, alerts))
+      const filteredList =
+        p?.period_type === "ROTATION"
+          ? list
+          : list.filter((entry) => !isEntryExcludedByExpiredContract(entry, p, alerts))
       setEntries(filteredList)
 
       if (p?.period_type === "HOLIDAY") {
         setNightsByEntry({})
+        setRotationSeats([])
         const holMap = await fetchPrenominaHolidayEntries(periodId)
         setHolidayEntriesByWorker(holMap)
+      } else if (p?.period_type === "ROTATION") {
+        setHolidayEntriesByWorker({})
+        const [nightMap, seats] = await Promise.all([
+          fetchPrenominaNights(filteredList.map((e) => e.id)),
+          fetchPrenominaRotationSeats(periodId),
+        ])
+        setNightsByEntry(nightMap)
+        setRotationSeats(seats)
       } else {
         setHolidayEntriesByWorker({})
+        setRotationSeats([])
         const nightMap = await fetchPrenominaNights(filteredList.map((e) => e.id))
         setNightsByEntry(nightMap)
       }
@@ -335,6 +358,23 @@ const EntityPrenomina = () => {
       showNotice("success", `Prenómina ordinaria de ${MONTH_LABELS[month - 1]} ${year} abierta`)
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo abrir la prenómina")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleOpenOrCreateRotation = async () => {
+    if (!entityId || !ROTATIVO_SCHEDULE_ENABLED) return
+    setBusy(true)
+    setError(null)
+    try {
+      const id = await createPrenominaPeriod(entityId, year, month, { periodType: "ROTATION" })
+      setSelectedPeriodId(id)
+      await loadDetail(id)
+      await loadPeriods()
+      showNotice("success", `Prenómina de turnos rotativos de ${MONTH_LABELS[month - 1]} ${year} abierta`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo abrir la prenómina de turnos rotativos")
     } finally {
       setBusy(false)
     }
@@ -431,13 +471,17 @@ const EntityPrenomina = () => {
     setError(null)
     try {
       await closePrenominaPeriod(selectedPeriodId)
+      setCloseConfirmOpen(false)
       await reloadSelected()
       if (missingHolidayWarning) {
         showNotice("warning", `Prenómina cerrada. ${missingHolidayWarning}`)
+      } else if (missingRotationWarning) {
+        showNotice("warning", `Prenómina cerrada. ${missingRotationWarning}`)
       } else {
         showNotice("success", "Prenómina cerrada")
       }
     } catch (err) {
+      setCloseConfirmOpen(false)
       setError(err instanceof Error ? err.message : "No se pudo cerrar la prenómina")
     } finally {
       setBusy(false)
@@ -473,6 +517,7 @@ const EntityPrenomina = () => {
         setEntries([])
         setNightsByEntry({})
         setHolidayEntriesByWorker({})
+        setRotationSeats([])
         setExpandedEntryId(null)
       }
       await loadPeriods()
@@ -519,6 +564,65 @@ const EntityPrenomina = () => {
     )
     await reloadSelected()
     showNotice("success", "Detalle guardado")
+  }
+
+  const handleSaveRotationEntry = async (
+    overrides: {
+      excessPercentOverride: number | null
+      realNetHoursOverride: number | null
+    },
+    nightsChanged: boolean,
+    nights: SaveNightInput[],
+    deletedNightIdsList: string[],
+    cla: {
+      applied: boolean
+      dayUsed: boolean
+      dayMinutes: number
+      nightUsed: boolean
+      night1Minutes: number
+      night2Minutes: number
+    }
+  ) => {
+    if (!activeEntry) return
+    await savePrenominaRotationOverrides(
+      activeEntry.id,
+      overrides.excessPercentOverride,
+      overrides.realNetHoursOverride
+    )
+    if (nightsChanged) {
+      for (const id of deletedNightIdsList) {
+        await deletePrenominaNight(id)
+      }
+      for (const night of nights) {
+        await savePrenominaNight(activeEntry.id, night.id, night.start, night.end, night.nights)
+      }
+    }
+    await savePrenominaCla(
+      activeEntry.id,
+      cla.applied,
+      cla.dayUsed,
+      cla.dayMinutes,
+      cla.nightUsed,
+      cla.night1Minutes,
+      cla.night2Minutes
+    )
+    await reloadSelected()
+    showNotice("success", "Detalle de turnos rotativos guardado")
+  }
+
+  const handleResetRotationNights = async (entryId: string) => {
+    await resetPrenominaRotationNights(entryId)
+    await reloadSelected()
+    if (selectedPeriodId) {
+      const [updatedEntries, updatedNights] = await Promise.all([
+        fetchPrenominaEntries(selectedPeriodId),
+        fetchPrenominaNights([entryId]),
+      ])
+      const updated = updatedEntries.find((e) => e.id === entryId) || null
+      if (updated) setActiveEntry(updated)
+      setNightsByEntry((prev) => ({ ...prev, [entryId]: updatedNights[entryId] || [] }))
+    }
+    showNotice("info", "Nocturnidad restaurada desde los turnos reales")
   }
 
   const handleSaveHolidayEntryConfig = async (
@@ -593,6 +697,7 @@ const EntityPrenomina = () => {
   }
 
   const isHolidayPeriod = period?.period_type === "HOLIDAY"
+  const isRotationPeriod = period?.period_type === "ROTATION"
 
   const holidaysInPeriodMonth = React.useMemo(
     () =>
@@ -621,6 +726,17 @@ const EntityPrenomina = () => {
     })
     return formatMissingHolidayPrenominaWarning(missingCount)
   }, [period, holidaysByYear, periods])
+
+  const missingRotationWarning = React.useMemo(() => {
+    if (!period || period.period_type !== "REGULAR") return null
+    const hasRotationForMonth = periods.some(
+      (p) =>
+        p.period_type === "ROTATION" &&
+        p.period_year === period.period_year &&
+        p.period_month === period.period_month
+    )
+    return formatMissingRotationPrenominaWarning(hasRotativoPositions, hasRotationForMonth)
+  }, [period, periods, hasRotativoPositions])
 
   const grandTotal = React.useMemo(
     () => entries.reduce((acc, e) => acc + Number(e.total_payment || 0), 0),
@@ -665,6 +781,69 @@ const EntityPrenomina = () => {
     [entries]
   )
 
+  const grandExcess = React.useMemo(
+    () => entries.reduce((acc, e) => acc + Number(e.excess_payment || 0), 0),
+    [entries]
+  )
+
+  const grandNight = React.useMemo(
+    () => entries.reduce((acc, e) => acc + Number(e.total_night_payment || 0), 0),
+    [entries]
+  )
+
+  const rotationVacantSeatsCount = React.useMemo(
+    () => rotationSeats.filter((s) => s.is_vacant).length,
+    [rotationSeats]
+  )
+
+  const rotationManualOverridesCount = React.useMemo(
+    () =>
+      isRotationPeriod
+        ? entries.filter(
+            (e) =>
+              (e.excess_percent_override !== null && e.excess_percent_override !== undefined) ||
+              (e.real_net_hours_override !== null && e.real_net_hours_override !== undefined) ||
+              Boolean(e.night_manual_override)
+          ).length
+        : 0,
+    [entries, isRotationPeriod]
+  )
+
+  const closeWarnings = React.useMemo(() => {
+    const warnings: string[] = []
+    if (missingHolidayWarning) warnings.push(missingHolidayWarning)
+    if (missingRotationWarning) warnings.push(missingRotationWarning)
+    if (tenureIssues > 0) {
+      warnings.push(
+        `${tenureIssues} trabajador(es) con antigüedad pendiente (podría impedir el cierre).`
+      )
+    }
+    if (academicIssues > 0) {
+      warnings.push(
+        `${academicIssues} trabajador(es) con categoría académica sin importe configurado (podría impedir el cierre).`
+      )
+    }
+    if (isRotationPeriod && rotationVacantSeatsCount > 0) {
+      warnings.push(
+        `Hay ${rotationVacantSeatsCount} plaza(s) vacante(s) registrada(s) en el resumen del mes.`
+      )
+    }
+    if (isRotationPeriod && rotationManualOverridesCount > 0) {
+      warnings.push(
+        `${rotationManualOverridesCount} trabajador(es) tienen ajustes manuales (% exceso, horas reales o nocturnidad).`
+      )
+    }
+    return warnings
+  }, [
+    missingHolidayWarning,
+    missingRotationWarning,
+    tenureIssues,
+    academicIssues,
+    isRotationPeriod,
+    rotationVacantSeatsCount,
+    rotationManualOverridesCount,
+  ])
+
   const holidayIncludedCount = React.useMemo(
     () =>
       isHolidayPeriod
@@ -702,6 +881,7 @@ const EntityPrenomina = () => {
       options: [
         { value: "REGULAR", label: PRENOMINA_TYPE_LABELS.REGULAR },
         { value: "HOLIDAY", label: PRENOMINA_TYPE_LABELS.HOLIDAY },
+        { value: "ROTATION", label: PRENOMINA_TYPE_LABELS.ROTATION },
       ],
       getValue: (p: PrenominaPeriod) => p.period_type,
     },
@@ -878,6 +1058,19 @@ const EntityPrenomina = () => {
                 Nueva prenómina de feriados
               </SiteCorpButton>
             </div>
+            {ROTATIVO_SCHEDULE_ENABLED && hasRotativoPositions && (
+              <div className="flex items-end sm:col-span-2 lg:col-span-4">
+                <SiteCorpButton
+                  variant="outline"
+                  onClick={handleOpenOrCreateRotation}
+                  disabled={busy || !canManage}
+                  className="w-full sm:w-auto"
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Abrir / Crear prenómina de turnos
+                </SiteCorpButton>
+              </div>
+            )}
           </div>
 
           {holidaysInSelectedMonth.length > 0 ? (
@@ -946,7 +1139,15 @@ const EntityPrenomina = () => {
                     <TableRow key={p.id}>
                       <TableCell className="font-medium text-ink">{p.name}</TableCell>
                       <TableCell>
-                        <SiteCorpStatusBadge status={p.period_type === "HOLIDAY" ? "warning" : "neutral"}>
+                        <SiteCorpStatusBadge
+                          status={
+                            p.period_type === "HOLIDAY"
+                              ? "warning"
+                              : p.period_type === "ROTATION"
+                                ? "info"
+                                : "neutral"
+                          }
+                        >
                           {PRENOMINA_TYPE_LABELS[p.period_type] || p.period_type}
                         </SiteCorpStatusBadge>
                       </TableCell>
@@ -1000,7 +1201,11 @@ const EntityPrenomina = () => {
                 <h3 className="text-sm font-semibold text-ink">
                   {period.name} · {MONTH_LABELS[period.period_month - 1]} {period.period_year}
                 </h3>
-                <SiteCorpStatusBadge status={isHolidayPeriod ? "warning" : "neutral"}>
+                <SiteCorpStatusBadge
+                  status={
+                    isHolidayPeriod ? "warning" : isRotationPeriod ? "info" : "neutral"
+                  }
+                >
                   {PRENOMINA_TYPE_LABELS[period.period_type]}
                 </SiteCorpStatusBadge>
                 <SiteCorpStatusBadge status={readOnly ? "success" : "info"}>
@@ -1014,7 +1219,11 @@ const EntityPrenomina = () => {
                   </SiteCorpButton>
                 )}
                 {canManage && !readOnly && (
-                  <SiteCorpButton variant="outline" onClick={handleClose} disabled={busy}>
+                  <SiteCorpButton
+                    variant="outline"
+                    onClick={() => setCloseConfirmOpen(true)}
+                    disabled={busy}
+                  >
                     <Lock className="mr-2 h-4 w-4" /> Cerrar prenómina
                   </SiteCorpButton>
                 )}
@@ -1023,9 +1232,11 @@ const EntityPrenomina = () => {
                     <Unlock className="mr-2 h-4 w-4" /> Reabrir
                   </SiteCorpButton>
                 )}
-                <SiteCorpButton onClick={handleExport} disabled={busy}>
-                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar Excel
-                </SiteCorpButton>
+                {!isRotationPeriod && (
+                  <SiteCorpButton onClick={handleExport} disabled={busy}>
+                    <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar Excel
+                  </SiteCorpButton>
+                )}
                 {canDeletePeriod && (
                   <SiteCorpButton
                     variant="destructive"
@@ -1048,8 +1259,20 @@ const EntityPrenomina = () => {
               </SiteCorpAlert>
             )}
 
-            {!isHolidayPeriod && missingHolidayWarning && (
+            {isRotationPeriod && (
+              <SiteCorpAlert type="info" title="Prenómina de turnos rotativos">
+                Las horas teóricas y reales provienen del calendario de turnos del puesto. Los feriados se
+                descuentan de ambos lados antes de calcular horas normales y exceso. Antigüedad y categoría
+                académica se aplican únicamente sobre las horas normales.
+              </SiteCorpAlert>
+            )}
+
+            {!isHolidayPeriod && !isRotationPeriod && missingHolidayWarning && (
               <SiteCorpAlert type="warning">{missingHolidayWarning}</SiteCorpAlert>
+            )}
+
+            {!isHolidayPeriod && !isRotationPeriod && missingRotationWarning && (
+              <SiteCorpAlert type="warning">{missingRotationWarning}</SiteCorpAlert>
             )}
 
             {entries.length === 0 ? (
@@ -1225,6 +1448,184 @@ const EntityPrenomina = () => {
                         </span>
                       </div>
                     </div>
+                  </>
+                ) : isRotationPeriod ? (
+                  <>
+                    <Table className="min-w-[1380px]">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="whitespace-nowrap">Plaza</TableHead>
+                          <TableHead className="whitespace-nowrap">Trabajador</TableHead>
+                          <TableHead className="whitespace-nowrap">Puesto</TableHead>
+                          <TableHead className="whitespace-nowrap">Teóricas (B / F / N)</TableHead>
+                          <TableHead className="whitespace-nowrap">Reales (B / F / N)</TableHead>
+                          <TableHead className="whitespace-nowrap">Normales</TableHead>
+                          <TableHead className="whitespace-nowrap">Exceso (%)</TableHead>
+                          <TableHead className="whitespace-nowrap">Pago Normal</TableHead>
+                          <TableHead className="whitespace-nowrap">Pago Exceso</TableHead>
+                          <TableHead className="whitespace-nowrap">Antigüedad</TableHead>
+                          <TableHead className="whitespace-nowrap">Académica</TableHead>
+                          <TableHead className="whitespace-nowrap">CLA</TableHead>
+                          <TableHead className="whitespace-nowrap">Nocturnidad</TableHead>
+                          <TableHead className="whitespace-nowrap">Total</TableHead>
+                          <TableHead className="whitespace-nowrap text-right">Detalle</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {entryFilters.result.map((entry) => (
+                          <TableRow key={entry.id}>
+                            <TableCell>{entry.plaza_number_snapshot ?? "—"}</TableCell>
+                            <TableCell className="font-medium text-ink">
+                              <div>{entry.worker_name_snapshot}</div>
+                              {entry.job_name_snapshot && (
+                                <div className="text-[11px] text-muted-foreground">
+                                  {entry.job_name_snapshot}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>{entry.position_name_snapshot || "—"}</TableCell>
+                            <TableCell className="whitespace-nowrap text-xs">
+                              {formatHours(entry.theoretical_hours ?? 0)} /{" "}
+                              {formatHours(entry.theoretical_holiday_hours ?? 0)} /{" "}
+                              <strong className="text-ink">
+                                {formatHours(entry.net_theoretical_hours ?? 0)}
+                              </strong>
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-xs">
+                              {formatHours(entry.real_hours ?? 0)} /{" "}
+                              {formatHours(entry.real_holiday_hours ?? 0)} /{" "}
+                              <strong className="text-ink">
+                                {formatHours(entry.net_real_hours ?? 0)}
+                              </strong>
+                              {entry.real_net_hours_override !== null &&
+                                entry.real_net_hours_override !== undefined && (
+                                  <div className="text-[10px] font-medium text-sitecorp-primary">
+                                    Ajuste manual
+                                  </div>
+                                )}
+                            </TableCell>
+                            <TableCell>{formatHours(entry.normal_hours ?? 0)} h</TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {formatHours(entry.excess_hours ?? 0)} h ({entry.excess_percent_applied ?? 25}%)
+                            </TableCell>
+                            <TableCell>{formatMoney(entry.scale_salary_payment)}</TableCell>
+                            <TableCell>{formatMoney(entry.excess_payment ?? 0)}</TableCell>
+                            <TableCell>
+                              {entry.tenure_status !== "OK" ? (
+                                <span className="text-xs font-medium text-sitecorp-danger">
+                                  Pendiente
+                                </span>
+                              ) : (
+                                formatMoney(entry.tenure_payment)
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {entry.academic_status !== "OK" ? (
+                                <span className="text-xs font-medium text-sitecorp-danger">
+                                  Sin importe
+                                </span>
+                              ) : (
+                                formatMoney(entry.academic_payment)
+                              )}
+                            </TableCell>
+                            <TableCell>{formatMoney(entry.cla_total_payment)}</TableCell>
+                            <TableCell>
+                              <div>{formatMoney(entry.total_night_payment)}</div>
+                              {entry.night_manual_override && (
+                                <div className="text-[10px] font-medium text-sitecorp-primary">
+                                  Manual
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="font-medium text-ink">
+                              {formatMoney(entry.total_payment)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <SiteCorpButton
+                                variant="outline"
+                                onClick={() => openWorkerDialog(entry)}
+                              >
+                                {readOnly || !canManage ? "Ver" : "Editar"}
+                              </SiteCorpButton>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+
+                    <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
+                        <span className="text-sm text-muted-foreground">Total pago normal: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandScaleSalary)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
+                        <span className="text-sm text-muted-foreground">Total exceso: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandExcess)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-border px-4 py-2.5 sm:px-5 sm:py-3">
+                        <span className="text-sm text-muted-foreground">Total nocturnidad: </span>
+                        <span className="text-base font-semibold text-ink">
+                          {formatMoney(grandNight)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                      <div className="rounded-xl border-2 border-sitecorp-primary/30 bg-sitecorp-primary/5 px-4 py-2.5 sm:px-5 sm:py-3">
+                        <span className="text-sm text-muted-foreground">TOTAL PRENÓMINA: </span>
+                        <span className="text-lg font-semibold text-ink">
+                          {formatMoney(grandTotal)} {entries[0]?.salary_currency || "CUP"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {rotationSeats.length > 0 && (
+                      <div className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-sm font-semibold text-ink">
+                            Resumen de plazas del mes ({rotationSeats.length})
+                          </h4>
+                          {rotationVacantSeatsCount > 0 && (
+                            <SiteCorpStatusBadge status="warning">
+                              {rotationVacantSeatsCount} plaza(s) vacante(s)
+                            </SiteCorpStatusBadge>
+                          )}
+                        </div>
+                        <Table className="min-w-[820px]">
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="whitespace-nowrap">Puesto</TableHead>
+                              <TableHead className="whitespace-nowrap">Plaza</TableHead>
+                              <TableHead className="whitespace-nowrap">Ocupante</TableHead>
+                              <TableHead className="whitespace-nowrap">Teóricas netas</TableHead>
+                              <TableHead className="whitespace-nowrap">Reales netas</TableHead>
+                              <TableHead className="whitespace-nowrap">Exceso</TableHead>
+                              <TableHead className="whitespace-nowrap">Diferencia</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {rotationSeats.map((seat) => (
+                              <TableRow key={seat.id} className={seat.is_vacant ? "bg-amber-50/40" : undefined}>
+                                <TableCell>{seat.position_name_snapshot || "—"}</TableCell>
+                                <TableCell>{seat.plaza_number}</TableCell>
+                                <TableCell>
+                                  {seat.is_vacant ? (
+                                    <SiteCorpStatusBadge status="warning">VACANTE</SiteCorpStatusBadge>
+                                  ) : (
+                                    seat.worker_name_snapshot || "—"
+                                  )}
+                                </TableCell>
+                                <TableCell>{formatHours(seat.net_theoretical_hours)} h</TableCell>
+                                <TableCell>{formatHours(seat.net_real_hours)} h</TableCell>
+                                <TableCell>{formatHours(seat.excess_hours)} h</TableCell>
+                                <TableCell>{formatHours(seat.difference_hours)} h</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1507,6 +1908,8 @@ const EntityPrenomina = () => {
         claConfig={activeClaConfig}
         readOnly={readOnly || !canManage}
         onSave={handleSaveEntry}
+        onSaveRotation={handleSaveRotationEntry}
+        onResetRotationNights={handleResetRotationNights}
       />
 
       <WorkerHolidayPrenominaDialog
@@ -1554,6 +1957,52 @@ const EntityPrenomina = () => {
               className="bg-sitecorp-danger text-white hover:bg-sitecorp-danger/90"
             >
               {busy ? "Eliminando..." : "Eliminar período"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* C9: Confirmación de cierre para TODOS los tipos de prenómina (advierte, no bloquea) */}
+      <AlertDialog
+        open={closeConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !busy) setCloseConfirmOpen(false)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cerrar prenómina</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p>
+                  ¿Confirmas el cierre de{" "}
+                  <strong className="text-ink">
+                    {period?.name} ({period ? `${MONTH_LABELS[period.period_month - 1]} ${period.period_year}` : ""})
+                  </strong>
+                  ? Una vez cerrada, la captura quedará congelada en modo solo lectura.
+                </p>
+                {closeWarnings.length > 0 && (
+                  <SiteCorpAlert type="warning" title="Avisos antes de cerrar">
+                    <ul className="list-disc space-y-1 pl-4">
+                      {closeWarnings.map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
+                  </SiteCorpAlert>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault()
+                void handleClose()
+              }}
+            >
+              {busy ? "Cerrando..." : "Confirmar cierre"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

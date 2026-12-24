@@ -50,6 +50,12 @@ export {
   isWorkerIncludedInHolidayExcel,
   computeHolidayConfigPreview,
   buildStandardCubaHolidaysForYear,
+  computeRotationEntryPreview,
+  splitRotationShiftSegments,
+  computeRotationNightsFromShifts,
+  validateRotationOverrides,
+  computeWeightedScaleSalary,
+  formatMissingRotationPrenominaWarning,
 } from "./domain/rules"
 
 export {
@@ -73,6 +79,9 @@ export type {
   EntryPreview,
   ExpiredContractAlertRef,
   HolidayConfigPreview,
+  RotationEntryPreviewInput,
+  RotationEntryPreview,
+  RotationShiftSegment,
 } from "./domain/rules"
 
 export type {
@@ -84,6 +93,7 @@ export type {
   PrenominaHolidayEntry,
   PrenominaHolidayConfigInput,
   PrenominaWorkerEntry,
+  PrenominaRotationSeat,
   PrenominaNightEntry,
   PrenominaClaConfig,
   PrenominaExportMeta,
@@ -105,6 +115,8 @@ export {
   fetchPrenominaHolidayEntries,
   fetchPrenominaClaConfig,
   resolveEntryClaConfig,
+  fetchPrenominaRotationSeats,
+  fetchEntityHasRotativoPositions,
 } from "./application/payroll-preparation.queries"
 
 export {
@@ -121,6 +133,8 @@ export {
   closePrenominaPeriod,
   reopenPrenominaPeriod,
   deletePrenominaPeriod,
+  savePrenominaRotationOverrides,
+  resetPrenominaRotationNights,
 } from "./application/payroll-preparation.commands"
 
 // ---------------------------------------------------------------------------
