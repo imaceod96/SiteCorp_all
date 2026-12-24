@@ -28,6 +28,7 @@ import {
   computeNextShiftDates,
   computeShiftDurationHours,
   fetchPositionModeTransitionImpact,
+  fetchPositionRotationGuardData,
   formatHoursValue,
   formatShiftScheduleText,
   formatTime,
@@ -38,8 +39,9 @@ import {
   parseNullableNumber,
   positionSaveErrorMessage,
   positionSchedulePayload,
-  proposeFirstFreePlaza,
+  proposePlazaForFirstShiftDate,
   removeScheduleSegment,
+  resolveOvernightShiftRealDate,
   savePosition,
   sortScheduleSegments,
   validatePositionInput,
@@ -47,6 +49,8 @@ import {
   type PositionEditingData,
   type PositionJobOption,
   type PositionModeTransitionImpact,
+  type PositionModeTransitionWorker,
+  type PositionRotationOccupiedWorker,
   type PositionScheduleMode,
   type PositionScheduleSegment,
   type WorkerFirstShiftInput,
@@ -169,7 +173,9 @@ export const PositionForm: React.FC<PositionFormProps> = ({
   const [transitionOpen, setTransitionOpen] = React.useState(false)
   const [transitionImpact, setTransitionImpact] = React.useState<PositionModeTransitionImpact | null>(null)
   const [transitionWorkers, setTransitionWorkers] = React.useState<Record<string, WorkerFirstShiftInput>>({})
+  const [transitionWarnings, setTransitionWarnings] = React.useState<Record<string, string | null>>({})
   const [transitionError, setTransitionError] = React.useState<string | null>(null)
+  const touchedPlazasRef = React.useRef<Set<string>>(new Set())
   const pendingPayloadRef = React.useRef<{
     quantity: number
     dailyHours: number | null
@@ -179,10 +185,143 @@ export const PositionForm: React.FC<PositionFormProps> = ({
     excessPercent: number
   } | null>(null)
 
+  // A7: Control de versiones de rotación y plazas ocupadas en puestos ROTATIVO existentes
+  const [hasRotationVersion, setHasRotationVersion] = React.useState(false)
+  const [occupiedRotationWorkers, setOccupiedRotationWorkers] = React.useState<PositionRotationOccupiedWorker[]>([])
+  const [rotationEffectiveFrom, setRotationEffectiveFrom] = React.useState<string>("")
+
+  React.useEffect(() => {
+    if (!isEditing || !editingPosition?.id || originalMode !== "ROTATIVO") {
+      setHasRotationVersion(false)
+      setOccupiedRotationWorkers([])
+      setRotationEffectiveFrom("")
+      return
+    }
+    let cancelled = false
+    fetchPositionRotationGuardData(editingPosition.id)
+      .then((guard) => {
+        if (cancelled) return
+        setHasRotationVersion(guard.hasVersions)
+        setOccupiedRotationWorkers(guard.occupiedWorkers)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasRotationVersion(false)
+          setOccupiedRotationWorkers([])
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isEditing, editingPosition?.id, originalMode])
+
   const isRotativo = scheduleMode === "ROTATIVO"
+  const normShiftStart = normalizeScheduleTime(shiftStartTime)
+  const normShiftEnd = normalizeScheduleTime(shiftEndTime)
+  const isOvernightRotativo = Boolean(isRotativo && normShiftStart && normShiftEnd && normShiftEnd < normShiftStart)
+  const parsedAuthorizedQty = parseInt(authorizedQuantity, 10)
+  const overPlazaWorkers = React.useMemo(
+    () =>
+      isEditing && originalMode === "ROTATIVO" && scheduleMode === "ROTATIVO" && !Number.isNaN(parsedAuthorizedQty)
+        ? occupiedRotationWorkers.filter((w) => w.plazaNumber > parsedAuthorizedQty)
+        : [],
+    [isEditing, originalMode, scheduleMode, parsedAuthorizedQty, occupiedRotationWorkers]
+  )
+  const rotationConfigChanged = React.useMemo(() => {
+    if (!isEditing || !editingPosition || originalMode !== "ROTATIVO" || scheduleMode !== "ROTATIVO") {
+      return false
+    }
+    const qtyChanged =
+      !Number.isNaN(parsedAuthorizedQty) && parsedAuthorizedQty !== editingPosition.authorized_quantity
+    const startChanged =
+      normShiftStart !== normalizeScheduleTime(editingPosition.shift_start_time ?? "")
+    const endChanged =
+      normShiftEnd !== normalizeScheduleTime(editingPosition.shift_end_time ?? "")
+    return qtyChanged || startChanged || endChanged
+  }, [isEditing, editingPosition, originalMode, scheduleMode, parsedAuthorizedQty, normShiftStart, normShiftEnd])
+  const requiresEffectiveFrom = hasRotationVersion && rotationConfigChanged
+
   const computedShiftHours = React.useMemo(
     () => (isRotativo && shiftStartTime && shiftEndTime ? computeShiftDurationHours(shiftStartTime, shiftEndTime) : null),
     [isRotativo, shiftStartTime, shiftEndTime]
+  )
+
+  const recomputeTransitionProposals = React.useCallback(
+    (
+      nextMap: Record<string, WorkerFirstShiftInput>,
+      activeWorkers: PositionModeTransitionWorker[],
+      maxQty: number,
+      shiftStart: string,
+      shiftEnd: string
+    ) => {
+      const result: Record<string, WorkerFirstShiftInput> = { ...nextMap }
+      const warnings: Record<string, string | null> = {}
+
+      const datedWorkers = activeWorkers
+        .map((worker) => ({
+          worker,
+          date: (result[worker.assignment_id]?.first_shift_date ?? "").trim().slice(0, 10),
+        }))
+        .filter((item) => item.date.length > 0)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.worker.assignment_id.localeCompare(b.worker.assignment_id))
+
+      const earliestDate = datedWorkers.length > 0 ? datedWorkers[0].date : null
+      const provisionalVersions = earliestDate
+        ? [
+            {
+              effective_from: earliestDate,
+              authorized_quantity: maxQty,
+              shift_start_time: shiftStart,
+              shift_end_time: shiftEnd,
+              initial_plaza: 1,
+            },
+          ]
+        : []
+
+      const used = new Set<number>()
+      for (const worker of activeWorkers) {
+        if (touchedPlazasRef.current.has(worker.assignment_id)) {
+          const manualPlaza = result[worker.assignment_id]?.plaza_number ?? 0
+          if (Number.isInteger(manualPlaza) && manualPlaza >= 1) {
+            used.add(manualPlaza)
+          }
+        }
+      }
+
+      for (const worker of activeWorkers) {
+        if (touchedPlazasRef.current.has(worker.assignment_id)) continue
+        const entry = result[worker.assignment_id]
+        if (!entry || !entry.first_shift_date.trim()) {
+          if (entry) {
+            result[worker.assignment_id] = { ...entry, plaza_number: 0 }
+          }
+          warnings[worker.assignment_id] = null
+        }
+      }
+
+      for (const { worker, date } of datedWorkers) {
+        if (touchedPlazasRef.current.has(worker.assignment_id)) continue
+        const entry = result[worker.assignment_id]
+        if (!entry) continue
+        const proposal = proposePlazaForFirstShiftDate({
+          authorizedQuantity: maxQty,
+          versions: provisionalVersions,
+          firstShiftDate: date,
+          occupiedPlazas: Array.from(used),
+        })
+        const proposedPlaza = proposal.plaza ?? 0
+        if (proposedPlaza >= 1) used.add(proposedPlaza)
+        result[worker.assignment_id] = {
+          ...entry,
+          plaza_number: proposedPlaza,
+        }
+        warnings[worker.assignment_id] = proposal.fallbackWarning
+      }
+
+      setTransitionWarnings(warnings)
+      return result
+    },
+    []
   )
 
   const activeJobs = React.useMemo(() => jobs.filter(j => j.is_active), [jobs])
@@ -320,6 +459,7 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       segments: scheduleMode === "REGULAR" ? positionSchedulePayload(sortedSegments) : [],
       modeTransitionConfirmed: options?.modeTransitionConfirmed,
       workerFirstShifts: options?.workerFirstShifts,
+      rotationEffectiveFrom: requiresEffectiveFrom ? rotationEffectiveFrom.trim() || null : null,
     })
     onSuccess()
   }
@@ -386,6 +526,33 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       return
     }
 
+    if (overPlazaWorkers.length > 0) {
+      setSubmittedAttempt(true)
+      const list = overPlazaWorkers
+        .map((w) => `${w.workerName} (plaza ${w.plazaNumber})`)
+        .join(", ")
+      setFormError(
+        `No se puede reducir la cantidad autorizada a ${validation.quantity} porque hay trabajadores activos asignados a plazas superiores: ${list}.`
+      )
+      requestAnimationFrame(() => {
+        document.getElementById("position-quantity")?.focus()
+        errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+      })
+      return
+    }
+
+    if (requiresEffectiveFrom && !rotationEffectiveFrom.trim()) {
+      setSubmittedAttempt(true)
+      setFormError(
+        "Al cambiar las plazas o el horario de un puesto ROTATIVO con historial de rotación, debes indicar la fecha «Se aplica desde»."
+      )
+      requestAnimationFrame(() => {
+        document.getElementById("position-rotation-effective-from")?.focus()
+        errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+      })
+      return
+    }
+
     const validatedPayload = {
       quantity: validation.quantity,
       dailyHours: validation.dailyHours,
@@ -404,26 +571,34 @@ export const PositionForm: React.FC<PositionFormProps> = ({
           pendingPayloadRef.current = validatedPayload
           setTransitionImpact(impact)
           setTransitionError(null)
+          setTransitionWarnings({})
+          touchedPlazasRef.current = new Set()
           if (originalMode === "REGULAR" && scheduleMode === "ROTATIVO") {
-            const occupied: number[] = []
             const initial: Record<string, WorkerFirstShiftInput> = {}
             const defaultTime = normalizeScheduleTime(shiftStartTime)
+            const defaultEnd = normalizeScheduleTime(shiftEndTime)
             impact.active_workers.forEach((worker) => {
-              const proposed =
-                worker.plaza_number ??
-                proposeFirstFreePlaza(validatedPayload.quantity, occupied) ??
-                1
-              occupied.push(proposed)
+              if (worker.plaza_number && worker.plaza_number >= 1) {
+                touchedPlazasRef.current.add(worker.assignment_id)
+              }
               initial[worker.assignment_id] = {
                 assignment_id: worker.assignment_id,
-                plaza_number: proposed,
+                plaza_number: worker.plaza_number ?? 0,
                 first_shift_date: worker.first_shift_date ?? "",
                 first_shift_time: worker.first_shift_time
                   ? normalizeScheduleTime(worker.first_shift_time)
                   : defaultTime,
               }
             })
-            setTransitionWorkers(initial)
+            setTransitionWorkers(
+              recomputeTransitionProposals(
+                initial,
+                impact.active_workers,
+                validatedPayload.quantity,
+                defaultTime,
+                defaultEnd
+              )
+            )
           } else {
             setTransitionWorkers({})
           }
@@ -613,6 +788,15 @@ export const PositionForm: React.FC<PositionFormProps> = ({
               único puesto con N plazas autorizadas; las vacantes se calculan según las asignaciones
               activas.
             </p>
+            {overPlazaWorkers.length > 0 && (
+              <SiteCorpAlert type="danger" title="Plazas ocupadas por encima del nuevo límite">
+                Reasigna o cambia de plaza primero a:{" "}
+                {overPlazaWorkers
+                  .map((w) => `${w.workerName} (plaza ${w.plazaNumber})`)
+                  .join(", ")}
+                .
+              </SiteCorpAlert>
+            )}
           </div>
         </div>
 
@@ -948,9 +1132,45 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                 </div>
               )}
 
+              {isOvernightRotativo && (
+                <p className="text-xs text-muted-foreground">
+                  En turnos que cruzan la medianoche, la fecha de cada turno es siempre el día en
+                  que empieza el turno del puesto ({normShiftStart}).
+                </p>
+              )}
+
+              {requiresEffectiveFrom && (
+                <div className="space-y-2 rounded-lg border border-sitecorp-warning/40 bg-sitecorp-warning/5 p-3">
+                  <Label htmlFor="position-rotation-effective-from">Se aplica desde *</Label>
+                  <SiteCorpInput
+                    id="position-rotation-effective-from"
+                    type="date"
+                    value={rotationEffectiveFrom}
+                    onChange={(e) => setRotationEffectiveFrom(e.target.value)}
+                    aria-invalid={submittedAttempt && !rotationEffectiveFrom.trim()}
+                    className={
+                      submittedAttempt && !rotationEffectiveFrom.trim()
+                        ? "border-sitecorp-danger sm:max-w-[220px]"
+                        : "sm:max-w-[220px]"
+                    }
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Se creará una nueva versión del calendario de rotación a partir de esta fecha
+                    conservando el historial anterior.
+                  </p>
+                  {submittedAttempt && !rotationEffectiveFrom.trim() && (
+                    <p className="text-xs font-medium text-sitecorp-danger">
+                      Debes indicar desde qué fecha se aplica el cambio.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <p className="text-xs text-muted-foreground">
                 La duración del turno se calcula siempre a partir de las horas de inicio y fin. El
-                primer turno y la plaza de cada trabajador se indican al asignarlo al puesto.
+                primer turno y la plaza de cada trabajador se indican al asignarlo al puesto; la
+                primera versión de rotación se crea al registrar el primer trabajador con turno.
               </p>
             </div>
           )}
@@ -1072,19 +1292,33 @@ export const PositionForm: React.FC<PositionFormProps> = ({
           {originalMode === "REGULAR" && scheduleMode === "ROTATIVO" && transitionImpact && (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Asigna la plaza y el primer turno de cada trabajador activo para iniciar el
-                calendario de rotación:
+                Indica el primer turno de cada trabajador activo; la plaza se propone
+                automáticamente según la fecha elegida hasta que la edites a mano.
               </p>
+              {isOvernightRotativo && (
+                <SiteCorpAlert type="info">
+                  En turnos que cruzan la medianoche ({normShiftStart}–{normShiftEnd}), la fecha es
+                  siempre el día en que empieza el turno del puesto.
+                </SiteCorpAlert>
+              )}
               {transitionImpact.active_workers.map((worker) => {
                 const entry = transitionWorkers[worker.assignment_id] ?? {
                   assignment_id: worker.assignment_id,
-                  plaza_number: 1,
+                  plaza_number: 0,
                   first_shift_date: "",
-                  first_shift_time: normalizeScheduleTime(shiftStartTime),
+                  first_shift_time: normShiftStart,
                 }
+                const maxQty = pendingPayloadRef.current?.quantity ?? 1
                 const previewDates = entry.first_shift_date
-                  ? computeNextShiftDates(entry.first_shift_date, pendingPayloadRef.current?.quantity ?? 1, 5)
+                  ? computeNextShiftDates(entry.first_shift_date, maxQty, 5)
                   : []
+                const overnightRealDate = resolveOvernightShiftRealDate(
+                  entry.first_shift_date,
+                  entry.first_shift_time,
+                  normShiftStart,
+                  normShiftEnd
+                )
+                const workerWarning = transitionWarnings[worker.assignment_id]
                 return (
                   <div
                     key={worker.assignment_id}
@@ -1098,31 +1332,56 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                     </div>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div className="space-y-1">
-                        <Label className="text-xs">Plaza *</Label>
-                        <SiteCorpInput
-                          type="number"
-                          min={1}
-                          max={pendingPayloadRef.current?.quantity ?? 1}
-                          value={String(entry.plaza_number)}
-                          onChange={(e) => {
-                            const val = Number(e.target.value)
-                            setTransitionWorkers((prev) => ({
-                              ...prev,
-                              [worker.assignment_id]: { ...entry, plaza_number: Number.isFinite(val) ? val : 0 },
-                            }))
-                          }}
-                        />
-                      </div>
-                      <div className="space-y-1">
                         <Label className="text-xs">Primer turno (fecha) *</Label>
                         <SiteCorpInput
                           type="date"
                           min={worker.start_date}
                           value={entry.first_shift_date}
                           onChange={(e) => {
+                            const nextDate = e.target.value
+                            setTransitionWorkers((prev) => {
+                              const updated: Record<string, WorkerFirstShiftInput> = {
+                                ...prev,
+                                [worker.assignment_id]: { ...entry, first_shift_date: nextDate },
+                              }
+                              return recomputeTransitionProposals(
+                                updated,
+                                transitionImpact.active_workers,
+                                maxQty,
+                                normShiftStart,
+                                normShiftEnd
+                              )
+                            })
+                          }}
+                        />
+                        {!entry.first_shift_date && (
+                          <p className="text-xs text-muted-foreground">
+                            Elige la fecha para proponer la plaza.
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Plaza *</Label>
+                        <SiteCorpInput
+                          type="number"
+                          min={1}
+                          max={maxQty}
+                          placeholder="—"
+                          value={entry.plaza_number > 0 ? String(entry.plaza_number) : ""}
+                          onChange={(e) => {
+                            touchedPlazasRef.current.add(worker.assignment_id)
+                            setTransitionWarnings((prev) => ({
+                              ...prev,
+                              [worker.assignment_id]: null,
+                            }))
+                            const raw = e.target.value.trim()
+                            const val = raw ? Number(raw) : 0
                             setTransitionWorkers((prev) => ({
                               ...prev,
-                              [worker.assignment_id]: { ...entry, first_shift_date: e.target.value },
+                              [worker.assignment_id]: {
+                                ...entry,
+                                plaza_number: Number.isFinite(val) ? val : 0,
+                              },
                             }))
                           }}
                         />
@@ -1141,6 +1400,15 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                         />
                       </div>
                     </div>
+                    {overnightRealDate && (
+                      <SiteCorpAlert type="info">
+                        La hora elegida ({normalizeScheduleTime(entry.first_shift_time)}) corresponde
+                        a la madrugada del {formatIsoDateToDisplay(overnightRealDate)}.
+                      </SiteCorpAlert>
+                    )}
+                    {workerWarning && (
+                      <SiteCorpAlert type="warning">{workerWarning}</SiteCorpAlert>
+                    )}
                     {previewDates.length > 0 && (
                       <p className="text-xs text-muted-foreground">
                         Próximos turnos teóricos: {previewDates.map((date) => formatIsoDateToDisplay(date)).join(", ")}

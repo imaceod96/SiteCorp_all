@@ -114,5 +114,6 @@ export async function savePosition(input: SavePositionInput): Promise<void> {
     excessPercent: input.excessPercent ?? 25,
     modeTransitionConfirmed: input.modeTransitionConfirmed ?? false,
     workerFirstShifts: input.workerFirstShifts ?? null,
+    rotationEffectiveFrom: input.rotationEffectiveFrom ?? null,
   })
 }

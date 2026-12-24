@@ -478,37 +478,103 @@ export async function fetchSeparationReasons(): Promise<SeparationReason[]> {
   return (data as SeparationReason[] | null) || []
 }
 
+export interface PositionRotationOccupiedWorker {
+  assignmentId: string
+  plazaNumber: number
+  workerName: string
+}
+
 export interface PositionRotationOccupancy {
   occupiedPlazas: number[]
   takenFirstShiftDates: string[]
+  occupiedWorkers: PositionRotationOccupiedWorker[]
+  versions: {
+    effective_from: string
+    authorized_quantity: number
+    shift_start_time: string
+    shift_end_time: string
+    initial_plaza: number
+  }[]
 }
 
 /**
- * Plazas y fechas de primer turno actualmente ocupadas en un puesto ROTATIVO.
- * Sirve para proponer la primera plaza libre y advertir conflictos en la UI (A6 / A9).
+ * Plazas, trabajadores ocupantes, fechas de primer turno y versiones de rotación de un puesto ROTATIVO.
+ * Sirve para proponer la plaza según la fecha del primer turno y advertir conflictos (A6 / A7 / A9).
  */
 export async function fetchPositionRotationOccupancy(
-  positionId: string
+  positionId: string,
+  excludeAssignmentId?: string | null
 ): Promise<PositionRotationOccupancy> {
-  const { data, error } = await supabase
-    .from("worker_position_assignments")
-    .select("plaza_number, first_shift_date")
-    .eq("position_id", positionId)
-    .eq("is_current", true)
-    .is("end_date", null)
-  if (error) throw error
+  const [assignRes, verRes] = await Promise.all([
+    supabase
+      .from("worker_position_assignments")
+      .select("id, plaza_number, first_shift_date, worker:workers(first_name, first_surname, second_surname, employment_status)")
+      .eq("position_id", positionId)
+      .eq("is_current", true)
+      .is("end_date", null),
+    supabase
+      .from("position_rotation_versions")
+      .select("effective_from, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
+      .eq("position_id", positionId)
+      .order("effective_from", { ascending: true }),
+  ])
+  if (assignRes.error) throw assignRes.error
+  if (verRes.error) throw verRes.error
 
-  const rows = (data as { plaza_number: number | null; first_shift_date: string | null }[] | null) || []
+  type Row = {
+    id: string
+    plaza_number: number | null
+    first_shift_date: string | null
+    worker:
+      | { first_name: string | null; first_surname: string | null; second_surname: string | null; employment_status?: string | null }
+      | { first_name: string | null; first_surname: string | null; second_surname: string | null; employment_status?: string | null }[]
+      | null
+  }
+  const rows = (assignRes.data as unknown as Row[] | null) || []
   const occupiedPlazas: number[] = []
   const takenFirstShiftDates: string[] = []
+  const occupiedWorkers: PositionRotationOccupiedWorker[] = []
+
   for (const row of rows) {
+    if (excludeAssignmentId && row.id === excludeAssignmentId) continue
+    const w = Array.isArray(row.worker) ? row.worker[0] : row.worker
+    if (w?.employment_status && w.employment_status !== "active") continue
+    const workerName = [w?.first_name, w?.first_surname, w?.second_surname].filter(Boolean).join(" ") || "Trabajador"
+
     if (typeof row.plaza_number === "number" && row.plaza_number > 0) {
       occupiedPlazas.push(row.plaza_number)
+      occupiedWorkers.push({
+        assignmentId: row.id,
+        plazaNumber: row.plaza_number,
+        workerName,
+      })
     }
     if (typeof row.first_shift_date === "string" && row.first_shift_date) {
       takenFirstShiftDates.push(row.first_shift_date.slice(0, 10))
     }
   }
-  return { occupiedPlazas, takenFirstShiftDates }
+
+  return {
+    occupiedPlazas,
+    takenFirstShiftDates,
+    occupiedWorkers,
+    versions: (verRes.data || []) as PositionRotationOccupancy["versions"],
+  }
+}
+
+/** Corrige o completa la plaza y primer turno de una asignación en un puesto ROTATIVO (A9). */
+export async function updateAssignmentFirstShift(input: {
+  assignmentId: string
+  plazaNumber: number
+  firstShiftDate: string
+  firstShiftTime: string
+}): Promise<void> {
+  const { error } = await supabase.rpc("update_assignment_first_shift", {
+    p_assignment_id: input.assignmentId,
+    p_plaza_number: input.plazaNumber,
+    p_first_shift_date: input.firstShiftDate,
+    p_first_shift_time: input.firstShiftTime,
+  })
+  if (error) throw error
 }
 

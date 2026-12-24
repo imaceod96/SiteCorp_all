@@ -932,6 +932,7 @@ export interface WorkerPositionRef {
   name: string
   code?: string | null
   is_active: boolean
+  authorized_quantity?: number | null
   work_location: string | null
   daily_hours: number | null
   weekly_hours: number | null

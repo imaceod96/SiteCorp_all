@@ -883,6 +883,12 @@ function isReadOnlyRpc(rpcName: string): boolean {
   return READ_ONLY_RPC_PREFIXES.some((prefix) => lower.startsWith(prefix))
 }
 
+/**
+ * RPCs que ya registran su evento en `public.audit_events` dentro de PostgreSQL al
+ * finalizar con éxito: evitamos duplicarlo en el cliente, manteniendo el registro de errores.
+ */
+const SERVER_AUDITED_ON_SUCCESS_RPCS = new Set<string>(["update_assignment_first_shift"])
+
 const TABLE_TO_MODULE: Record<string, { module: string; label: string }> = {
   // Entidades y planes
   organization_entities: { module: "entities", label: "entidad organizativa" },
@@ -1129,6 +1135,7 @@ async function handleInterceptedMutation(payload: SupabaseMutationInterceptPaylo
     if (pathname.includes("/rest/v1/rpc/")) {
       const rpcName = pathname.split("/rest/v1/rpc/")[1]?.split("/")[0] || ""
       if (!rpcName || isReadOnlyRpc(rpcName)) return
+      if (payload.ok && SERVER_AUDITED_ON_SUCCESS_RPCS.has(rpcName.toLowerCase())) return
 
       const sig = `rpc:${rpcName}:${payload.status}:${JSON.stringify(reqObj || {})}`
       if (isDuplicateIntercept(sig)) return

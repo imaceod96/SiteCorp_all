@@ -11,9 +11,12 @@ import {
 import {
   computeNextShiftDates,
   computeShiftDurationHours,
+  computeTheoreticalPlazaForDate,
   getScheduleWeeklyHoursWarning,
   isTimeWithinShiftWindow,
   proposeFirstFreePlaza,
+  proposePlazaForFirstShiftDate,
+  resolveOvernightShiftRealDate,
   validatePositionInput,
 } from "../domain/positions.rules"
 import {
@@ -340,6 +343,85 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
         "2026-05-17",
       ])
     })
+
+    it("calcula la plaza teórica por fecha y transición entre versiones (Punto 1 y 2)", () => {
+      const v1 = {
+        effective_from: "2026-12-31",
+        authorized_quantity: 4,
+        shift_start_time: "07:00",
+        shift_end_time: "07:00",
+        initial_plaza: 1,
+      }
+      expect(computeTheoreticalPlazaForDate([v1], "2026-12-30")).toBeNull()
+      expect(computeTheoreticalPlazaForDate([v1], "2026-12-31")).toBe(1)
+      expect(computeTheoreticalPlazaForDate([v1], "2027-01-01")).toBe(2)
+      expect(computeTheoreticalPlazaForDate([v1], "2027-01-03")).toBe(4)
+      expect(computeTheoreticalPlazaForDate([v1], "2027-01-04")).toBe(1)
+
+      // Cambio de versión el 2027-01-03 (día anterior 2027-01-02 fue plaza 2 -> initial_plaza 3)
+      const v2 = {
+        effective_from: "2027-01-03",
+        authorized_quantity: 3,
+        shift_start_time: "08:00",
+        shift_end_time: "08:00",
+        initial_plaza: 3,
+      }
+      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-02")).toBe(3)
+      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-03")).toBe(3)
+      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-04")).toBe(1)
+    })
+
+    it("propone plaza según la fecha del primer turno y avisa si la teórica está ocupada (Punto 4)", () => {
+      // Sin versión: propone plaza 1
+      expect(
+        proposePlazaForFirstShiftDate({
+          authorizedQuantity: 4,
+          versions: [],
+          firstShiftDate: "2026-12-31",
+          occupiedPlazas: [],
+        })
+      ).toEqual({ plaza: 1, theoreticalPlaza: null, fallbackWarning: null })
+
+      const v1 = [
+        {
+          effective_from: "2026-12-31",
+          authorized_quantity: 4,
+          shift_start_time: "07:00",
+          shift_end_time: "07:00",
+          initial_plaza: 1,
+        },
+      ]
+      // Con versión y plaza teórica libre
+      expect(
+        proposePlazaForFirstShiftDate({
+          authorizedQuantity: 4,
+          versions: v1,
+          firstShiftDate: "2027-01-02",
+          occupiedPlazas: [1],
+        })
+      ).toEqual({ plaza: 3, theoreticalPlaza: 3, fallbackWarning: null })
+
+      // Con plaza teórica ocupada: propone la libre más baja con aviso
+      const fallback = proposePlazaForFirstShiftDate({
+        authorizedQuantity: 4,
+        versions: v1,
+        firstShiftDate: "2027-01-02",
+        occupiedPlazas: [1, 3],
+      })
+      expect(fallback.plaza).toBe(2)
+      expect(fallback.theoreticalPlaza).toBe(3)
+      expect(fallback.fallbackWarning).toContain("3")
+      expect(fallback.fallbackWarning).toContain("2")
+    })
+
+    it("detecta horas de madrugada del día siguiente en turnos que cruzan medianoche (Punto 6)", () => {
+      expect(resolveOvernightShiftRealDate("2026-12-31", "03:00", "19:00", "07:00")).toBe(
+        "2027-01-01"
+      )
+      expect(resolveOvernightShiftRealDate("2026-12-31", "22:00", "19:00", "07:00")).toBeNull()
+      expect(resolveOvernightShiftRealDate("2026-12-31", "08:00", "07:00", "19:00")).toBeNull()
+      expect(resolveOvernightShiftRealDate("2026-12-31", "03:00", "07:00", "07:00")).toBeNull()
+    })
   })
 
   describe("Migración 20261224000001_position_schedule_modes_v2.sql, rollback y 20261223000002 intacta", () => {
@@ -373,6 +455,46 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       expect(supaV2).toContain("GRANT EXECUTE ON FUNCTION public.create_contract_addendum(")
       expect(supaV2).toContain("GRANT EXECUTE ON FUNCTION public.migration_create_worker(")
 
+      // Punto 1: no se crea versión automática al guardar el puesto; se crea con el primer turno
+      expect(supaV2).toContain("CREATE OR REPLACE FUNCTION public.compute_theoretical_plaza")
+      expect(supaV2).toContain(
+        "CREATE OR REPLACE FUNCTION public.ensure_position_rotation_version_on_first_shift"
+      )
+      expect(supaV2).not.toContain("effective_from = v_today")
+      const ensureCalls = supaV2.match(/PERFORM public\.ensure_position_rotation_version_on_first_shift\(/g) ?? []
+      expect(ensureCalls.length).toBeGreaterThanOrEqual(11)
+
+      // Punto 2: p_rotation_effective_from y rechazo al reducir plazas por debajo de ocupadas
+      expect(supaV2).toContain("p_rotation_effective_from date DEFAULT NULL")
+      expect(supaV2).toContain("Se aplica desde")
+      expect(supaV2).toContain("hay trabajadores asignados en plazas mayores")
+
+      // Punto 3: update_assignment_first_shift con auditoría en servidor
+      expect(supaV2).toContain("CREATE OR REPLACE FUNCTION public.update_assignment_first_shift")
+      expect(supaV2).toContain("INSERT INTO public.audit_events")
+      expect(supaV2).toContain("'update_assignment_first_shift'")
+      expect(supaV2).toContain("'workers'")
+
+      // Punto 5: period_year / period_month y rechazo de assignment_id duplicado
+      expect(supaV2).toContain("p.period_year")
+      expect(supaV2).toContain("p.period_month")
+      expect(supaV2).toContain("ORDER BY p.period_year DESC, p.period_month DESC")
+      expect(supaV2).toContain("está repetida en p_worker_first_shifts")
+
+      // Punto 6: COMMENT ON COLUMN first_shift_date
+      expect(supaV2).toContain("COMMENT ON COLUMN public.worker_position_assignments.first_shift_date")
+
+      // Punto 7: RLS con staffing.view / staffing.manage y sin prenomina.manage en escritura
+      const rlsBlockStart = supaV2.indexOf("position_rotation_versions_select")
+      expect(rlsBlockStart).toBeGreaterThan(-1)
+      const rlsBlock = supaV2.slice(rlsBlockStart, rlsBlockStart + 2500)
+      expect(rlsBlock).toContain("'staffing.view'")
+      expect(rlsBlock).toContain("'staffing.manage'")
+      const writeBlockStart = rlsBlock.indexOf("position_rotation_versions_insert")
+      expect(writeBlockStart).toBeGreaterThan(-1)
+      const writeBlock = rlsBlock.slice(writeBlockStart)
+      expect(writeBlock).not.toContain("'prenomina.manage'")
+
       const supaRollback = readFileSync(
         resolve(root, "supabase/migrations/20261224000001_position_schedule_modes_v2.rollback.sql"),
         "utf8"
@@ -385,6 +507,18 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       expect(supaRollback).toContain("BEGIN;")
       expect(supaRollback).toContain("COMMIT;")
       expect(supaRollback).toContain("CHECK (schedule_mode IN ('REGULAR', 'ROTATIVO', 'IRREGULAR'))")
+      expect(supaRollback).toContain(
+        "DROP FUNCTION IF EXISTS public.update_assignment_first_shift(uuid, integer, date, time without time zone) CASCADE;"
+      )
+      expect(supaRollback).toContain(
+        "DROP FUNCTION IF EXISTS public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) CASCADE;"
+      )
+      expect(supaRollback).toContain(
+        "DROP FUNCTION IF EXISTS public.compute_theoretical_plaza(uuid, date) CASCADE;"
+      )
+      expect(supaRollback).toContain(
+        "DROP FUNCTION IF EXISTS public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time without time zone, time without time zone, numeric, boolean, jsonb, date);"
+      )
 
       // 20261223000002 restaurada sin rollback propio
       const supaOld = readFileSync(

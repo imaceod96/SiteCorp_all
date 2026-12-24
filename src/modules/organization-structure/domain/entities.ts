@@ -278,6 +278,7 @@ export interface SavePositionInput {
   excessPercent?: number | null
   modeTransitionConfirmed?: boolean
   workerFirstShifts?: WorkerFirstShiftInput[] | null
+  rotationEffectiveFrom?: string | null
 }
 
 /** Cargo disponible en el selector del formulario del puesto. */

@@ -29,6 +29,9 @@ END $$;
 -- 2. Eliminar tabla, índices, columnas y funciones nuevas de Fase A
 DROP TABLE IF EXISTS public.position_rotation_versions CASCADE;
 
+DROP FUNCTION IF EXISTS public.update_assignment_first_shift(uuid, integer, date, time without time zone) CASCADE;
+DROP FUNCTION IF EXISTS public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) CASCADE;
+DROP FUNCTION IF EXISTS public.compute_theoretical_plaza(uuid, date) CASCADE;
 DROP FUNCTION IF EXISTS public.position_rotation_versions_before_write() CASCADE;
 DROP FUNCTION IF EXISTS public.get_position_mode_transition_impact(uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) CASCADE;
@@ -86,7 +89,7 @@ ALTER TABLE public.organization_positions
   );
 
 -- 4. Eliminar las firmas nuevas de las RPCs cuya firma cambió en Fase A
-DROP FUNCTION IF EXISTS public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time without time zone, time without time zone, numeric, boolean, jsonb);
+DROP FUNCTION IF EXISTS public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time without time zone, time without time zone, numeric, boolean, jsonb, date);
 DROP FUNCTION IF EXISTS public.change_worker_position(uuid, uuid, date, text, text, boolean, date, text, uuid, text, boolean, date, uuid, uuid, integer, date, time without time zone);
 DROP FUNCTION IF EXISTS public.hire_candidate(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid, integer, date, time without time zone);
 DROP FUNCTION IF EXISTS public.link_worker_to_position(uuid, uuid, date, uuid, integer, date, time without time zone);

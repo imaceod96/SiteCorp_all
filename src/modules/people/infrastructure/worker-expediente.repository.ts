@@ -68,6 +68,7 @@ interface RawWorkerPositionRow {
   code?: string | null
   is_active: boolean
   job_id: string
+  authorized_quantity?: number | null
   work_location: string | null
   daily_hours: number | null
   weekly_hours: number | null
@@ -196,7 +197,7 @@ export async function fetchWorkerExpediente(
         scheduled_separation_date, scheduled_separation_notes,
         scheduled_separation_reason:worker_separation_reasons(name),
         position:organization_positions(
-          id, name, is_active, job_id,
+          id, name, is_active, job_id, authorized_quantity,
           work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
           schedule_mode, shift_start_time, shift_end_time, excess_percent,
           job:organization_jobs(

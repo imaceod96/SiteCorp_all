@@ -107,7 +107,11 @@ export {
 } from "./domain/jobs.rules"
 
 // --- Reglas puras de puestos ---
-export type { PositionFormValidation, ScheduledWeeklyHoursSummary } from "./domain/positions.rules"
+export type {
+  PositionFormValidation,
+  RotationVersionEntry,
+  ScheduledWeeklyHoursSummary,
+} from "./domain/positions.rules"
 export {
   MAX_AUTHORIZED_QUANTITY,
   addDraftScheduleSegments,
@@ -115,6 +119,7 @@ export {
   calculateScheduledWeeklyHours,
   computeNextShiftDates,
   computeShiftDurationHours,
+  computeTheoreticalPlazaForDate,
   getScheduleWeeklyHoursWarning,
   isTimeWithinShiftWindow,
   normalizeScheduleTime,
@@ -122,7 +127,9 @@ export {
   positionSaveErrorMessage,
   positionSchedulePayload,
   proposeFirstFreePlaza,
+  proposePlazaForFirstShiftDate,
   removeScheduleSegment,
+  resolveOvernightShiftRealDate,
   sortPositionsByHierarchyOrder,
   sortScheduleSegments,
   validatePositionInput,
@@ -190,10 +197,16 @@ export {
 } from "./infrastructure/schedule.repository"
 
 // --- Puestos: jerarquía (Área → Cargo → Puesto) ---
-export type { PositionHierarchyEntry } from "./infrastructure/positions.repository"
+export type {
+  PositionHierarchyEntry,
+  PositionRotationGuardData,
+  PositionRotationOccupiedWorker,
+} from "./infrastructure/positions.repository"
 export {
   fetchEntityPositionHierarchy,
   fetchPositionModeTransitionImpact,
+  fetchPositionRotationGuardData,
+  fetchPositionRotationVersions,
 } from "./infrastructure/positions.repository"
 
 // --- Funciones / contenido de trabajo por puesto (1:N) ---

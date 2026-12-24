@@ -181,6 +181,7 @@ export async function savePositionWithSchedule(input: {
   excessPercent?: number | null
   modeTransitionConfirmed?: boolean
   workerFirstShifts?: WorkerFirstShiftInput[] | null
+  rotationEffectiveFrom?: string | null
 }): Promise<void> {
   const { error } = await supabase.rpc("save_position_with_schedule", {
     p_entity_id: input.entityId,
@@ -203,9 +204,121 @@ export async function savePositionWithSchedule(input: {
     p_excess_percent: input.excessPercent ?? 25,
     p_mode_transition_confirmed: input.modeTransitionConfirmed ?? false,
     p_worker_first_shifts: input.workerFirstShifts ?? null,
+    p_rotation_effective_from: input.rotationEffectiveFrom ?? null,
   })
 
   if (error) throw toPositionRepositoryError(error, "Error al guardar el puesto")
+}
+
+/** Versiones históricas de rotación de un puesto (`position_rotation_versions`). */
+export async function fetchPositionRotationVersions(
+  positionId: string
+): Promise<
+  {
+    id: string
+    effective_from: string
+    authorized_quantity: number
+    shift_start_time: string
+    shift_end_time: string
+    initial_plaza: number
+  }[]
+> {
+  const { data, error } = await supabase
+    .from("position_rotation_versions")
+    .select("id, effective_from, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
+    .eq("position_id", positionId)
+    .order("effective_from", { ascending: true })
+  if (error) throw toPositionRepositoryError(error, "No se pudo consultar el historial de rotación")
+  return (data || []) as {
+    id: string
+    effective_from: string
+    authorized_quantity: number
+    shift_start_time: string
+    shift_end_time: string
+    initial_plaza: number
+  }[]
+}
+
+export interface PositionRotationOccupiedWorker {
+  assignmentId: string
+  plazaNumber: number
+  workerName: string
+}
+
+export interface PositionRotationGuardData {
+  hasVersions: boolean
+  versions: {
+    id: string
+    effective_from: string
+    authorized_quantity: number
+    shift_start_time: string
+    shift_end_time: string
+    initial_plaza: number
+  }[]
+  occupiedWorkers: PositionRotationOccupiedWorker[]
+}
+
+/** Carga versiones de rotación y plazas ocupadas por trabajadores activos de un puesto ROTATIVO. */
+export async function fetchPositionRotationGuardData(
+  positionId: string
+): Promise<PositionRotationGuardData> {
+  const [versions, assignRes] = await Promise.all([
+    fetchPositionRotationVersions(positionId),
+    supabase
+      .from("worker_position_assignments")
+      .select("id, plaza_number, worker:workers(first_name, first_surname, second_surname, employment_status)")
+      .eq("position_id", positionId)
+      .eq("is_current", true)
+      .is("end_date", null),
+  ])
+  if (assignRes.error) {
+    throw toPositionRepositoryError(
+      assignRes.error,
+      "No se pudieron consultar las plazas ocupadas del puesto"
+    )
+  }
+
+  type Row = {
+    id: string
+    plaza_number: number | null
+    worker:
+      | {
+          first_name: string | null
+          first_surname: string | null
+          second_surname: string | null
+          employment_status?: string | null
+        }
+      | {
+          first_name: string | null
+          first_surname: string | null
+          second_surname: string | null
+          employment_status?: string | null
+        }[]
+      | null
+  }
+
+  const occupiedWorkers: PositionRotationOccupiedWorker[] = []
+  for (const row of ((assignRes.data as unknown as Row[] | null) || [])) {
+    const w = Array.isArray(row.worker) ? row.worker[0] : row.worker
+    if (w?.employment_status && w.employment_status !== "active") continue
+    if (typeof row.plaza_number === "number" && row.plaza_number > 0) {
+      const workerName =
+        [w?.first_name, w?.first_surname, w?.second_surname].filter(Boolean).join(" ") ||
+        "Trabajador"
+      occupiedWorkers.push({
+        assignmentId: row.id,
+        plazaNumber: row.plaza_number,
+        workerName,
+      })
+    }
+  }
+  occupiedWorkers.sort((a, b) => a.plazaNumber - b.plazaNumber || a.workerName.localeCompare(b.workerName))
+
+  return {
+    hasVersions: versions.length > 0,
+    versions,
+    occupiedWorkers,
+  }
 }
 
 /** Obtiene el impacto de cambiar la modalidad REGULAR <-> ROTATIVO de un puesto (A8). */

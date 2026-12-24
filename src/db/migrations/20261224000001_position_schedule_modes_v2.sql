@@ -218,6 +218,9 @@ CREATE INDEX IF NOT EXISTS idx_wpa_position_first_shift_date
   ON public.worker_position_assignments (position_id, first_shift_date)
   WHERE first_shift_date IS NOT NULL;
 
+COMMENT ON COLUMN public.worker_position_assignments.first_shift_date IS
+  'Día en que EMPIEZA el turno del puesto. En turnos que cruzan la medianoche (por ejemplo 19:00–07:00), una hora anterior a la de inicio (por ejemplo 03:00) con fecha 31/12/2026 corresponde a la madrugada del 01/01/2027.';
+
 -- =============================================================================
 -- A7: Historial de versiones de rotación (position_rotation_versions)
 --     RLS igual que entity_annual_holidays (20261203000003, líneas 76–125)
@@ -288,7 +291,9 @@ CREATE POLICY position_rotation_versions_select
   FOR SELECT
   TO authenticated
   USING (
-    public.can_access_entity(organization_entity_id, 'prenomina.view')
+    public.can_access_entity(organization_entity_id, 'staffing.view')
+    OR public.can_access_entity(organization_entity_id, 'staffing.manage')
+    OR public.can_access_entity(organization_entity_id, 'prenomina.view')
     OR public.can_access_entity(organization_entity_id, 'prenomina.manage')
     OR public.can_access_entity(organization_entity_id, 'organization.view')
     OR public.can_access_entity(organization_entity_id, 'organization.manage')
@@ -300,7 +305,7 @@ CREATE POLICY position_rotation_versions_insert
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    public.can_access_entity(organization_entity_id, 'prenomina.manage')
+    public.can_access_entity(organization_entity_id, 'staffing.manage')
     OR public.can_access_entity(organization_entity_id, 'organization.manage')
   );
 
@@ -310,11 +315,11 @@ CREATE POLICY position_rotation_versions_update
   FOR UPDATE
   TO authenticated
   USING (
-    public.can_access_entity(organization_entity_id, 'prenomina.manage')
+    public.can_access_entity(organization_entity_id, 'staffing.manage')
     OR public.can_access_entity(organization_entity_id, 'organization.manage')
   )
   WITH CHECK (
-    public.can_access_entity(organization_entity_id, 'prenomina.manage')
+    public.can_access_entity(organization_entity_id, 'staffing.manage')
     OR public.can_access_entity(organization_entity_id, 'organization.manage')
   );
 
@@ -324,12 +329,111 @@ CREATE POLICY position_rotation_versions_delete
   FOR DELETE
   TO authenticated
   USING (
-    public.can_access_entity(organization_entity_id, 'prenomina.manage')
+    public.can_access_entity(organization_entity_id, 'staffing.manage')
     OR public.can_access_entity(organization_entity_id, 'organization.manage')
   );
 
 REVOKE ALL ON TABLE public.position_rotation_versions FROM PUBLIC, anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.position_rotation_versions TO authenticated, service_role;
+
+-- =============================================================================
+-- A7: Helpers de rotación teórica y creación de la primera versión
+-- =============================================================================
+CREATE OR REPLACE FUNCTION public.compute_theoretical_plaza(
+  p_position_id uuid,
+  p_date date
+)
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_ver public.position_rotation_versions%ROWTYPE;
+BEGIN
+  IF p_position_id IS NULL OR p_date IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT * INTO v_ver
+  FROM public.position_rotation_versions rv
+  WHERE rv.position_id = p_position_id
+    AND rv.effective_from <= p_date
+  ORDER BY rv.effective_from DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  RETURN ((v_ver.initial_plaza - 1 + (p_date - v_ver.effective_from)) % v_ver.authorized_quantity) + 1;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.compute_theoretical_plaza(uuid, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.compute_theoretical_plaza(uuid, date) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.ensure_position_rotation_version_on_first_shift(
+  p_position_id uuid,
+  p_first_shift_date date,
+  p_plaza_number integer
+)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_pos public.organization_positions%ROWTYPE;
+BEGIN
+  IF p_position_id IS NULL OR p_first_shift_date IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT * INTO v_pos
+  FROM public.organization_positions
+  WHERE id = p_position_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR COALESCE(v_pos.schedule_mode, 'REGULAR') <> 'ROTATIVO' THEN
+    RETURN;
+  END IF;
+
+  -- Si ya existe al menos una versión, un primer turno anterior o posterior no la cambia
+  IF EXISTS (
+    SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+  ) THEN
+    RETURN;
+  END IF;
+
+  IF p_plaza_number IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'El primer trabajador de la rotación debe ocupar la plaza 1';
+  END IF;
+
+  INSERT INTO public.position_rotation_versions (
+    organization_entity_id,
+    position_id,
+    effective_from,
+    authorized_quantity,
+    shift_start_time,
+    shift_end_time,
+    initial_plaza,
+    created_by
+  ) VALUES (
+    v_pos.organization_entity_id,
+    v_pos.id,
+    p_first_shift_date,
+    v_pos.authorized_quantity,
+    v_pos.shift_start_time,
+    v_pos.shift_end_time,
+    1,
+    auth.uid()
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) TO authenticated, service_role;
 
 -- =============================================================================
 -- Helper de validación para plaza y primer turno (A6 & A9)
@@ -402,6 +506,12 @@ BEGIN
   END IF;
 
   IF p_first_shift_date IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+    ) AND p_plaza_number IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'El primer trabajador de la rotación debe ocupar la plaza 1';
+    END IF;
+
     IF p_assignment_start_date IS NOT NULL AND p_first_shift_date < p_assignment_start_date THEN
       RAISE EXCEPTION 'La fecha del primer turno no puede ser anterior al inicio de la asignación (%)',
         to_char(p_assignment_start_date, 'DD/MM/YYYY');
@@ -668,11 +778,11 @@ BEGIN
      AND to_regclass('public.prenomina_worker_entries') IS NOT NULL THEN
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
       'period_id', p.id,
-      'year', p.year,
-      'month', p.month,
+      'year', p.period_year,
+      'month', p.period_month,
       'status', p.status,
       'affected_workers', sub.cnt
-    ) ORDER BY p.year DESC, p.month DESC), '[]'::jsonb)
+    ) ORDER BY p.period_year DESC, p.period_month DESC), '[]'::jsonb)
     INTO v_drafts
     FROM (
       SELECT e.period_id, COUNT(DISTINCT e.worker_id) AS cnt
@@ -750,7 +860,8 @@ CREATE OR REPLACE FUNCTION public.save_position_with_schedule(
   p_shift_end_time time DEFAULT NULL,
   p_excess_percent numeric DEFAULT 25,
   p_mode_transition_confirmed boolean DEFAULT false,
-  p_worker_first_shifts jsonb DEFAULT NULL
+  p_worker_first_shifts jsonb DEFAULT NULL,
+  p_rotation_effective_from date DEFAULT NULL
 )
  RETURNS uuid
  LANGUAGE plpgsql
@@ -786,6 +897,15 @@ DECLARE
   v_w_time time;
   v_w_rec record;
   v_assigned_count integer := 0;
+  v_seen_assignments uuid[] := ARRAY[]::uuid[];
+  v_missing_workers text;
+  v_over_plaza_workers text;
+  v_has_rotation_version boolean := false;
+  v_rotation_changed boolean := false;
+  v_prev_plaza integer;
+  v_next_initial_plaza integer;
+  v_earliest_shift_date date := NULL;
+  v_earliest_shift_plaza integer := NULL;
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'No autenticado';
@@ -914,6 +1034,45 @@ BEGIN
       END IF;
     END IF;
 
+    -- Point 2: Si el puesto es ROTATIVO, rechazar reducir plazas por debajo de alguna plaza ocupada
+    IF v_mode = 'ROTATIVO' THEN
+      SELECT string_agg(
+        format('%s (Plaza %s)', concat_ws(' ', w.first_name, w.first_surname, w.second_surname), a.plaza_number),
+        ', '
+        ORDER BY a.plaza_number, w.first_surname, w.first_name
+      )
+      INTO v_over_plaza_workers
+      FROM public.worker_position_assignments a
+      JOIN public.workers w ON w.id = a.worker_id
+      WHERE a.position_id = p_position_id
+        AND a.is_current = true
+        AND (a.end_date IS NULL OR a.end_date >= v_today)
+        AND w.employment_status = 'active'
+        AND a.plaza_number > p_authorized_quantity;
+
+      IF v_over_plaza_workers IS NOT NULL THEN
+        RAISE EXCEPTION 'No se puede reducir a % plazas porque hay trabajadores asignados en plazas mayores: %',
+          p_authorized_quantity, v_over_plaza_workers;
+      END IF;
+    END IF;
+
+    -- Point 2: Si ya tiene versión y cambian plazas u horario en ROTATIVO -> ROTATIVO, exigir "Se aplica desde"
+    IF v_old_mode = 'ROTATIVO' AND v_mode = 'ROTATIVO' THEN
+      SELECT EXISTS (
+        SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+      ) INTO v_has_rotation_version;
+
+      v_rotation_changed := (
+        v_old_pos.authorized_quantity IS DISTINCT FROM p_authorized_quantity
+        OR v_old_pos.shift_start_time IS DISTINCT FROM v_shift_start
+        OR v_old_pos.shift_end_time IS DISTINCT FROM v_shift_end
+      );
+
+      IF v_has_rotation_version AND v_rotation_changed AND p_rotation_effective_from IS NULL THEN
+        RAISE EXCEPTION 'Debe indicar la fecha "Se aplica desde" al cambiar las plazas o el horario de un puesto ROTATIVO con rotación iniciada';
+      END IF;
+    END IF;
+
     UPDATE public.organization_positions
     SET job_id = p_job_id,
         name = v_name,
@@ -957,12 +1116,28 @@ BEGIN
           AND (end_date IS NULL OR end_date >= v_today);
 
         v_assigned_count := 0;
-        FOR v_item IN SELECT value FROM jsonb_array_elements(p_worker_first_shifts)
+        v_seen_assignments := ARRAY[]::uuid[];
+        v_earliest_shift_date := NULL;
+        v_earliest_shift_plaza := NULL;
+
+        FOR v_item IN
+          SELECT value
+          FROM jsonb_array_elements(p_worker_first_shifts) AS t(value)
+          ORDER BY NULLIF(btrim(COALESCE(t.value->>'first_shift_date', '')), '')::date ASC NULLS LAST
         LOOP
           v_w_assignment_id := NULLIF(btrim(COALESCE(v_item->>'assignment_id', '')), '')::uuid;
           v_w_plaza := NULLIF(btrim(COALESCE(v_item->>'plaza_number', '')), '')::integer;
           v_w_date := NULLIF(btrim(COALESCE(v_item->>'first_shift_date', '')), '')::date;
           v_w_time := NULLIF(btrim(COALESCE(v_item->>'first_shift_time', '')), '')::time;
+
+          IF v_w_assignment_id IS NULL THEN
+            RAISE EXCEPTION 'Asignación activa no válida para transición a ROTATIVO';
+          END IF;
+
+          IF v_w_assignment_id = ANY(v_seen_assignments) THEN
+            RAISE EXCEPTION 'La asignación % está repetida en p_worker_first_shifts', v_w_assignment_id;
+          END IF;
+          v_seen_assignments := array_append(v_seen_assignments, v_w_assignment_id);
 
           SELECT a.id, a.start_date, a.end_date INTO v_w_rec
           FROM public.worker_position_assignments a
@@ -995,11 +1170,38 @@ BEGIN
               updated_at = now()
           WHERE id = v_w_rec.id;
 
+          IF v_earliest_shift_date IS NULL OR v_w_date < v_earliest_shift_date THEN
+            v_earliest_shift_date := v_w_date;
+            v_earliest_shift_plaza := v_w_plaza;
+          END IF;
+
+          -- Crea la versión inicial únicamente al procesar el primer turno más antiguo (plaza 1)
+          PERFORM public.ensure_position_rotation_version_on_first_shift(
+            v_pos_id,
+            v_w_date,
+            v_w_plaza
+          );
+
           v_assigned_count := v_assigned_count + 1;
         END LOOP;
 
-        IF v_assigned_count < v_active_count THEN
-          RAISE EXCEPTION 'Falta el primer turno de uno o más trabajadores activos del puesto';
+        SELECT string_agg(
+          concat_ws(' ', w.first_name, w.first_surname, w.second_surname),
+          ', '
+          ORDER BY w.first_surname, w.first_name
+        )
+        INTO v_missing_workers
+        FROM public.worker_position_assignments a
+        JOIN public.workers w ON w.id = a.worker_id
+        WHERE a.position_id = v_pos_id
+          AND a.is_current = true
+          AND (a.end_date IS NULL OR a.end_date >= v_today)
+          AND w.employment_status = 'active'
+          AND (a.plaza_number IS NULL OR a.first_shift_date IS NULL OR a.first_shift_time IS NULL);
+
+        IF v_missing_workers IS NOT NULL OR v_assigned_count < v_active_count THEN
+          RAISE EXCEPTION 'Falta la plaza o el primer turno de uno o más trabajadores activos: %',
+            COALESCE(v_missing_workers, 'asignación incompleta');
         END IF;
       END IF;
     END IF;
@@ -1052,31 +1254,44 @@ BEGIN
     RETURNING id INTO v_pos_id;
   END IF;
 
-  -- A7: Crear versión inicial de rotación si es ROTATIVO y no existe ninguna
-  IF v_mode = 'ROTATIVO' THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = v_pos_id
-    ) THEN
-      INSERT INTO public.position_rotation_versions (
-        organization_entity_id,
-        position_id,
-        effective_from,
-        authorized_quantity,
-        shift_start_time,
-        shift_end_time,
-        initial_plaza,
-        created_by
-      ) VALUES (
-        p_entity_id,
-        v_pos_id,
-        v_today,
-        p_authorized_quantity,
-        v_shift_start,
-        v_shift_end,
-        1,
-        auth.uid()
-      );
+  -- Point 1 & 2: Al crear un puesto ROTATIVO sin trabajadores NO se crea ninguna versión.
+  -- Solo se crea una nueva versión cuando ya existe versión y cambian las plazas o el horario.
+  IF v_old_mode = 'ROTATIVO' AND v_mode = 'ROTATIVO' AND v_has_rotation_version AND v_rotation_changed THEN
+    v_prev_plaza := public.compute_theoretical_plaza(v_pos_id, p_rotation_effective_from - 1);
+    IF v_prev_plaza IS NULL THEN
+      v_next_initial_plaza := 1;
+    ELSE
+      v_next_initial_plaza := v_prev_plaza + 1;
+      IF v_next_initial_plaza > p_authorized_quantity THEN
+        v_next_initial_plaza := 1;
+      END IF;
     END IF;
+
+    INSERT INTO public.position_rotation_versions (
+      organization_entity_id,
+      position_id,
+      effective_from,
+      authorized_quantity,
+      shift_start_time,
+      shift_end_time,
+      initial_plaza,
+      created_by
+    ) VALUES (
+      p_entity_id,
+      v_pos_id,
+      p_rotation_effective_from,
+      p_authorized_quantity,
+      v_shift_start,
+      v_shift_end,
+      v_next_initial_plaza,
+      auth.uid()
+    )
+    ON CONFLICT (position_id, effective_from) DO UPDATE
+    SET authorized_quantity = EXCLUDED.authorized_quantity,
+        shift_start_time = EXCLUDED.shift_start_time,
+        shift_end_time = EXCLUDED.shift_end_time,
+        initial_plaza = EXCLUDED.initial_plaza,
+        updated_at = now();
   END IF;
 
   DELETE FROM public.position_schedule_segments
@@ -1110,8 +1325,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time, time, numeric, boolean, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time, time, numeric, boolean, jsonb) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time, time, numeric, boolean, jsonb, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time, time, numeric, boolean, jsonb, date) TO authenticated, service_role;
 
 -- =============================================================================
 -- A5: validate_position_contract_readiness
@@ -2247,6 +2462,10 @@ BEGIN
       p_plaza_number, p_first_shift_date, p_first_shift_time
     )
     RETURNING id INTO v_new_assignment_id;
+
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      p_new_position_id, p_first_shift_date, p_plaza_number
+    );
   ELSE
     UPDATE public.worker_position_assignments
     SET end_date = p_effective_date - 1,
@@ -2263,6 +2482,10 @@ BEGIN
       p_plaza_number, p_first_shift_date, p_first_shift_time
     )
     RETURNING id INTO v_new_assignment_id;
+
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      p_new_position_id, p_first_shift_date, p_plaza_number
+    );
 
     IF v_contract_id IS NOT NULL THEN
       UPDATE public.employment_contracts
@@ -2648,6 +2871,10 @@ BEGIN
   )
   RETURNING id INTO v_assignment_id;
 
+  PERFORM public.ensure_position_rotation_version_on_first_shift(
+    p_position_id, p_first_shift_date, p_plaza_number
+  );
+
   IF v_is_principal THEN
     v_res := public.create_worker_resolution(
       v_worker_id,
@@ -2849,6 +3076,10 @@ BEGIN
     )
     RETURNING id INTO v_assignment_id;
 
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+        v_position.id, p_first_shift_date, p_plaza_number
+    );
+
     RETURN jsonb_build_object(
         'assignment_id', v_assignment_id,
         'position_id', v_position.id,
@@ -3025,6 +3256,10 @@ BEGIN
     )
     RETURNING id INTO v_new_assignment_id;
 
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      p_new_position_id, p_first_shift_date, p_plaza_number
+    );
+
     INSERT INTO public.worker_employment_movements (
       worker_id, movement_type, previous_assignment_id, new_assignment_id,
       effective_date, reason, notes, created_by
@@ -3069,6 +3304,10 @@ BEGIN
       p_plaza_number, p_first_shift_date, p_first_shift_time
     )
     RETURNING id INTO v_new_assignment_id;
+
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      p_new_position_id, p_first_shift_date, p_plaza_number
+    );
 
     INSERT INTO public.worker_employment_movements (
       worker_id, movement_type, previous_assignment_id, new_assignment_id,
@@ -3143,6 +3382,10 @@ BEGIN
     p_plaza_number, p_first_shift_date, p_first_shift_time
   )
   RETURNING id INTO v_new_assignment_id;
+
+  PERFORM public.ensure_position_rotation_version_on_first_shift(
+    p_new_position_id, p_first_shift_date, p_plaza_number
+  );
 
   INSERT INTO public.employment_contracts (
     company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
@@ -3358,6 +3601,10 @@ begin
     p_plaza_number, p_first_shift_date, p_first_shift_time
   )
   returning id into v_new_assignment_id;
+
+  perform public.ensure_position_rotation_version_on_first_shift(
+    p_position_id, p_first_shift_date, p_plaza_number
+  );
 
   insert into public.employment_contracts (
     company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
@@ -3649,6 +3896,10 @@ BEGIN
       p_plaza_number, p_first_shift_date, p_first_shift_time
     )
     RETURNING id INTO v_assignment_id;
+
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      p_position_id, p_first_shift_date, p_plaza_number
+    );
   EXCEPTION WHEN unique_violation THEN
     IF SQLERRM LIKE '%wpa_current_per_worker_unique%' THEN
       RAISE EXCEPTION 'El trabajador ya tiene un puesto actual asignado';
@@ -3892,6 +4143,14 @@ BEGIN
             v_first_shift_time
         )
         RETURNING id INTO v_assignment_id;
+
+        IF v_first_shift_date IS NOT NULL THEN
+            PERFORM public.ensure_position_rotation_version_on_first_shift(
+                v_position.id,
+                v_first_shift_date,
+                v_plaza_number
+            );
+        END IF;
     END IF;
 
     v_contract := p_row -> 'contract';
@@ -4016,5 +4275,200 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.migration_create_worker(uuid, jsonb, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.migration_create_worker(uuid, jsonb, text) TO authenticated, service_role;
+
+
+-- =============================================================================
+-- A9: Corregir plaza y primer turno (update_assignment_first_shift)
+-- =============================================================================
+DROP FUNCTION IF EXISTS public.update_assignment_first_shift(uuid, integer, date, time without time zone);
+
+CREATE OR REPLACE FUNCTION public.update_assignment_first_shift(
+  p_assignment_id uuid,
+  p_plaza_number integer,
+  p_first_shift_date date,
+  p_first_shift_time time without time zone
+)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_assignment public.worker_position_assignments%ROWTYPE;
+  v_pos public.organization_positions%ROWTYPE;
+  v_worker public.workers%ROWTYPE;
+  v_ver_count integer := 0;
+  v_other_count integer := 0;
+  v_actor_name text;
+  v_actor_username text;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+  IF to_regprocedure('public.assert_password_change_allowed()') IS NOT NULL THEN
+    PERFORM public.assert_password_change_allowed();
+  END IF;
+  IF p_assignment_id IS NULL THEN
+    RAISE EXCEPTION 'La asignación es obligatoria';
+  END IF;
+
+  SELECT * INTO v_assignment
+  FROM public.worker_position_assignments
+  WHERE id = p_assignment_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Asignación no encontrada';
+  END IF;
+
+  SELECT * INTO v_pos
+  FROM public.organization_positions
+  WHERE id = v_assignment.position_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Puesto no encontrado';
+  END IF;
+
+  IF NOT public.can_access_entity(v_pos.organization_entity_id, 'workers.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para modificar el primer turno de los trabajadores de esta entidad';
+  END IF;
+
+  IF NOT public.is_rotativo_schedule_enabled() THEN
+    RAISE EXCEPTION 'La modalidad de turnos ROTATIVO está deshabilitada temporalmente; no se puede modificar el primer turno';
+  END IF;
+
+  IF COALESCE(v_pos.schedule_mode, 'REGULAR') <> 'ROTATIVO' THEN
+    RAISE EXCEPTION 'Solo se puede configurar el primer turno en puestos de modalidad ROTATIVO';
+  END IF;
+
+  SELECT * INTO v_worker
+  FROM public.workers
+  WHERE id = v_assignment.worker_id;
+
+  SELECT COUNT(*) INTO v_ver_count
+  FROM public.position_rotation_versions rv
+  WHERE rv.position_id = v_pos.id;
+
+  SELECT COUNT(*) INTO v_other_count
+  FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  WHERE a.position_id = v_pos.id
+    AND a.id <> p_assignment_id
+    AND a.is_current = true
+    AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    AND w.employment_status = 'active'
+    AND a.first_shift_date IS NOT NULL;
+
+  PERFORM public.validate_rotation_assignment_fields(
+    v_pos.id,
+    v_assignment.start_date,
+    p_plaza_number,
+    p_first_shift_date,
+    p_first_shift_time,
+    p_assignment_id,
+    false,
+    v_assignment.end_date
+  );
+
+  -- Si es el único trabajador con primer turno y solo hay una versión, debe ser plaza 1 y se mueve effective_from
+  IF v_other_count = 0 AND v_ver_count = 1 THEN
+    IF p_plaza_number IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'El único trabajador de la rotación debe ocupar la plaza 1';
+    END IF;
+  END IF;
+
+  UPDATE public.worker_position_assignments
+  SET plaza_number = p_plaza_number,
+      first_shift_date = p_first_shift_date,
+      first_shift_time = p_first_shift_time,
+      updated_at = now()
+  WHERE id = p_assignment_id;
+
+  IF v_other_count = 0 AND v_ver_count = 1 THEN
+    UPDATE public.position_rotation_versions
+    SET effective_from = p_first_shift_date,
+        initial_plaza = 1,
+        updated_at = now()
+    WHERE position_id = v_pos.id;
+  ELSE
+    PERFORM public.ensure_position_rotation_version_on_first_shift(
+      v_pos.id,
+      p_first_shift_date,
+      p_plaza_number
+    );
+  END IF;
+
+  IF to_regclass('public.audit_events') IS NOT NULL THEN
+    SELECT
+      COALESCE(NULLIF(btrim(u.raw_user_meta_data->>'full_name'), ''), u.email),
+      u.email
+    INTO v_actor_name, v_actor_username
+    FROM auth.users u
+    WHERE u.id = auth.uid();
+
+    INSERT INTO public.audit_events (
+      id,
+      occurred_at,
+      actor_user_id,
+      actor_full_name,
+      actor_username,
+      scope,
+      organization_entity_id,
+      entity_name,
+      company_client_id,
+      module,
+      action,
+      entity_type,
+      record_id,
+      description,
+      old_values,
+      new_values,
+      result
+    ) VALUES (
+      gen_random_uuid(),
+      now(),
+      auth.uid(),
+      v_actor_name,
+      v_actor_username,
+      'ENTITY',
+      v_pos.organization_entity_id,
+      (SELECT name FROM public.organization_entities WHERE id = v_pos.organization_entity_id),
+      v_worker.company_client_id,
+      'workers',
+      'update_assignment_first_shift',
+      'worker_position_assignments',
+      p_assignment_id::text,
+      format(
+        'Actualizó plaza y primer turno de %s en %s',
+        concat_ws(' ', v_worker.first_name, v_worker.first_surname, v_worker.second_surname),
+        v_pos.name
+      ),
+      jsonb_build_object(
+        'plaza_number', v_assignment.plaza_number,
+        'first_shift_date', v_assignment.first_shift_date,
+        'first_shift_time', CASE WHEN v_assignment.first_shift_time IS NOT NULL THEN to_char(v_assignment.first_shift_time, 'HH24:MI') ELSE NULL END
+      ),
+      jsonb_build_object(
+        'plaza_number', p_plaza_number,
+        'first_shift_date', p_first_shift_date,
+        'first_shift_time', to_char(p_first_shift_time, 'HH24:MI')
+      ),
+      'SUCCESS'
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'assignment_id', p_assignment_id,
+    'position_id', v_pos.id,
+    'plaza_number', p_plaza_number,
+    'first_shift_date', p_first_shift_date,
+    'first_shift_time', to_char(p_first_shift_time, 'HH24:MI')
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.update_assignment_first_shift(uuid, integer, date, time without time zone) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.update_assignment_first_shift(uuid, integer, date, time without time zone) TO authenticated, service_role;
 
 COMMIT;

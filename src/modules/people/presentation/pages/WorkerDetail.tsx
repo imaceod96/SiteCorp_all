@@ -83,6 +83,7 @@ import ReincorporateWorkerDialog from "@/modules/people/presentation/components/
 import { RepresentativeSelect } from "@/modules/representatives/presentation/components/RepresentativeSelect"
 import {
   NO_WORK_INFO_LABEL,
+  ROTATIVO_SCHEDULE_ENABLED,
   SCHEDULE_MODE_LABELS,
   computeShiftDurationHours,
   fetchPositionScheduleSegments,
@@ -91,10 +92,12 @@ import {
   formatJornada,
   formatScheduleByDay,
   formatShiftScheduleText,
+  resolveOvernightShiftRealDate,
   type PositionScheduleSegment,
 } from "@/modules/organization-structure"
 import ChangeContractDialog from "@/modules/people/presentation/components/ChangeContractDialog"
 import PluriemployContractDialog from "@/modules/people/presentation/components/PluriemployContractDialog"
+import EditAssignmentFirstShiftDialog from "@/modules/people/presentation/components/EditAssignmentFirstShiftDialog"
 import { ContractFormalizationAlerts } from "@/modules/contracts/presentation/components/ContractFormalizationAlerts"
 import {
   ContractRetributionFields,
@@ -199,6 +202,7 @@ const WorkerDetail = () => {
   const [separateOpen, setSeparateOpen] = React.useState(false)
   const [reincorporateOpen, setReincorporateOpen] = React.useState(false)
   const [changeContractOpen, setChangeContractOpen] = React.useState(false)
+  const [editFirstShiftOpen, setEditFirstShiftOpen] = React.useState(false)
   // Pluriempleo: alta del segundo contrato y contrato seleccionado en la ficha.
   const [pluriempleoOpen, setPluriempleoOpen] = React.useState(false)
   const [selectedContractId, setSelectedContractId] = React.useState<string | null>(null)
@@ -1374,18 +1378,51 @@ const WorkerDetail = () => {
                       )}
                       <div className="sm:col-span-2">
                         <dt className="text-xs text-muted-foreground">Primer turno</dt>
-                        <dd className="text-sm text-ink">
+                        <dd className="flex flex-wrap items-center gap-2 text-sm text-ink">
                           {currentAssignment?.first_shift_date ? (
                             <>
-                              {formatIsoDateToDisplay(currentAssignment.first_shift_date)}
-                              {currentAssignment.first_shift_time
-                                ? ` · ${currentAssignment.first_shift_time.slice(0, 5)}`
-                                : ""}
+                              <span>
+                                {formatIsoDateToDisplay(currentAssignment.first_shift_date)}
+                                {currentAssignment.first_shift_time
+                                  ? ` · ${currentAssignment.first_shift_time.slice(0, 5)}`
+                                  : ""}
+                              </span>
+                              {(() => {
+                                const overnightDate = resolveOvernightShiftRealDate(
+                                  currentAssignment.first_shift_date,
+                                  currentAssignment.first_shift_time,
+                                  position.shift_start_time,
+                                  position.shift_end_time
+                                )
+                                return overnightDate ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    (madrugada del {formatIsoDateToDisplay(overnightDate)})
+                                  </span>
+                                ) : null
+                              })()}
                             </>
                           ) : (
                             <span className="inline-flex items-center rounded border border-sitecorp-warning/40 bg-sitecorp-warning/10 px-2 py-0.5 text-xs font-medium text-sitecorp-warning">
                               Falta el primer turno
                             </span>
+                          )}
+                          {canManage && currentAssignment?.id && !isInactive && (
+                            <SiteCorpButton
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={!ROTATIVO_SCHEDULE_ENABLED}
+                              title={
+                                !ROTATIVO_SCHEDULE_ENABLED
+                                  ? "La modalidad ROTATIVO está deshabilitada temporalmente"
+                                  : undefined
+                              }
+                              onClick={() => setEditFirstShiftOpen(true)}
+                            >
+                              {currentAssignment.first_shift_date
+                                ? "Corregir primer turno"
+                                : "Asignar primer turno"}
+                            </SiteCorpButton>
                           )}
                         </dd>
                       </div>
@@ -2494,6 +2531,35 @@ const WorkerDetail = () => {
         currentPositionId={currentAssignment?.position_id ?? null}
         onSuccess={loadWorker}
       />
+
+      {/* Diálogo para asignar o corregir el primer turno en puestos ROTATIVO (A9) */}
+      {isPositionRotativo && currentAssignment?.id && (
+        <EditAssignmentFirstShiftDialog
+          open={editFirstShiftOpen}
+          onOpenChange={setEditFirstShiftOpen}
+          assignmentId={currentAssignment.id}
+          assignmentStartDate={currentAssignment.start_date}
+          workerName={fullName(worker)}
+          position={{
+            id: position.id,
+            schedule_mode: position.schedule_mode,
+            authorized_quantity: position.authorized_quantity,
+            shift_start_time: position.shift_start_time,
+            shift_end_time: position.shift_end_time,
+          }}
+          initialValue={{
+            plazaNumber:
+              currentAssignment.plaza_number != null ? String(currentAssignment.plaza_number) : "",
+            firstShiftDate: currentAssignment.first_shift_date
+              ? currentAssignment.first_shift_date.slice(0, 10)
+              : "",
+            firstShiftTime: currentAssignment.first_shift_time
+              ? currentAssignment.first_shift_time.slice(0, 5)
+              : "",
+          }}
+          onSuccess={loadWorker}
+        />
+      )}
 
       {/* Detalle del anexo abierto desde el histórico contractual */}
       <AddendumDetailDialog

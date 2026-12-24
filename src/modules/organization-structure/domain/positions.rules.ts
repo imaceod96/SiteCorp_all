@@ -193,6 +193,121 @@ export function computeNextShiftDates(
   return dates
 }
 
+/** Versión histórica de rotación de un puesto (`position_rotation_versions`). */
+export interface RotationVersionEntry {
+  effective_from: string
+  authorized_quantity: number
+  shift_start_time: string
+  shift_end_time: string
+  initial_plaza: number
+}
+
+/**
+ * Calcula la plaza teórica (1..N) que corresponde a `targetDate` según las versiones
+ * de rotación vigentes. Espejo de `public.compute_theoretical_plaza`.
+ */
+export function computeTheoreticalPlazaForDate(
+  versions: RotationVersionEntry[],
+  targetDate: string | null | undefined
+): number | null {
+  if (!targetDate) return null
+  const dateStr = targetDate.trim().slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
+
+  const active = [...versions]
+    .filter((v) => v.effective_from.slice(0, 10) <= dateStr)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0]
+  if (!active) return null
+
+  const qty = Math.floor(active.authorized_quantity)
+  if (qty < 1) return null
+
+  const targetMs = Date.UTC(
+    Number(dateStr.slice(0, 4)),
+    Number(dateStr.slice(5, 7)) - 1,
+    Number(dateStr.slice(8, 10))
+  )
+  const eff = active.effective_from.slice(0, 10)
+  const effMs = Date.UTC(
+    Number(eff.slice(0, 4)),
+    Number(eff.slice(5, 7)) - 1,
+    Number(eff.slice(8, 10))
+  )
+  const diffDays = Math.round((targetMs - effMs) / 86_400_000)
+  return ((((active.initial_plaza - 1 + diffDays) % qty) + qty) % qty) + 1
+}
+
+/**
+ * Propone la plaza para el día de primer turno indicado:
+ * - Si no hay versión vigente para esa fecha: plaza 1 (o la libre más baja si la 1 está ocupada).
+ * - Si hay versión vigente: la plaza teórica de ese día; si está ocupada, la libre más baja con aviso.
+ */
+export function proposePlazaForFirstShiftDate(input: {
+  authorizedQuantity: number
+  versions: RotationVersionEntry[]
+  firstShiftDate: string | null | undefined
+  occupiedPlazas: Iterable<number | null | undefined>
+}): { plaza: number | null; theoreticalPlaza: number | null; fallbackWarning: string | null } {
+  const used = new Set<number>()
+  for (const plaza of input.occupiedPlazas) {
+    if (typeof plaza === "number" && Number.isInteger(plaza) && plaza >= 1) {
+      used.add(plaza)
+    }
+  }
+
+  const theoretical = computeTheoreticalPlazaForDate(input.versions, input.firstShiftDate)
+  if (theoretical === null) {
+    if (!used.has(1) && input.authorizedQuantity >= 1) {
+      return { plaza: 1, theoreticalPlaza: null, fallbackWarning: null }
+    }
+    const fallback = proposeFirstFreePlaza(input.authorizedQuantity, used)
+    return {
+      plaza: fallback,
+      theoreticalPlaza: null,
+      fallbackWarning:
+        fallback !== null
+          ? `La plaza 1 ya está ocupada; se propone la plaza libre más baja (${fallback}).`
+          : "No quedan plazas libres disponibles en este puesto.",
+    }
+  }
+
+  if (!used.has(theoretical)) {
+    return { plaza: theoretical, theoreticalPlaza: theoretical, fallbackWarning: null }
+  }
+
+  const fallback = proposeFirstFreePlaza(input.authorizedQuantity, used)
+  return {
+    plaza: fallback,
+    theoreticalPlaza: theoretical,
+    fallbackWarning:
+      fallback !== null
+        ? `La plaza teórica del día (${theoretical}) ya está ocupada; se propone la plaza libre más baja (${fallback}).`
+        : `La plaza teórica del día (${theoretical}) ya está ocupada y no quedan plazas libres.`,
+  }
+}
+
+/**
+ * Si el turno cruza la medianoche (`shiftEnd < shiftStart`) y la hora elegida es anterior
+ * a `shiftStart` (p. ej. 03:00 en turno 19:00–07:00), devuelve la fecha calendario real
+ * del día siguiente (madrugada posterior).
+ */
+export function resolveOvernightShiftRealDate(
+  shiftDate: string | null | undefined,
+  time: string | null | undefined,
+  shiftStart: string | null | undefined,
+  shiftEnd: string | null | undefined
+): string | null {
+  if (!shiftDate || !time || !shiftStart || !shiftEnd) return null
+  const s = timeToMinutes(shiftStart)
+  const e = timeToMinutes(shiftEnd)
+  const t = timeToMinutes(time)
+  if (s === null || e === null || t === null) return null
+  if (e < s && t < s) {
+    return addIsoDays(shiftDate, 1)
+  }
+  return null
+}
+
 export interface PositionFormValidation {
   error: string | null
   quantity: number
