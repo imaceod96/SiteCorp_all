@@ -6,6 +6,7 @@ import type {
   VacationPeriod,
   VacationSummary,
 } from "../domain/entities"
+import type { VacationRotationImpactItem } from "@/modules/organization-structure/domain/rotation-calendar.rules"
 
 /**
  * Vacaciones — Repositorio (infraestructura).
@@ -154,7 +155,12 @@ export async function registerWorkerVacation(params: {
   requestId?: string | null
   /** Contrato (asignación) de la solicitud: obligatorio en pluriempleo. */
   assignmentId?: string | null
-}): Promise<{ charged_days: number; balance: number; vacation_id: string }> {
+}): Promise<{
+  charged_days: number
+  balance: number
+  vacation_id: string
+  rotation_impact?: VacationRotationImpactItem[]
+}> {
   const { data, error } = await supabase.rpc(
     "register_worker_vacation",
     withAssignment(
@@ -169,7 +175,12 @@ export async function registerWorkerVacation(params: {
     )
   )
   if (error) rpcError(error)
-  return data as { charged_days: number; balance: number; vacation_id: string }
+  return data as {
+    charged_days: number
+    balance: number
+    vacation_id: string
+    rotation_impact?: VacationRotationImpactItem[]
+  }
 }
 
 /** Cancela un período y revierte el consumo (transacción). */

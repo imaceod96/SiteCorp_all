@@ -444,3 +444,37 @@ export {
   validateEntityLogoFile,
 } from "./infrastructure/entity-logo.repository"
 export { EntityLogoManager } from "./presentation/components/EntityLogoManager"
+
+// --- Calendario de turnos rotativos (Fase B) ---
+export type {
+  CalendarWarning,
+  GeneratedShiftRow,
+  PlazaMonthSummary,
+  RotationAssignmentSpec,
+  RotationCalendarDay,
+  RotationCalendarResponse,
+  RotationCalendarShift,
+  RotationCalendarWorker,
+  RotationManualShiftSpec,
+  RotationMedicalCertSpec,
+  RotationVacationSpec,
+  RotationVersionSpec,
+  VacationRotationImpactItem,
+} from "./domain/rotation-calendar.rules"
+export {
+  computePositionMonthHours,
+  computeShiftBounds,
+  computeTheoreticalPlazaOn,
+  getRotationVersionOn,
+  isWorkerAbsentForShift,
+  overlapHoursInRange,
+  shiftCrossesMidnight,
+  simulatePositionRotation,
+} from "./domain/rotation-calendar.rules"
+export {
+  assignPositionShiftManual,
+  fetchPositionRotationCalendar,
+  revertPositionShiftToAuto,
+  swapPositionShifts,
+} from "./infrastructure/rotation-calendar.repository"
+export { PositionShiftCalendar } from "./presentation/pages/PositionShiftCalendar"

@@ -28,6 +28,7 @@ import {
   Download,
   Loader2,
   UserPlus,
+  CalendarDays,
 } from "lucide-react"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import {
@@ -38,6 +39,7 @@ import {
   saveStaffingExcelBlob,
   sumAuthorizedPlazas,
   vacantPlazas,
+  ROTATIVO_SCHEDULE_ENABLED,
   type PositionCapacity,
   type PositionScheduleSegment,
   type SalaryValue,
@@ -683,10 +685,25 @@ const EntityStaffing = () => {
                                           {vacancies}
                                         </strong>
                                       </span>
-                                      <span className="ml-auto text-xs text-muted-foreground">
-                                        {position.salary !== null
-                                          ? `${formatAmount(position.salary)} CUP`
-                                          : "Salario no configurado"}
+                                      <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                                        {ROTATIVO_SCHEDULE_ENABLED &&
+                                          positions.some(
+                                            p => p.id === position.positionId && (p.schedule_mode ?? "REGULAR") === "ROTATIVO"
+                                          ) && (
+                                            <SiteCorpButton
+                                              variant="outline"
+                                              size="sm"
+                                              onClick={() => navigate(`/staffing/positions/${position.positionId}/shifts`)}
+                                            >
+                                              <CalendarDays className="mr-1.5 h-3.5 w-3.5" />
+                                              Calendario de turnos
+                                            </SiteCorpButton>
+                                          )}
+                                        <span>
+                                          {position.salary !== null
+                                            ? `${formatAmount(position.salary)} CUP`
+                                            : "Salario no configurado"}
+                                        </span>
                                       </span>
                                     </div>
                                   </td>

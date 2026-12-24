@@ -23,6 +23,7 @@ import {
   formatVacationDays,
 } from "@/modules/vacations-licenses/vacations"
 import { invalidateVacationData } from "../hooks/use-vacations"
+import type { VacationRotationImpactItem } from "@/modules/organization-structure/domain/rotation-calendar.rules"
 import { CalendarCheck2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -113,6 +114,7 @@ export const RegisterVacationDialog = ({
   const hasHalfDaySaturday =
     selectedWorker?.hasHalfDaySaturday ?? preselectedHasHalfDaySaturday ?? false
 
+  const [rotationImpact, setRotationImpact] = useState<VacationRotationImpactItem[] | null>(null)
   const [preview, setPreview] = useState<{
     naturalDays: number
     sundays: number
@@ -175,6 +177,11 @@ export const RegisterVacationDialog = ({
       })
 
       setSubmitting(false)
+      if (result.rotation_impact && result.rotation_impact.length > 0) {
+        setRotationImpact(result.rotation_impact)
+        if (onSuccess) onSuccess()
+        return
+      }
       onOpenChange(false)
       if (onSuccess) onSuccess()
     } catch (e) {
@@ -183,21 +190,74 @@ export const RegisterVacationDialog = ({
     }
   }
 
+  const handleClose = (nextOpen: boolean) => {
+    if (!nextOpen) setRotationImpact(null)
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>
-            {isFixedWorker && preselectedWorkerName
+            {rotationImpact
+              ? "Vacaciones registradas — Impacto en turnos"
+              : isFixedWorker && preselectedWorkerName
               ? `Registrar vacaciones — ${preselectedWorkerName}`
               : "Registrar vacaciones"}
           </DialogTitle>
           <DialogDescription>
-            Período de 1 a 15 días naturales. Los domingos pertenecen al período pero no
-            consumen saldo; la validación definitiva es del backend.
+            {rotationImpact
+              ? "Resumen de los turnos rotativos cubiertos tras registrar las vacaciones."
+              : "Período de 1 a 15 días naturales. Los domingos pertenecen al período pero no consumen saldo; la validación definitiva es del backend."}
           </DialogDescription>
         </DialogHeader>
 
+        {rotationImpact ? (
+          <div className="space-y-4">
+            {rotationImpact.map((item) => (
+              <div key={item.position_id} className="space-y-2 rounded-xl border border-border p-3">
+                <p className="text-sm font-semibold text-ink">{item.position_name}</p>
+                {item.return_date && (
+                  <p className="text-xs text-muted-foreground">
+                    Regresa a la rotación el <strong className="text-ink">{item.return_date}</strong>.
+                  </p>
+                )}
+                {item.affected_shifts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No tenía turnos asignados en esas fechas.
+                  </p>
+                ) : (
+                  <ul className="space-y-1 text-xs">
+                    {item.affected_shifts.map((s) => (
+                      <li key={`${item.position_id}-${s.shift_date}`} className="flex flex-wrap justify-between gap-2 border-t border-border/60 pt-1">
+                        <span className="font-mono text-ink">{s.shift_date}</span>
+                        <span className={s.uncovered ? "font-medium text-sitecorp-danger" : "text-ink"}>
+                          {s.uncovered ? "Sin cubrir" : `Cubre: ${s.covered_by_worker_name || "—"}`}
+                          {s.was_manual_reverted ? " (manual revertido)" : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {item.warnings.length > 0 && (
+                  <SiteCorpAlert type="warning">
+                    <ul className="list-disc space-y-1 pl-4 text-xs">
+                      {item.warnings.map((w, idx) => (
+                        <li key={idx}>{w.reason || w.message}</li>
+                      ))}
+                    </ul>
+                  </SiteCorpAlert>
+                )}
+              </div>
+            ))}
+            <div className="flex justify-end pt-2">
+              <SiteCorpButton type="button" onClick={() => handleClose(false)}>
+                Entendido
+              </SiteCorpButton>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           {error && <SiteCorpAlert type="danger">{error}</SiteCorpAlert>}
 
@@ -325,6 +385,7 @@ export const RegisterVacationDialog = ({
             </SiteCorpButton>
           </div>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   )
