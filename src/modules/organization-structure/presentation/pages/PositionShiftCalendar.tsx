@@ -342,7 +342,7 @@ export const PositionShiftCalendar: React.FC = () => {
                 </thead>
                 <tbody>
                   {data.plazas.map((p) => (
-                    <tr key={p.plaza_number} className="border-t border-border/60">
+                    <tr key={`${p.plaza_number}-${p.assignment_id ?? "vacant"}`} className="border-t border-border/60">
                       <td className="px-3 py-2 font-medium text-ink">Plaza {p.plaza_number}</td>
                       <td className="px-3 py-2">
                         {p.is_vacant ? (

@@ -322,8 +322,19 @@ AS $function$
 DECLARE
   v_ver public.position_rotation_versions%ROWTYPE;
   v_first public.position_rotation_versions%ROWTYPE;
+  v_anchor date;
 BEGIN
   IF p_position_id IS NULL OR p_date IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  -- Punto 4: antes del inicio real de la rotación no hay versión vigente ni horas teóricas.
+  SELECT LEAST(
+    (SELECT MIN(rv.effective_from) FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id),
+    (SELECT MIN(wpa.first_shift_date) FROM public.worker_position_assignments wpa WHERE wpa.position_id = p_position_id AND wpa.first_shift_date IS NOT NULL)
+  ) INTO v_anchor;
+
+  IF v_anchor IS NULL OR p_date < v_anchor THEN
     RETURN NULL;
   END IF;
 
@@ -345,7 +356,7 @@ BEGIN
   ORDER BY rv.effective_from ASC
   LIMIT 1;
 
-  IF FOUND AND p_date < v_first.effective_from THEN
+  IF FOUND AND p_date >= v_anchor AND p_date < v_first.effective_from THEN
     RETURN v_first;
   END IF;
 
@@ -397,21 +408,74 @@ $function$;
 REVOKE ALL ON FUNCTION public.rotation_shift_bounds(date, time without time zone, time without time zone, time without time zone) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rotation_shift_bounds(date, time without time zone, time without time zone, time without time zone) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.rotation_shift_bounds_for_day(
+  p_position_id uuid,
+  p_shift_date date,
+  p_ver public.position_rotation_versions,
+  p_override_start time without time zone DEFAULT NULL
+)
+ RETURNS TABLE(
+  start_at timestamp without time zone,
+  end_at timestamp without time zone,
+  crosses_midnight boolean
+)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_next_ver public.position_rotation_versions%ROWTYPE;
+  v_next_start timestamp without time zone;
+  v_old_next_start timestamp without time zone;
+BEGIN
+  SELECT rb.start_at, rb.end_at, rb.crosses_midnight
+  INTO start_at, end_at, crosses_midnight
+  FROM public.rotation_shift_bounds(p_shift_date, p_ver.shift_start_time, p_ver.shift_end_time, p_override_start) rb;
+
+  -- Punto 5: transición entre dos versiones de horario al día siguiente.
+  v_next_ver := public.get_rotation_version_on(p_position_id, p_shift_date + 1);
+  IF v_next_ver.id IS NOT NULL AND v_next_ver.id IS DISTINCT FROM p_ver.id THEN
+    v_next_start := (p_shift_date + 1) + v_next_ver.shift_start_time;
+    v_old_next_start := (p_shift_date + 1) + p_ver.shift_start_time;
+    IF p_ver.shift_end_time = p_ver.shift_start_time AND end_at = v_old_next_start THEN
+      -- Turno continuo de 24h (ej. 07:00-07:00 -> 06:00 o 08:00): el último termina cuando empieza el nuevo.
+      IF v_next_start > start_at THEN
+        end_at := v_next_start;
+      END IF;
+    ELSIF end_at > v_next_start AND v_next_start > start_at THEN
+      -- Horario con hueco previo (ej. 19:00-07:00): solo recortar si se solapa, nunca alargar.
+      end_at := v_next_start;
+    END IF;
+  END IF;
+
+  RETURN NEXT;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rotation_shift_bounds_for_day(uuid, date, public.position_rotation_versions, time without time zone) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rotation_shift_bounds_for_day(uuid, date, public.position_rotation_versions, time without time zone) TO service_role;
+
+DROP FUNCTION IF EXISTS public.is_worker_absent_for_shift(uuid, date, boolean);
 CREATE OR REPLACE FUNCTION public.is_worker_absent_for_shift(
   p_worker_id uuid,
   p_shift_date date,
-  p_crosses_midnight boolean
+  p_crosses_midnight boolean,
+  p_assignment_id uuid DEFAULT NULL
 )
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+  -- Punto 2: la víspera solo se descuenta en vacaciones, NO en certificados médicos.
+  -- Punto 6: las vacaciones solo aplican a esa asignación (o si no tienen assignment_id);
+  --          los certificados aplican a todos los puestos del trabajador.
   SELECT EXISTS (
     SELECT 1
     FROM public.worker_vacations v
     WHERE v.worker_id = p_worker_id
       AND v.status <> 'CANCELLED'
+      AND (v.assignment_id IS NULL OR p_assignment_id IS NULL OR v.assignment_id = p_assignment_id)
       AND (v.start_date - CASE WHEN p_crosses_midnight THEN 1 ELSE 0 END) <= p_shift_date
       AND v.end_date >= p_shift_date
   )
@@ -419,13 +483,13 @@ AS $function$
     SELECT 1
     FROM public.worker_medical_certificates mc
     WHERE mc.worker_id = p_worker_id
-      AND (mc.start_date - CASE WHEN p_crosses_midnight THEN 1 ELSE 0 END) <= p_shift_date
+      AND mc.start_date <= p_shift_date
       AND mc.return_date > p_shift_date
   );
 $function$;
 
-REVOKE ALL ON FUNCTION public.is_worker_absent_for_shift(uuid, date, boolean) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.is_worker_absent_for_shift(uuid, date, boolean) TO service_role;
+REVOKE ALL ON FUNCTION public.is_worker_absent_for_shift(uuid, date, boolean, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_worker_absent_for_shift(uuid, date, boolean, uuid) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.compute_rotation_horizon(
   p_position_id uuid,
@@ -804,7 +868,7 @@ BEGIN
         AND ps.source = 'MANUAL'
       ORDER BY ps.end_at DESC, ps.start_at DESC
     LOOP
-      IF public.is_worker_absent_for_shift(v_manual_row.worker_id, v_d, v_cross) THEN
+      IF public.is_worker_absent_for_shift(v_manual_row.worker_id, v_d, v_cross, v_manual_row.assignment_id) THEN
         -- Excepción B4: turno MANUAL de alguien que pasa a estar ausente vuelve a AUTO con aviso
         DELETE FROM public.position_shifts WHERE id = v_manual_row.id;
         v_reverted_manual := v_reverted_manual + 1;
@@ -858,7 +922,7 @@ BEGIN
     v_avail_ids := ARRAY[]::uuid[];
 
     FOR v_k IN 1..v_act_count LOOP
-      IF NOT public.is_worker_absent_for_shift(v_act_workers[v_k], v_d, v_cross) THEN
+      IF NOT public.is_worker_absent_for_shift(v_act_workers[v_k], v_d, v_cross, v_act_ids[v_k]) THEN
         v_present_ids := array_append(v_present_ids, v_act_ids[v_k]);
         IF v_act_ids[v_k] IS DISTINCT FROM v_last_real THEN
           v_avail_ids := array_append(v_avail_ids, v_act_ids[v_k]);
@@ -948,7 +1012,7 @@ BEGIN
 
     SELECT rb.start_at, rb.end_at
     INTO v_start_at, v_end_at
-    FROM public.rotation_shift_bounds(v_d, v_ver.shift_start_time, v_ver.shift_end_time, v_override_start) rb;
+    FROM public.rotation_shift_bounds_for_day(p_position_id, v_d, v_ver, v_override_start) rb;
 
     -- Comprobar si el turno destino caería en un mes cerrado
     IF public.is_rotation_shift_locked(p_position_id, v_start_at, v_end_at) THEN
@@ -979,7 +1043,8 @@ BEGIN
       CONTINUE;
     END IF;
 
-    -- Reemplazar AUTO previo del día
+    -- Reemplazar AUTO previo del día (y limpiar AUTO futuro aún no regenerado si
+    -- este turno se alarga al cambiar de horario, ej. 07:00 -> 08:00)
     DELETE FROM public.position_shifts
     WHERE position_id = p_position_id
       AND shift_date = v_d
@@ -990,6 +1055,15 @@ BEGIN
     ELSE
       v_created := v_created + 1;
     END IF;
+
+    DELETE FROM public.position_shifts ps
+    WHERE ps.position_id = p_position_id
+      AND ps.shift_date > v_d
+      AND ps.shift_date <= p_to
+      AND ps.source = 'AUTO'
+      AND ps.start_at < v_end_at
+      AND ps.end_at > v_start_at
+      AND NOT public.is_rotation_shift_locked(p_position_id, ps.start_at, ps.end_at);
 
     INSERT INTO public.position_shifts (
       company_client_id,
@@ -1123,43 +1197,73 @@ DECLARE
   v_month_end_date date;
   v_month_start_ts timestamp without time zone;
   v_month_end_ts timestamp without time zone;
+  v_entity_id uuid;
   v_d date;
   v_ver public.position_rotation_versions%ROWTYPE;
   v_tp integer;
-  v_max_qty integer := 0;
-  v_theo_hours jsonb := '{}'::jsonb;
-  v_real_hours jsonb := '{}'::jsonb;
+  v_theo_asg jsonb := '{}'::jsonb;
+  v_theo_asg_shifts jsonb := '{}'::jsonb;
+  v_theo_asg_hol jsonb := '{}'::jsonb;
+  v_theo_vac jsonb := '{}'::jsonb;
+  v_theo_vac_shifts jsonb := '{}'::jsonb;
+  v_theo_vac_hol jsonb := '{}'::jsonb;
+  v_real_asg jsonb := '{}'::jsonb;
+  v_real_asg_hol jsonb := '{}'::jsonb;
+  v_plazas_seen integer[] := ARRAY[]::integer[];
   v_plaza_asg record;
   v_start_at timestamp without time zone;
   v_end_at timestamp without time zone;
   v_ov_start timestamp without time zone;
   v_ov_end timestamp without time zone;
   v_hrs numeric;
+  v_hol_hrs numeric;
   v_cur numeric;
-  v_p integer;
+  v_cnt integer;
   v_shift record;
+  v_hol_d date;
+  v_h_start timestamp without time zone;
+  v_h_end timestamp without time zone;
   v_plazas jsonb := '[]'::jsonb;
-  v_w_info record;
+  v_asg_row record;
+  v_p integer;
   v_th numeric;
+  v_th_hol numeric;
+  v_th_shifts integer;
   v_rh numeric;
+  v_rh_hol numeric;
+  v_key text;
+  v_holidays date[] := ARRAY[]::date[];
 BEGIN
   v_month_start_date := make_date(p_year, p_month, 1);
   v_month_end_date := (v_month_start_date + interval '1 month' - interval '1 day')::date;
   v_month_start_ts := v_month_start_date::timestamp;
   v_month_end_ts := (v_month_end_date + 1)::timestamp;
 
-  -- Sumar horas teóricas desde el último día del mes anterior hasta el último día del mes
+  SELECT organization_entity_id INTO v_entity_id
+  FROM public.organization_positions
+  WHERE id = p_position_id;
+
+  IF v_entity_id IS NOT NULL AND to_regclass('public.entity_annual_holidays') IS NOT NULL THEN
+    SELECT COALESCE(array_agg(h.holiday_date), ARRAY[]::date[])
+    INTO v_holidays
+    FROM public.entity_annual_holidays h
+    WHERE h.organization_entity_id = v_entity_id
+      AND h.holiday_date BETWEEN v_month_start_date AND v_month_end_date;
+  END IF;
+
+  -- Horas teóricas día a día (desde el último día del mes anterior).
+  -- Punto 4: get_rotation_version_on devuelve NULL antes del inicio de la rotación.
+  -- Punto 3: contabiliza por asignación y aparte los días VACANTES de cada plaza.
   v_d := v_month_start_date - 1;
   WHILE v_d <= v_month_end_date LOOP
     v_ver := public.get_rotation_version_on(p_position_id, v_d);
     IF v_ver.id IS NOT NULL THEN
-      IF v_ver.authorized_quantity > v_max_qty THEN
-        v_max_qty := v_ver.authorized_quantity;
-      END IF;
-
       v_tp := public.compute_theoretical_plaza(p_position_id, v_d);
       IF v_tp IS NOT NULL THEN
-        -- Buscar si la plaza está ocupada ese día o tiene alta programada en el mes
+        IF NOT (v_tp = ANY(v_plazas_seen)) THEN
+          v_plazas_seen := array_append(v_plazas_seen, v_tp);
+        END IF;
+
         SELECT wpa.id, wpa.worker_id, wpa.first_shift_date, wpa.first_shift_time, wpa.end_date
         INTO v_plaza_asg
         FROM public.worker_position_assignments wpa
@@ -1173,14 +1277,16 @@ BEGIN
 
         IF FOUND THEN
           SELECT rb.start_at, rb.end_at INTO v_start_at, v_end_at
-          FROM public.rotation_shift_bounds(
+          FROM public.rotation_shift_bounds_for_day(
+            p_position_id,
             v_d,
-            v_ver.shift_start_time,
-            v_ver.shift_end_time,
+            v_ver,
             CASE WHEN v_plaza_asg.first_shift_date = v_d THEN v_plaza_asg.first_shift_time ELSE NULL END
           ) rb;
+          v_key := v_plaza_asg.id::text;
         ELSIF EXISTS (
-          -- Plaza con trabajador que entra más tarde en este mes: 0h teóricas antes de su primer turno
+          -- Solo omitir si la plaza NUNCA tuvo ocupante antes (alta futura inicial, como P9).
+          -- Si hubo un ocupante previo que ya salió (ej. W1 hasta 09/01, W5 desde 16/01), es VACANTE.
           SELECT 1
           FROM public.worker_position_assignments wpa
           WHERE wpa.position_id = p_position_id
@@ -1189,13 +1295,22 @@ BEGIN
             AND wpa.first_shift_date > v_d
             AND wpa.first_shift_date <= v_month_end_date
             AND (wpa.end_date IS NULL OR wpa.end_date >= v_d)
+        ) AND NOT EXISTS (
+          SELECT 1
+          FROM public.worker_position_assignments wpa_prev
+          WHERE wpa_prev.position_id = p_position_id
+            AND wpa_prev.plaza_number = v_tp
+            AND wpa_prev.first_shift_date IS NOT NULL
+            AND wpa_prev.first_shift_date < v_d
+            AND wpa_prev.end_date < v_d
         ) THEN
           v_start_at := NULL;
           v_end_at := NULL;
+          v_key := NULL;
         ELSE
-          -- Plaza vacante: horas teóricas completas del mes
           SELECT rb.start_at, rb.end_at INTO v_start_at, v_end_at
-          FROM public.rotation_shift_bounds(v_d, v_ver.shift_start_time, v_ver.shift_end_time, NULL) rb;
+          FROM public.rotation_shift_bounds_for_day(p_position_id, v_d, v_ver, NULL) rb;
+          v_key := '__VACANT__:' || v_tp::text;
         END IF;
 
         IF v_start_at IS NOT NULL AND v_end_at IS NOT NULL THEN
@@ -1203,8 +1318,32 @@ BEGIN
           v_ov_end := LEAST(v_end_at, v_month_end_ts);
           IF v_ov_end > v_ov_start THEN
             v_hrs := extract(epoch FROM (v_ov_end - v_ov_start)) / 3600.0;
-            v_cur := COALESCE((v_theo_hours->>v_tp::text)::numeric, 0);
-            v_theo_hours := jsonb_set(v_theo_hours, ARRAY[v_tp::text], to_jsonb(round(v_cur + v_hrs, 2)));
+            v_hol_hrs := 0;
+            IF array_length(v_holidays, 1) IS NOT NULL THEN
+              FOREACH v_hol_d IN ARRAY v_holidays LOOP
+                v_h_start := GREATEST(v_ov_start, v_hol_d::timestamp);
+                v_h_end := LEAST(v_ov_end, (v_hol_d + 1)::timestamp);
+                IF v_h_end > v_h_start THEN
+                  v_hol_hrs := v_hol_hrs + extract(epoch FROM (v_h_end - v_h_start)) / 3600.0;
+                END IF;
+              END LOOP;
+            END IF;
+
+            IF v_key LIKE '__VACANT__:%' THEN
+              v_cur := COALESCE((v_theo_vac->>v_tp::text)::numeric, 0);
+              v_theo_vac := jsonb_set(v_theo_vac, ARRAY[v_tp::text], to_jsonb(round(v_cur + v_hrs, 2)));
+              v_cur := COALESCE((v_theo_vac_hol->>v_tp::text)::numeric, 0);
+              v_theo_vac_hol := jsonb_set(v_theo_vac_hol, ARRAY[v_tp::text], to_jsonb(round(v_cur + v_hol_hrs, 2)));
+              v_cnt := COALESCE((v_theo_vac_shifts->>v_tp::text)::integer, 0);
+              v_theo_vac_shifts := jsonb_set(v_theo_vac_shifts, ARRAY[v_tp::text], to_jsonb(v_cnt + 1));
+            ELSE
+              v_cur := COALESCE((v_theo_asg->>v_key)::numeric, 0);
+              v_theo_asg := jsonb_set(v_theo_asg, ARRAY[v_key], to_jsonb(round(v_cur + v_hrs, 2)));
+              v_cur := COALESCE((v_theo_asg_hol->>v_key)::numeric, 0);
+              v_theo_asg_hol := jsonb_set(v_theo_asg_hol, ARRAY[v_key], to_jsonb(round(v_cur + v_hol_hrs, 2)));
+              v_cnt := COALESCE((v_theo_asg_shifts->>v_key)::integer, 0);
+              v_theo_asg_shifts := jsonb_set(v_theo_asg_shifts, ARRAY[v_key], to_jsonb(v_cnt + 1));
+            END IF;
           END IF;
         END IF;
       END IF;
@@ -1212,7 +1351,7 @@ BEGIN
     v_d := v_d + 1;
   END LOOP;
 
-  -- Sumar horas reales de todos los turnos que se solapen con el mes
+  -- Sumar horas reales (y horas reales en feriado) de todos los turnos que caen en el mes
   FOR v_shift IN
     SELECT ps.assignment_id, ps.worker_id, ps.start_at, ps.end_at, wpa.plaza_number
     FROM public.position_shifts ps
@@ -1221,58 +1360,96 @@ BEGIN
       AND ps.start_at < v_month_end_ts
       AND ps.end_at > v_month_start_ts
   LOOP
+    IF v_shift.plaza_number IS NOT NULL AND NOT (v_shift.plaza_number = ANY(v_plazas_seen)) THEN
+      v_plazas_seen := array_append(v_plazas_seen, v_shift.plaza_number);
+    END IF;
+
     v_ov_start := GREATEST(v_shift.start_at, v_month_start_ts);
     v_ov_end := LEAST(v_shift.end_at, v_month_end_ts);
     IF v_ov_end > v_ov_start THEN
       v_hrs := extract(epoch FROM (v_ov_end - v_ov_start)) / 3600.0;
-      v_cur := COALESCE((v_real_hours->>v_shift.assignment_id::text)::numeric, 0);
-      v_real_hours := jsonb_set(v_real_hours, ARRAY[v_shift.assignment_id::text], to_jsonb(round(v_cur + v_hrs, 2)));
+      v_hol_hrs := 0;
+      IF array_length(v_holidays, 1) IS NOT NULL THEN
+        FOREACH v_hol_d IN ARRAY v_holidays LOOP
+          v_h_start := GREATEST(v_ov_start, v_hol_d::timestamp);
+          v_h_end := LEAST(v_ov_end, (v_hol_d + 1)::timestamp);
+          IF v_h_end > v_h_start THEN
+            v_hol_hrs := v_hol_hrs + extract(epoch FROM (v_h_end - v_h_start)) / 3600.0;
+          END IF;
+        END LOOP;
+      END IF;
+
+      v_key := v_shift.assignment_id::text;
+      v_cur := COALESCE((v_real_asg->>v_key)::numeric, 0);
+      v_real_asg := jsonb_set(v_real_asg, ARRAY[v_key], to_jsonb(round(v_cur + v_hrs, 2)));
+      v_cur := COALESCE((v_real_asg_hol->>v_key)::numeric, 0);
+      v_real_asg_hol := jsonb_set(v_real_asg_hol, ARRAY[v_key], to_jsonb(round(v_cur + v_hol_hrs, 2)));
     END IF;
   END LOOP;
 
-  -- Construir resumen por plaza (incluye vacantes)
-  FOR v_p IN 1..GREATEST(v_max_qty, 0) LOOP
-    SELECT wpa.id AS assignment_id,
-           wpa.worker_id,
-           concat_ws(' ', w.first_name, w.first_surname, w.second_surname) AS worker_name,
-           wpa.first_shift_date,
-           wpa.end_date
-    INTO v_w_info
-    FROM public.worker_position_assignments wpa
-    JOIN public.workers w ON w.id = wpa.worker_id
-    WHERE wpa.position_id = p_position_id
-      AND wpa.plaza_number = v_p
-      AND wpa.first_shift_date IS NOT NULL
-      AND wpa.first_shift_date <= v_month_end_date
-      AND (wpa.end_date IS NULL OR wpa.end_date >= v_month_start_date)
-    ORDER BY wpa.first_shift_date DESC
-    LIMIT 1;
+  -- Ordenar plazas ascendentemente; devolver una fila por asignación y una fila VACANTE si tuvo horas vacantes.
+  FOR v_p IN SELECT unnest(v_plazas_seen) AS p_num ORDER BY p_num ASC LOOP
+    FOR v_asg_row IN
+      SELECT wpa.id AS assignment_id,
+             wpa.worker_id,
+             concat_ws(' ', w.first_name, w.first_surname, w.second_surname) AS worker_name,
+             wpa.first_shift_date,
+             wpa.end_date
+      FROM public.worker_position_assignments wpa
+      JOIN public.workers w ON w.id = wpa.worker_id
+      WHERE wpa.position_id = p_position_id
+        AND wpa.plaza_number = v_p
+        AND (
+          (v_theo_asg ? wpa.id::text)
+          OR (v_real_asg ? wpa.id::text)
+          OR (
+            wpa.first_shift_date IS NOT NULL
+            AND wpa.first_shift_date <= v_month_end_date
+            AND (wpa.end_date IS NULL OR wpa.end_date >= v_month_start_date)
+          )
+        )
+      ORDER BY wpa.first_shift_date ASC NULLS LAST, wpa.id ASC
+    LOOP
+      v_key := v_asg_row.assignment_id::text;
+      v_th := round(COALESCE((v_theo_asg->>v_key)::numeric, 0), 2);
+      v_th_hol := round(COALESCE((v_theo_asg_hol->>v_key)::numeric, 0), 2);
+      v_th_shifts := COALESCE((v_theo_asg_shifts->>v_key)::integer, 0);
+      v_rh := round(COALESCE((v_real_asg->>v_key)::numeric, 0), 2);
+      v_rh_hol := round(COALESCE((v_real_asg_hol->>v_key)::numeric, 0), 2);
 
-    v_th := round(COALESCE((v_theo_hours->>v_p::text)::numeric, 0), 2);
-    IF FOUND THEN
-      v_rh := round(COALESCE((v_real_hours->>v_w_info.assignment_id::text)::numeric, 0), 2);
       v_plazas := v_plazas || jsonb_build_array(jsonb_build_object(
         'plaza_number', v_p,
-        'assignment_id', v_w_info.assignment_id,
-        'worker_id', v_w_info.worker_id,
-        'worker_name', v_w_info.worker_name,
+        'assignment_id', v_asg_row.assignment_id,
+        'worker_id', v_asg_row.worker_id,
+        'worker_name', v_asg_row.worker_name,
         'is_vacant', false,
+        'theoretical_shifts', v_th_shifts,
         'horas_teoricas', v_th,
+        'horas_teoricas_feriado', v_th_hol,
         'horas_reales', v_rh,
-        'exceso', round(GREATEST(0, v_rh - v_th), 2),
-        'diferencia', round(v_rh - v_th, 2)
+        'horas_reales_feriado', v_rh_hol,
+        'exceso', round(GREATEST(0, (v_rh - v_rh_hol) - (v_th - v_th_hol)), 2),
+        'diferencia', round((v_rh - v_rh_hol) - (v_th - v_th_hol), 2)
       ));
-    ELSE
+    END LOOP;
+
+    v_th := round(COALESCE((v_theo_vac->>v_p::text)::numeric, 0), 2);
+    v_th_hol := round(COALESCE((v_theo_vac_hol->>v_p::text)::numeric, 0), 2);
+    v_th_shifts := COALESCE((v_theo_vac_shifts->>v_p::text)::integer, 0);
+    IF v_th > 0 THEN
       v_plazas := v_plazas || jsonb_build_array(jsonb_build_object(
         'plaza_number', v_p,
         'assignment_id', NULL,
         'worker_id', NULL,
         'worker_name', NULL,
         'is_vacant', true,
+        'theoretical_shifts', v_th_shifts,
         'horas_teoricas', v_th,
+        'horas_teoricas_feriado', v_th_hol,
         'horas_reales', 0,
+        'horas_reales_feriado', 0,
         'exceso', 0,
-        'diferencia', round(-v_th, 2)
+        'diferencia', round(-(v_th - v_th_hol), 2)
       ));
     END IF;
   END LOOP;
@@ -1317,7 +1494,8 @@ BEGIN
     );
   END IF;
 
-  PERFORM public.recalculate_position_shifts_from(v_pos_id, v_from, 'rotation_version_change');
+  -- Punto 5: incluir el día anterior (v_from - 1) para ajustar la hora de fin del último turno del horario previo.
+  PERFORM public.recalculate_position_shifts_from(v_pos_id, v_from - 1, 'rotation_version_change');
   RETURN COALESCE(NEW, OLD);
 END;
 $function$;
@@ -1434,6 +1612,7 @@ CREATE OR REPLACE FUNCTION public.trg_recalc_shifts_on_vacation()
 AS $function$
 DECLARE
   v_worker_id uuid;
+  v_asg_id uuid;
   v_from date;
   v_pos record;
 BEGIN
@@ -1443,21 +1622,26 @@ BEGIN
 
   IF TG_OP = 'DELETE' THEN
     v_worker_id := OLD.worker_id;
+    v_asg_id := OLD.assignment_id;
     v_from := OLD.start_date - 1;
   ELSIF TG_OP = 'INSERT' THEN
     v_worker_id := NEW.worker_id;
+    v_asg_id := NEW.assignment_id;
     v_from := NEW.start_date - 1;
   ELSE
     v_worker_id := NEW.worker_id;
+    v_asg_id := COALESCE(NEW.assignment_id, OLD.assignment_id);
     v_from := LEAST(OLD.start_date, NEW.start_date) - 1;
   END IF;
 
+  -- Punto 6: solo afectar puestos ROTATIVO de esa asignación (o todos si la vacación no tiene assignment_id).
   FOR v_pos IN
     SELECT DISTINCT wpa.position_id
     FROM public.worker_position_assignments wpa
     JOIN public.organization_positions op ON op.id = wpa.position_id
     WHERE wpa.worker_id = v_worker_id
       AND COALESCE(op.schedule_mode, 'REGULAR') = 'ROTATIVO'
+      AND (v_asg_id IS NULL OR wpa.id = v_asg_id)
   LOOP
     PERFORM public.recalculate_position_shifts_from(
       v_pos.position_id,
@@ -1475,7 +1659,7 @@ GRANT EXECUTE ON FUNCTION public.trg_recalc_shifts_on_vacation() TO service_role
 
 DROP TRIGGER IF EXISTS trg_worker_vacations_recalc_shifts ON public.worker_vacations;
 CREATE TRIGGER trg_worker_vacations_recalc_shifts
-  AFTER INSERT OR UPDATE OF start_date, end_date, status, worker_id OR DELETE ON public.worker_vacations
+  AFTER INSERT OR UPDATE OF start_date, end_date, status, worker_id, assignment_id OR DELETE ON public.worker_vacations
   FOR EACH ROW
   EXECUTE FUNCTION public.trg_recalc_shifts_on_vacation();
 
@@ -1494,15 +1678,16 @@ BEGIN
     RETURN COALESCE(NEW, OLD);
   END IF;
 
+  -- Punto 2: los certificados no quitan la víspera, empiezan en start_date.
   IF TG_OP = 'DELETE' THEN
     v_worker_id := OLD.worker_id;
-    v_from := OLD.start_date - 1;
+    v_from := OLD.start_date;
   ELSIF TG_OP = 'INSERT' THEN
     v_worker_id := NEW.worker_id;
-    v_from := NEW.start_date - 1;
+    v_from := NEW.start_date;
   ELSE
     v_worker_id := NEW.worker_id;
-    v_from := LEAST(OLD.start_date, NEW.start_date) - 1;
+    v_from := LEAST(OLD.start_date, NEW.start_date);
   END IF;
 
   FOR v_pos IN
@@ -1643,13 +1828,14 @@ BEGIN
 
   v_status := CASE WHEN p_start_date <= v_today THEN 'TAKEN' ELSE 'SCHEDULED' END;
 
-  -- Capturar turnos previos en puestos ROTATIVO antes de insertar las vacaciones
+  -- Punto 6: capturar/recalcular solo puestos ROTATIVO del contrato afectado (o todos si v_assignment es NULL).
   FOR v_rot_pos IN
     SELECT DISTINCT op.id AS position_id, op.name AS position_name
     FROM public.worker_position_assignments wpa
     JOIN public.organization_positions op ON op.id = wpa.position_id
     WHERE wpa.worker_id = p_worker_id
       AND COALESCE(op.schedule_mode, 'REGULAR') = 'ROTATIVO'
+      AND (v_assignment IS NULL OR wpa.id = v_assignment)
   LOOP
     PERFORM public.recalculate_position_shifts_from(
       v_rot_pos.position_id,
@@ -1670,6 +1856,7 @@ BEGIN
   FROM public.position_shifts ps
   JOIN public.organization_positions op ON op.id = ps.position_id
   WHERE ps.worker_id = p_worker_id
+    AND (v_assignment IS NULL OR ps.assignment_id = v_assignment)
     AND COALESCE(op.schedule_mode, 'REGULAR') = 'ROTATIVO'
     AND ps.shift_date BETWEEN (p_start_date - 1) AND p_end_date;
 
@@ -1703,6 +1890,7 @@ BEGIN
     JOIN public.organization_positions op ON op.id = wpa.position_id
     WHERE wpa.worker_id = p_worker_id
       AND COALESCE(op.schedule_mode, 'REGULAR') = 'ROTATIVO'
+      AND (v_assignment IS NULL OR wpa.id = v_assignment)
   LOOP
     v_recalc_res := public.recalculate_position_shifts_from(
       v_rot_pos.position_id,
@@ -1852,7 +2040,11 @@ BEGIN
   v_d := v_month_start;
   WHILE v_d <= v_month_end LOOP
     v_ver := public.get_rotation_version_on(p_position_id, v_d);
-    v_tp := public.compute_theoretical_plaza(p_position_id, v_d);
+    IF v_ver.id IS NOT NULL THEN
+      v_tp := public.compute_theoretical_plaza(p_position_id, v_d);
+    ELSE
+      v_tp := NULL;
+    END IF;
 
     v_tp_worker_id := NULL;
     v_tp_worker_name := NULL;
@@ -2049,7 +2241,7 @@ BEGIN
   END IF;
 
   -- Avisos B5: ausente o trabajó el día anterior
-  IF public.is_worker_absent_for_shift(v_asg.worker_id, p_shift_date, v_cross) THEN
+  IF public.is_worker_absent_for_shift(v_asg.worker_id, p_shift_date, v_cross, v_asg.id) THEN
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object(
       'code', 'WORKER_ABSENT',
       'message', format('%s tiene vacaciones o certificado médico en esa fecha.', v_worker_name)
@@ -2181,14 +2373,14 @@ BEGIN
   v_cross_a := (v_a.end_at::date > v_a.start_at::date);
   v_cross_b := (v_b.end_at::date > v_b.start_at::date);
 
-  IF public.is_worker_absent_for_shift(v_b.worker_id, v_a.shift_date, v_cross_a) THEN
+  IF public.is_worker_absent_for_shift(v_b.worker_id, v_a.shift_date, v_cross_a, v_b.assignment_id) THEN
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object(
       'code', 'WORKER_ABSENT',
       'message', format('%s está ausente el %s.', v_name_b, to_char(v_a.shift_date, 'DD/MM/YYYY'))
     ));
   END IF;
 
-  IF public.is_worker_absent_for_shift(v_a.worker_id, v_b.shift_date, v_cross_b) THEN
+  IF public.is_worker_absent_for_shift(v_a.worker_id, v_b.shift_date, v_cross_b, v_a.assignment_id) THEN
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object(
       'code', 'WORKER_ABSENT',
       'message', format('%s está ausente el %s.', v_name_a, to_char(v_b.shift_date, 'DD/MM/YYYY'))

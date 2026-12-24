@@ -706,4 +706,5 @@ export interface PositionModeTransitionImpact {
   shift_end_time: string | null
   active_workers: PositionModeTransitionWorker[]
   draft_periods: PositionModeTransitionDraftPeriod[]
+  has_worked_shifts?: boolean
 }

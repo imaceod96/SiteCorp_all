@@ -28,6 +28,7 @@ export interface RotationAssignmentSpec {
 
 export interface RotationVacationSpec {
   worker_id: string
+  assignment_id?: string | null
   start_date: string // YYYY-MM-DD
   end_date: string // YYYY-MM-DD
   status?: string // 'CANCELLED' ignorado
@@ -64,8 +65,11 @@ export interface PlazaMonthSummary {
   worker_id: string | null
   worker_name: string | null
   is_vacant: boolean
+  theoretical_shifts?: number
   horas_teoricas: number
+  horas_teoricas_feriado?: number
   horas_reales: number
+  horas_reales_feriado?: number
   exceso: number
   diferencia: number
 }
@@ -229,6 +233,24 @@ export function computeShiftBounds(
 
 export function getRotationVersionOn(
   versions: RotationVersionSpec[],
+  dateIso: string,
+  earliestAnchor?: string | null
+): RotationVersionSpec | null {
+  if (versions.length === 0) return null
+  const sorted = [...versions].sort((a, b) => a.effective_from.localeCompare(b.effective_from))
+  const covering = sorted.filter(
+    (v) => v.effective_from <= dateIso && (!v.effective_to || v.effective_to >= dateIso)
+  )
+  if (covering.length > 0) return covering[covering.length - 1]
+  const first = sorted[0]
+  const anchor = earliestAnchor && earliestAnchor < first.effective_from ? earliestAnchor : first.effective_from
+  if (dateIso < anchor) return null
+  if (dateIso < first.effective_from) return first
+  return null
+}
+
+function getRotationVersionForPlazaCalc(
+  versions: RotationVersionSpec[],
   dateIso: string
 ): RotationVersionSpec | null {
   if (versions.length === 0) return null
@@ -242,11 +264,40 @@ export function getRotationVersionOn(
   return null
 }
 
+export function computeShiftBoundsForDay(
+  versions: RotationVersionSpec[],
+  shiftDate: string,
+  ver: RotationVersionSpec,
+  overrideStart?: string | null,
+  earliestAnchor?: string | null
+): { start_at: string; end_at: string; crosses_midnight: boolean } {
+  const base = computeShiftBounds(shiftDate, ver.shift_start_time, ver.shift_end_time, overrideStart)
+  const nextDay = addDaysIso(shiftDate, 1)
+  const nextVer = getRotationVersionOn(versions, nextDay, earliestAnchor)
+  if (nextVer && nextVer !== ver) {
+    const nextStart = formatTimestampFromDateTime(nextDay, nextVer.shift_start_time.slice(0, 5))
+    const oldNextStart = formatTimestampFromDateTime(nextDay, ver.shift_start_time.slice(0, 5))
+    const startMin = parseTimestampMinutes(base.start_at)
+    const endMin = parseTimestampMinutes(base.end_at)
+    const nextStartMin = parseTimestampMinutes(nextStart)
+    const isContinuous24h = timeToMinutes(ver.shift_end_time) === timeToMinutes(ver.shift_start_time)
+
+    if (isContinuous24h && base.end_at === oldNextStart) {
+      if (nextStartMin > startMin) {
+        return { ...base, end_at: nextStart }
+      }
+    } else if (endMin > nextStartMin && nextStartMin > startMin) {
+      return { ...base, end_at: nextStart }
+    }
+  }
+  return base
+}
+
 export function computeTheoreticalPlazaOn(
   versions: RotationVersionSpec[],
   dateIso: string
 ): number | null {
-  const v = getRotationVersionOn(versions, dateIso)
+  const v = getRotationVersionForPlazaCalc(versions, dateIso)
   if (!v) return null
   const offset = v.initial_plaza - 1 + diffDaysIso(dateIso, v.effective_from)
   return (((offset % v.authorized_quantity) + v.authorized_quantity) % v.authorized_quantity) + 1
@@ -257,18 +308,20 @@ export function isWorkerAbsentForShift(
   shiftDate: string,
   crossesMidnight: boolean,
   vacations: RotationVacationSpec[],
-  certs: RotationMedicalCertSpec[]
+  certs: RotationMedicalCertSpec[],
+  assignmentId?: string | null
 ): boolean {
   const pad = crossesMidnight ? 1 : 0
   for (const v of vacations) {
     if (v.worker_id !== workerId || v.status === "CANCELLED") continue
+    if (v.assignment_id && assignmentId && v.assignment_id !== assignmentId) continue
     const start = pad ? addDaysIso(v.start_date, -1) : v.start_date
     if (start <= shiftDate && shiftDate <= v.end_date) return true
   }
+  // Punto 2: los certificados médicos NO protegen la víspera y aplican a todos los puestos.
   for (const c of certs) {
     if (c.worker_id !== workerId) continue
-    const start = pad ? addDaysIso(c.start_date, -1) : c.start_date
-    if (start <= shiftDate && shiftDate < c.return_date) return true
+    if (c.start_date <= shiftDate && shiftDate < c.return_date) return true
   }
   return false
 }
@@ -355,7 +408,7 @@ export function simulatePositionRotation(params: {
   const baseEnd = addDaysIso(to, 1)
 
   for (let d = anchor; d <= baseEnd; d = addDaysIso(d, 1)) {
-    const v = getRotationVersionOn(versions, d)
+    const v = getRotationVersionOn(versions, d, anchor)
     if (!v) {
       baseByDate[d] = null
       lastBaseReal = null
@@ -408,7 +461,7 @@ export function simulatePositionRotation(params: {
   const startDay = anchor < from ? anchor : from
 
   for (let d = startDay; d <= to; d = addDaysIso(d, 1)) {
-    const v = getRotationVersionOn(versions, d)
+    const v = getRotationVersionOn(versions, d, anchor)
     if (!v) {
       lastReal = null
       continue
@@ -420,7 +473,14 @@ export function simulatePositionRotation(params: {
     let keptManual = false
     for (const ms of manualToday) {
       const asg = assignments.find((a) => a.id === ms.assignment_id)
-      const absent = isWorkerAbsentForShift(ms.worker_id, d, cross, vacations, medicalCertificates)
+      const absent = isWorkerAbsentForShift(
+        ms.worker_id,
+        d,
+        cross,
+        vacations,
+        medicalCertificates,
+        ms.assignment_id
+      )
       const inactive = !asg || (asg.end_date && asg.end_date < d)
       if (!ms.locked && (absent || inactive)) {
         revertedManual.push({
@@ -457,7 +517,7 @@ export function simulatePositionRotation(params: {
 
     const act = activeOn(d)
     const present = act.filter(
-      (a) => !isWorkerAbsentForShift(a.worker_id, d, cross, vacations, medicalCertificates)
+      (a) => !isWorkerAbsentForShift(a.worker_id, d, cross, vacations, medicalCertificates, a.id)
     )
     const avail = present.filter((a) => a.id !== lastReal)
     const availIds = avail.map((a) => a.id)
@@ -498,7 +558,7 @@ export function simulatePositionRotation(params: {
 
     const chosenAsg = act.find((a) => a.id === chosenId)!
     const override = chosenAsg.first_shift_date === d ? chosenAsg.first_shift_time : null
-    const bounds = computeShiftBounds(d, v.shift_start_time, v.shift_end_time, override)
+    const bounds = computeShiftBoundsForDay(versions, d, v, override, anchor)
 
     if (d >= from) {
       shifts.push({
@@ -520,7 +580,8 @@ export function simulatePositionRotation(params: {
 }
 
 /**
- * Conteo de horas exacto del mes (B6), espejo de `public.compute_position_month_hours`.
+ * Conteo de horas exacto del mes (B6 + Puntos 3, 4, 5 + feriados Fase C),
+ * espejo de `public.compute_position_month_hours`.
  */
 export function computePositionMonthHours(params: {
   versions: RotationVersionSpec[]
@@ -528,91 +589,177 @@ export function computePositionMonthHours(params: {
   shifts: GeneratedShiftRow[]
   year: number
   month: number
+  holidays?: string[]
 }): PlazaMonthSummary[] {
-  const { versions, assignments, shifts, year, month } = params
+  const { versions, assignments, shifts, year, month, holidays = [] } = params
   const { firstDay, lastDay, startMin, endMin } = monthBoundsIso(year, month)
 
-  const theoByPlaza = new Map<number, number>()
-  const realByAssignment = new Map<string, number>()
-  let maxQty = 0
+  const allAnchors = [
+    ...versions.map((v) => v.effective_from),
+    ...assignments.map((a) => a.first_shift_date),
+  ].sort()
+  const earliestAnchor = allAnchors[0] ?? null
+
+  const holidaySet = holidays.filter((h) => h >= firstDay && h <= lastDay)
+
+  const holidayHoursInOverlap = (startAt: string, endAt: string): number => {
+    const ovStartMin = Math.max(parseTimestampMinutes(startAt), startMin)
+    const ovEndMin = Math.min(parseTimestampMinutes(endAt), endMin)
+    if (ovEndMin <= ovStartMin) return 0
+    let total = 0
+    for (const h of holidaySet) {
+      const hStartMin = parseTimestampMinutes(`${h}T00:00`)
+      const hEndMin = parseTimestampMinutes(`${addDaysIso(h, 1)}T00:00`)
+      const hs = Math.max(ovStartMin, hStartMin)
+      const he = Math.min(ovEndMin, hEndMin)
+      if (he > hs) total += (he - hs) / 60
+    }
+    return round2(total)
+  }
+
+  const theoByAsg = new Map<string, number>()
+  const theoHolByAsg = new Map<string, number>()
+  const theoShiftsByAsg = new Map<string, number>()
+
+  const theoVacByPlaza = new Map<number, number>()
+  const theoVacHolByPlaza = new Map<number, number>()
+  const theoVacShiftsByPlaza = new Map<number, number>()
+
+  const realByAsg = new Map<string, number>()
+  const realHolByAsg = new Map<string, number>()
+  const plazasSeen = new Set<number>()
 
   for (let d = addDaysIso(firstDay, -1); d <= lastDay; d = addDaysIso(d, 1)) {
-    const v = getRotationVersionOn(versions, d)
+    const v = getRotationVersionOn(versions, d, earliestAnchor)
     if (!v) continue
-    if (v.authorized_quantity > maxQty) maxQty = v.authorized_quantity
     const tp = computeTheoreticalPlazaOn(versions, d)
     if (tp === null) continue
+    plazasSeen.add(tp)
 
-    const activeAsg = assignments.find(
-      (a) =>
-        a.plaza_number === tp &&
-        a.first_shift_date <= d &&
-        (!a.end_date || a.end_date >= d)
-    )
-    const futureStarter =
-      !activeAsg &&
-      assignments.some(
+    const activeAsg = assignments
+      .filter(
+        (a) =>
+          a.plaza_number === tp &&
+          a.first_shift_date <= d &&
+          (!a.end_date || a.end_date >= d)
+      )
+      .sort((a, b) => b.first_shift_date.localeCompare(a.first_shift_date))[0]
+
+    let bounds: { start_at: string; end_at: string } | null = null
+    let targetAsgId: string | null = null
+
+    if (activeAsg) {
+      const override = activeAsg.first_shift_date === d ? activeAsg.first_shift_time : null
+      bounds = computeShiftBoundsForDay(versions, d, v, override, earliestAnchor)
+      targetAsgId = activeAsg.id
+    } else {
+      const hasFutureStarter = assignments.some(
         (a) =>
           a.plaza_number === tp &&
           a.first_shift_date > d &&
           a.first_shift_date <= lastDay &&
           (!a.end_date || a.end_date >= d)
       )
+      const hasPriorOccupant = assignments.some(
+        (a) =>
+          a.plaza_number === tp &&
+          a.first_shift_date < d &&
+          a.end_date != null &&
+          a.end_date < d
+      )
+      if (hasFutureStarter && !hasPriorOccupant) {
+        bounds = null
+      } else {
+        bounds = computeShiftBoundsForDay(versions, d, v, null, earliestAnchor)
+      }
+    }
 
-    if (futureStarter) continue
-
-    const override =
-      activeAsg && activeAsg.first_shift_date === d ? activeAsg.first_shift_time : null
-    const bounds = computeShiftBounds(d, v.shift_start_time, v.shift_end_time, override)
-    const hrs = overlapHoursInRange(bounds.start_at, bounds.end_at, startMin, endMin)
-    if (hrs > 0) {
-      theoByPlaza.set(tp, round2((theoByPlaza.get(tp) ?? 0) + hrs))
+    if (bounds) {
+      const hrs = overlapHoursInRange(bounds.start_at, bounds.end_at, startMin, endMin)
+      if (hrs > 0) {
+        const holHrs = holidayHoursInOverlap(bounds.start_at, bounds.end_at)
+        if (targetAsgId) {
+          theoByAsg.set(targetAsgId, round2((theoByAsg.get(targetAsgId) ?? 0) + hrs))
+          theoHolByAsg.set(targetAsgId, round2((theoHolByAsg.get(targetAsgId) ?? 0) + holHrs))
+          theoShiftsByAsg.set(targetAsgId, (theoShiftsByAsg.get(targetAsgId) ?? 0) + 1)
+        } else {
+          theoVacByPlaza.set(tp, round2((theoVacByPlaza.get(tp) ?? 0) + hrs))
+          theoVacHolByPlaza.set(tp, round2((theoVacHolByPlaza.get(tp) ?? 0) + holHrs))
+          theoVacShiftsByPlaza.set(tp, (theoVacShiftsByPlaza.get(tp) ?? 0) + 1)
+        }
+      }
     }
   }
 
   for (const s of shifts) {
     const hrs = overlapHoursInRange(s.start_at, s.end_at, startMin, endMin)
     if (hrs > 0) {
-      realByAssignment.set(s.assignment_id, round2((realByAssignment.get(s.assignment_id) ?? 0) + hrs))
+      const asg = assignments.find((a) => a.id === s.assignment_id)
+      const pNum = asg?.plaza_number ?? s.plaza_number
+      if (pNum) plazasSeen.add(pNum)
+      const holHrs = holidayHoursInOverlap(s.start_at, s.end_at)
+      realByAsg.set(s.assignment_id, round2((realByAsg.get(s.assignment_id) ?? 0) + hrs))
+      realHolByAsg.set(s.assignment_id, round2((realHolByAsg.get(s.assignment_id) ?? 0) + holHrs))
     }
   }
 
   const result: PlazaMonthSummary[] = []
-  for (let p = 1; p <= maxQty; p++) {
-    const asg = assignments
+  const sortedPlazas = [...plazasSeen].sort((a, b) => a - b)
+
+  for (const p of sortedPlazas) {
+    const plazaAsgs = assignments
       .filter(
         (a) =>
           a.plaza_number === p &&
-          a.first_shift_date <= lastDay &&
-          (!a.end_date || a.end_date >= firstDay)
+          (theoByAsg.has(a.id) ||
+            realByAsg.has(a.id) ||
+            (a.first_shift_date <= lastDay && (!a.end_date || a.end_date >= firstDay)))
       )
-      .sort((a, b) => b.first_shift_date.localeCompare(a.first_shift_date))[0]
+      .sort(
+        (a, b) =>
+          a.first_shift_date.localeCompare(b.first_shift_date) || a.id.localeCompare(b.id)
+      )
 
-    const th = round2(theoByPlaza.get(p) ?? 0)
-    if (asg) {
-      const rh = round2(realByAssignment.get(asg.id) ?? 0)
+    for (const asg of plazaAsgs) {
+      const th = round2(theoByAsg.get(asg.id) ?? 0)
+      const thHol = round2(theoHolByAsg.get(asg.id) ?? 0)
+      const thShifts = theoShiftsByAsg.get(asg.id) ?? 0
+      const rh = round2(realByAsg.get(asg.id) ?? 0)
+      const rhHol = round2(realHolByAsg.get(asg.id) ?? 0)
+      const diff = round2((rh - rhHol) - (th - thHol))
       result.push({
         plaza_number: p,
         assignment_id: asg.id,
         worker_id: asg.worker_id,
         worker_name: asg.worker_name ?? null,
         is_vacant: false,
+        theoretical_shifts: thShifts,
         horas_teoricas: th,
+        horas_teoricas_feriado: thHol,
         horas_reales: rh,
-        exceso: round2(Math.max(0, rh - th)),
-        diferencia: round2(rh - th),
+        horas_reales_feriado: rhHol,
+        exceso: round2(Math.max(0, diff)),
+        diferencia: diff,
       })
-    } else {
+    }
+
+    const vacTh = round2(theoVacByPlaza.get(p) ?? 0)
+    const vacThHol = round2(theoVacHolByPlaza.get(p) ?? 0)
+    const vacThShifts = theoVacShiftsByPlaza.get(p) ?? 0
+    if (vacTh > 0) {
       result.push({
         plaza_number: p,
         assignment_id: null,
         worker_id: null,
         worker_name: null,
         is_vacant: true,
-        horas_teoricas: th,
+        theoretical_shifts: vacThShifts,
+        horas_teoricas: vacTh,
+        horas_teoricas_feriado: vacThHol,
         horas_reales: 0,
+        horas_reales_feriado: 0,
         exceso: 0,
-        diferencia: round2(-th),
+        diferencia: round2(-(vacTh - vacThHol)),
       })
     }
   }

@@ -887,7 +887,12 @@ function isReadOnlyRpc(rpcName: string): boolean {
  * RPCs que ya registran su evento en `public.audit_events` dentro de PostgreSQL al
  * finalizar con éxito: evitamos duplicarlo en el cliente, manteniendo el registro de errores.
  */
-const SERVER_AUDITED_ON_SUCCESS_RPCS = new Set<string>(["update_assignment_first_shift"])
+const SERVER_AUDITED_ON_SUCCESS_RPCS = new Set<string>([
+  "update_assignment_first_shift",
+  "assign_position_shift_manual",
+  "swap_position_shifts",
+  "revert_position_shift_to_auto",
+])
 
 const TABLE_TO_MODULE: Record<string, { module: string; label: string }> = {
   // Entidades y planes

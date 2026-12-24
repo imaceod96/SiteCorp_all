@@ -150,7 +150,9 @@ DROP FUNCTION IF EXISTS public.compute_position_month_hours(uuid, integer, integ
 DROP FUNCTION IF EXISTS public.recalculate_position_shifts_from(uuid, date, text, date);
 DROP FUNCTION IF EXISTS public.generate_position_shifts(uuid, date, date, text);
 DROP FUNCTION IF EXISTS public.compute_rotation_horizon(uuid, date);
+DROP FUNCTION IF EXISTS public.is_worker_absent_for_shift(uuid, date, boolean, uuid);
 DROP FUNCTION IF EXISTS public.is_worker_absent_for_shift(uuid, date, boolean);
+DROP FUNCTION IF EXISTS public.rotation_shift_bounds_for_day(uuid, date, public.position_rotation_versions, time without time zone);
 DROP FUNCTION IF EXISTS public.rotation_shift_bounds(date, time without time zone, time without time zone, time without time zone);
 DROP FUNCTION IF EXISTS public.get_rotation_version_on(uuid, date);
 DROP FUNCTION IF EXISTS public.write_rotation_audit_event(uuid, uuid, text, text, text, jsonb, jsonb);

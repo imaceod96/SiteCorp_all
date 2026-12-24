@@ -793,6 +793,7 @@ DECLARE
   v_today date := public.cuba_current_date();
   v_workers jsonb := '[]'::jsonb;
   v_drafts jsonb := '[]'::jsonb;
+  v_has_worked_shifts boolean := false;
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'No autenticado';
@@ -850,6 +851,15 @@ BEGIN
       AND p.status = 'BORRADOR';
   END IF;
 
+  IF to_regclass('public.position_shifts') IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.position_shifts ps
+      WHERE ps.position_id = p_position_id
+        AND ps.start_at < v_today::timestamp
+    ) INTO v_has_worked_shifts;
+  END IF;
+
   RETURN jsonb_build_object(
     'position_id', v_pos.id,
     'current_mode', COALESCE(v_pos.schedule_mode, 'REGULAR'),
@@ -857,7 +867,8 @@ BEGIN
     'shift_start_time', CASE WHEN v_pos.shift_start_time IS NOT NULL THEN to_char(v_pos.shift_start_time, 'HH24:MI') ELSE NULL END,
     'shift_end_time', CASE WHEN v_pos.shift_end_time IS NOT NULL THEN to_char(v_pos.shift_end_time, 'HH24:MI') ELSE NULL END,
     'active_workers', v_workers,
-    'draft_periods', v_drafts
+    'draft_periods', v_drafts,
+    'has_worked_shifts', v_has_worked_shifts
   );
 END;
 $function$;
@@ -1068,6 +1079,17 @@ BEGIN
     END IF;
 
     IF v_old_mode <> v_mode THEN
+      IF v_old_mode = 'ROTATIVO' AND v_mode = 'REGULAR' AND to_regclass('public.position_shifts') IS NOT NULL THEN
+        IF EXISTS (
+          SELECT 1
+          FROM public.position_shifts ps
+          WHERE ps.position_id = p_position_id
+            AND ps.start_at < v_today::timestamp
+        ) THEN
+          RAISE EXCEPTION 'Este puesto ya tiene turnos trabajados. Crea un puesto regular y pasa a los trabajadores con Cambiar de puesto';
+        END IF;
+      END IF;
+
       SELECT COUNT(*) INTO v_active_count
       FROM public.worker_position_assignments a
       JOIN public.workers w ON w.id = a.worker_id

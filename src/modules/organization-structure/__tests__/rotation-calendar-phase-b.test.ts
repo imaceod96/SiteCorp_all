@@ -288,6 +288,141 @@ describe("Fase B — Calendarios de turnos rotativos (P2, P3, P5, P6, P7, P8, P9
     expect(sim.revertedManual[0].shift_date).toBe("2027-01-12")
     expect(sim.shifts.find((s) => s.shift_date === "2027-01-12")?.worker_id).not.toBe("w-1")
   })
+
+  it("Punto 2: certificado médico desde 10/01 NO protege la víspera 09/01 (se queda con W1)", () => {
+    const versions = mkVersion("07:00", "07:00", 4)
+    const assignments = mkWorkers(4)
+    const sim = simulatePositionRotation({
+      versions,
+      assignments,
+      from: "2026-12-31",
+      to: "2027-01-31",
+      medicalCertificates: [{ worker_id: "w-1", start_date: "2027-01-10", return_date: "2027-01-21" }],
+    })
+    // En 4/4 con W1=31/12, 04/01, 08/01, 12/01... probar también 09/01 cuando W1 trabaja ese día
+    const certJan9 = simulatePositionRotation({
+      versions,
+      assignments,
+      from: "2026-12-31",
+      to: "2027-01-31",
+      medicalCertificates: [{ worker_id: "w-2", start_date: "2027-01-10", return_date: "2027-01-21" }],
+    })
+    // W2 trabaja 01/01, 05/01, 09/01 -> el 09/01 debe seguir siendo W2 (sin protección de víspera)
+    expect(certJan9.shifts.find((s) => s.shift_date === "2027-01-09")?.worker_id).toBe("w-2")
+    expect(sim.shifts.find((s) => s.shift_date === "2027-01-12")?.worker_id).not.toBe("w-1")
+  })
+
+  it("Punto 3: baja de W1 el 09/01 y alta de W5 el 16/01 en plaza 1 genera fila VACANTE por el hueco", () => {
+    const versions = mkVersion("07:00", "07:00", 4)
+    const assignments: RotationAssignmentSpec[] = [
+      {
+        id: "asg-1",
+        worker_id: "w-1",
+        worker_name: "Trabajador 1",
+        plaza_number: 1,
+        first_shift_date: "2026-12-31",
+        end_date: "2027-01-09",
+      },
+      {
+        id: "asg-5",
+        worker_id: "w-5",
+        worker_name: "Trabajador 5",
+        plaza_number: 1,
+        first_shift_date: "2027-01-16",
+        end_date: null,
+      },
+      {
+        id: "asg-2",
+        worker_id: "w-2",
+        worker_name: "Trabajador 2",
+        plaza_number: 2,
+        first_shift_date: "2027-01-01",
+        end_date: null,
+      },
+      {
+        id: "asg-3",
+        worker_id: "w-3",
+        worker_name: "Trabajador 3",
+        plaza_number: 3,
+        first_shift_date: "2027-01-02",
+        end_date: null,
+      },
+      {
+        id: "asg-4",
+        worker_id: "w-4",
+        worker_name: "Trabajador 4",
+        plaza_number: 4,
+        first_shift_date: "2027-01-03",
+        end_date: null,
+      },
+    ]
+    const sim = simulatePositionRotation({ versions, assignments, from: "2026-12-31", to: "2027-01-31" })
+    const jan = computePositionMonthHours({ versions, assignments, shifts: sim.shifts, year: 2027, month: 1 })
+    expect(
+      jan.map((r) => [r.plaza_number, r.is_vacant ? "VACANTE" : r.worker_id, r.horas_teoricas, r.horas_reales, r.exceso])
+    ).toEqual([
+      [1, "w-1", 55, 55, 0],
+      [1, "w-5", 96, 96, 0],
+      [1, "VACANTE", 24, 0, 0],
+      [2, "w-2", 192, 216, 24],
+      [3, "w-3", 192, 192, 0],
+      [4, "w-4", 185, 185, 0],
+    ])
+  })
+
+  it("Punto 4: diciembre 2026 antes del inicio (31/12) solo contabiliza 17 h en plaza 1", () => {
+    const versions = mkVersion("07:00", "07:00", 4)
+    const assignments = mkWorkers(4)
+    const sim = simulatePositionRotation({ versions, assignments, from: "2026-12-01", to: "2026-12-31" })
+    expect(sim.shifts).toHaveLength(1)
+    expect(sim.shifts[0].shift_date).toBe("2026-12-31")
+    const dec = computePositionMonthHours({ versions, assignments, shifts: sim.shifts, year: 2026, month: 12 })
+    expect(dec.map((r) => [r.plaza_number, r.horas_teoricas, r.horas_reales])).toEqual([[1, 17, 17]])
+  })
+
+  it("Punto 5: transición de horario el 15/01 ajusta turno continuo 24h sin solapar ni alargar huecos", () => {
+    const assignments = mkWorkers(4)
+
+    // 07:00-07:00 -> 06:00-06:00
+    const vEarly: RotationVersionSpec[] = [
+      { effective_from: "2026-12-31", effective_to: "2027-01-14", authorized_quantity: 4, shift_start_time: "07:00", shift_end_time: "07:00", initial_plaza: 1 },
+      { effective_from: "2027-01-15", effective_to: null, authorized_quantity: 4, shift_start_time: "06:00", shift_end_time: "06:00", initial_plaza: 4 },
+    ]
+    const sEarly = simulatePositionRotation({ versions: vEarly, assignments, from: "2026-12-31", to: "2027-01-16" })
+    expect(sEarly.shifts.find((s) => s.shift_date === "2027-01-14")?.end_at).toBe("2027-01-15T06:00")
+    expect(sEarly.shifts.find((s) => s.shift_date === "2027-01-15")?.start_at).toBe("2027-01-15T06:00")
+
+    // 07:00-07:00 -> 08:00-08:00
+    const vLate: RotationVersionSpec[] = [
+      { effective_from: "2026-12-31", effective_to: "2027-01-14", authorized_quantity: 4, shift_start_time: "07:00", shift_end_time: "07:00", initial_plaza: 1 },
+      { effective_from: "2027-01-15", effective_to: null, authorized_quantity: 4, shift_start_time: "08:00", shift_end_time: "08:00", initial_plaza: 4 },
+    ]
+    const sLate = simulatePositionRotation({ versions: vLate, assignments, from: "2026-12-31", to: "2027-01-16" })
+    expect(sLate.shifts.find((s) => s.shift_date === "2027-01-14")?.end_at).toBe("2027-01-15T08:00")
+    expect(sLate.shifts.find((s) => s.shift_date === "2027-01-15")?.start_at).toBe("2027-01-15T08:00")
+
+    // 19:00-07:00 -> 08:00-08:00 (con hueco previo): no alargar
+    const vGap: RotationVersionSpec[] = [
+      { effective_from: "2026-12-31", effective_to: "2027-01-14", authorized_quantity: 4, shift_start_time: "19:00", shift_end_time: "07:00", initial_plaza: 1 },
+      { effective_from: "2027-01-15", effective_to: null, authorized_quantity: 4, shift_start_time: "08:00", shift_end_time: "08:00", initial_plaza: 4 },
+    ]
+    const sGap = simulatePositionRotation({ versions: vGap, assignments, from: "2026-12-31", to: "2027-01-16" })
+    expect(sGap.shifts.find((s) => s.shift_date === "2027-01-14")?.end_at).toBe("2027-01-15T07:00")
+    expect(sGap.shifts.find((s) => s.shift_date === "2027-01-15")?.start_at).toBe("2027-01-15T08:00")
+  })
+
+  it("Punto 6: vacaciones por asignación en pluriempleo solo afectan al puesto elegido", () => {
+    const versions = mkVersion("07:00", "07:00", 4)
+    const asgPosA = mkWorkers(4)
+    const asgPosB = mkWorkers(4).map((a) => ({ ...a, id: `posb-${a.id}` }))
+    const vacOnlyPosA = [
+      { worker_id: "w-1", assignment_id: "asg-1", start_date: "2027-01-11", end_date: "2027-01-20", status: "SCHEDULED" },
+    ]
+    const simA = simulatePositionRotation({ versions, assignments: asgPosA, from: "2026-12-31", to: "2027-01-31", vacations: vacOnlyPosA })
+    const simB = simulatePositionRotation({ versions, assignments: asgPosB, from: "2026-12-31", to: "2027-01-31", vacations: vacOnlyPosA })
+    expect(simA.shifts.filter((s) => s.worker_id === "w-1" && s.shift_date >= "2027-01-11" && s.shift_date <= "2027-01-20")).toHaveLength(0)
+    expect(simB.shifts.filter((s) => s.worker_id === "w-1" && s.shift_date >= "2027-01-11" && s.shift_date <= "2027-01-20").length).toBeGreaterThan(0)
+  })
 })
 
 describe("Fase B — Contrato SQL de 20261225000001_rotation_shift_calendars", () => {
@@ -360,5 +495,26 @@ describe("Fase B — Contrato SQL de 20261225000001_rotation_shift_calendars", (
     expect(supaMig).toContain("public.can_access_entity(v_pos.organization_entity_id, 'staffing.manage')")
     expect(supaMig).toContain("'rotation_impact', v_rotation_impact")
     expect(supaMig).not.toContain("SELECT true;")
+  })
+
+  it("Punto 1 y 7: bloqueo de ROTATIVO->REGULAR con turnos trabajados y RPCs auditadas en servidor", () => {
+    const phaseA = readFileSync(
+      resolve("supabase/migrations/20261224000001_position_schedule_modes_v2.sql"),
+      "utf8"
+    )
+    expect(phaseA).toContain("Este puesto ya tiene turnos trabajados. Crea un puesto regular y pasa a los trabajadores con Cambiar de puesto")
+    expect(phaseA).toContain("'has_worked_shifts'")
+    expect(supaMig).toContain("CREATE OR REPLACE FUNCTION public.rotation_shift_bounds_for_day(")
+    expect(supaRb).toContain("DROP FUNCTION IF EXISTS public.rotation_shift_bounds_for_day(")
+    expect(supaRb).toContain("DROP FUNCTION IF EXISTS public.is_worker_absent_for_shift(uuid, date, boolean, uuid);")
+
+    const auditRepo = readFileSync(
+      resolve("src/modules/audit-history/infrastructure/audit-history.repository.ts"),
+      "utf8"
+    )
+    expect(auditRepo).toContain('"update_assignment_first_shift"')
+    expect(auditRepo).toContain('"assign_position_shift_manual"')
+    expect(auditRepo).toContain('"swap_position_shifts"')
+    expect(auditRepo).toContain('"revert_position_shift_to_auto"')
   })
 })

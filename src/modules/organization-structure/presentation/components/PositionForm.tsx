@@ -587,6 +587,16 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       // A8: si cambia la modalidad de un puesto existente, comprobar impacto en trabajadores activos
       if (isEditing && scheduleMode !== originalMode) {
         const impact = await fetchPositionModeTransitionImpact(editingPosition!.id)
+        if (originalMode === "ROTATIVO" && scheduleMode === "REGULAR" && impact.has_worked_shifts) {
+          setFormError(
+            "Este puesto ya tiene turnos trabajados. Crea un puesto regular y pasa a los trabajadores con Cambiar de puesto."
+          )
+          setSubmitting(false)
+          requestAnimationFrame(() => {
+            errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+          })
+          return
+        }
         if (impact.active_workers.length > 0) {
           pendingPayloadRef.current = validatedPayload
           setTransitionImpact(impact)
