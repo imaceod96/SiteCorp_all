@@ -10,6 +10,7 @@ import {
   selectPrenominaPeriodTotals,
   selectPrenominaPeriods,
   selectPrenominaRotationSeats,
+  selectRotationExportContext,
 } from "../infrastructure/payroll-preparation.repository"
 import { claConfigFromEntry } from "../domain/rules"
 import type {
@@ -21,6 +22,8 @@ import type {
   PrenominaRotationSeat,
   PrenominaStatus,
   PrenominaWorkerEntry,
+  RotationExportDayRow,
+  RotationExportPositionMeta,
 } from "../domain/entities"
 
 /**
@@ -94,4 +97,16 @@ export const fetchEntityHasRotativoPositions = (entityId: string): Promise<boole
 export const fetchAssignmentScheduleModes = (
   assignmentIds: string[]
 ): Promise<Record<string, "REGULAR" | "ROTATIVO">> => selectAssignmentScheduleModes(assignmentIds)
+
+/** Metadatos de puestos ROTATIVO y calendario diario («Rotación») para el Excel de Fase E. */
+export const fetchRotationExportContext = (
+  entityId: string,
+  year: number,
+  month: number,
+  positionIds: string[],
+  holidayDates: string[]
+): Promise<{
+  positions: RotationExportPositionMeta[]
+  days: RotationExportDayRow[]
+}> => selectRotationExportContext(entityId, year, month, positionIds, holidayDates)
 

@@ -77,6 +77,7 @@ import {
   fetchPrenominaPeriodTotals,
   fetchPrenominaPeriods,
   fetchPrenominaRotationSeats,
+  fetchRotationExportContext,
   formatDateDMY,
   formatHours,
   formatMissingHolidayPrenominaWarning,
@@ -689,6 +690,28 @@ const EntityPrenomina = () => {
     setBusy(true)
     setError(null)
     try {
+      let rotationExport:
+        | {
+            positions: Awaited<ReturnType<typeof fetchRotationExportContext>>["positions"]
+            days: Awaited<ReturnType<typeof fetchRotationExportContext>>["days"]
+          }
+        | undefined
+      if (period.period_type === "ROTATION" && entityId) {
+        const positionIds = Array.from(new Set(rotationSeats.map((s) => s.position_id)))
+        const holidayDates = getHolidaysInMonth(
+          holidaysByYear[period.period_year] || [],
+          period.period_year,
+          period.period_month
+        ).map((h) => h.holiday_date)
+        rotationExport = await fetchRotationExportContext(
+          entityId,
+          period.period_year,
+          period.period_month,
+          positionIds,
+          holidayDates
+        )
+      }
+
       const blob = await buildPrenominaWorkbookBlob(entries, nightsByEntry, {
         entityName,
         year: period.period_year,
@@ -698,10 +721,23 @@ const EntityPrenomina = () => {
         periodType: period.period_type,
         periodName: period.name,
         holidaysByEntry: holidayEntriesByWorker,
+        ...(period.period_type === "ROTATION"
+          ? {
+              rotationSeats,
+              rotationPositions: rotationExport?.positions || [],
+              rotationDays: rotationExport?.days || [],
+            }
+          : {}),
       })
       savePrenominaExcelBlob(
         blob,
-        buildPrenominaFileName(entityName, period.period_year, period.period_month, period.name)
+        buildPrenominaFileName(
+          entityName,
+          period.period_year,
+          period.period_month,
+          period.name,
+          period.period_type
+        )
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo generar el Excel")
@@ -1261,11 +1297,9 @@ const EntityPrenomina = () => {
                     <Unlock className="mr-2 h-4 w-4" /> Reabrir
                   </SiteCorpButton>
                 )}
-                {!isRotationPeriod && (
-                  <SiteCorpButton onClick={handleExport} disabled={busy}>
-                    <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar Excel
-                  </SiteCorpButton>
-                )}
+                <SiteCorpButton onClick={handleExport} disabled={busy}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar Excel
+                </SiteCorpButton>
                 {canDeletePeriod && (
                   <SiteCorpButton
                     variant="destructive"

@@ -101,6 +101,8 @@ export type {
   PrenominaExportMeta,
   PrenominaNightInput,
   PrenominaClaInput,
+  RotationExportPositionMeta,
+  RotationExportDayRow,
 } from "./domain/entities"
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,7 @@ export {
   fetchPrenominaRotationSeats,
   fetchEntityHasRotativoPositions,
   fetchAssignmentScheduleModes,
+  fetchRotationExportContext,
 } from "./application/payroll-preparation.queries"
 
 export {
@@ -147,6 +150,8 @@ export {
 export {
   PRENOMINA_EXPORT_HEADERS,
   HOLIDAY_PRENOMINA_EXPORT_HEADERS,
+  ROTATION_PRENOMINA_EXPORT_HEADERS,
+  ROTATION_SHEET_HEADERS,
   buildPrenominaFileName,
   buildPrenominaWorkbookBlob,
   savePrenominaExcelBlob,

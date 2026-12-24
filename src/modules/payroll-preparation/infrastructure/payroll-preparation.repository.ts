@@ -19,6 +19,8 @@ import type {
   PrenominaPeriodType,
   PrenominaRotationSeat,
   PrenominaWorkerEntry,
+  RotationExportDayRow,
+  RotationExportPositionMeta,
 } from "../domain/entities"
 
 /**
@@ -414,4 +416,245 @@ export const selectAssignmentScheduleModes = async (
     out[row.id] = pos?.schedule_mode === "ROTATIVO" ? "ROTATIVO" : "REGULAR"
   }
   return out
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0")
+
+const addDaysUtc = (isoDate: string, delta: number): string => {
+  const d = new Date(`${isoDate}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + delta)
+  return d.toISOString().slice(0, 10)
+}
+
+const daysBetweenIso = (fromIso: string, toIso: string): number => {
+  const a = new Date(`${fromIso}T00:00:00Z`).getTime()
+  const b = new Date(`${toIso}T00:00:00Z`).getTime()
+  return Math.round((b - a) / 86_400_000)
+}
+
+const parseLocalTimestampMs = (raw: string): number => {
+  const normalized = String(raw).replace(" ", "T").slice(0, 16)
+  const [datePart, timePart = "00:00"] = normalized.split("T")
+  const [y, m, d] = datePart.split("-").map(Number)
+  const [hh, mm] = timePart.split(":").map(Number)
+  return Date.UTC(y, m - 1, d, hh || 0, mm || 0)
+}
+
+const hhmm = (raw: string | null | undefined): string | null => {
+  if (!raw) return null
+  const match = String(raw).match(/(\d{2}:\d{2})/)
+  return match ? match[1] : null
+}
+
+/**
+ * Carga metadatos de puestos ROTATIVO y el calendario diario («Rotación») desde el último
+ * día del mes anterior hasta el último día del mes para exportar el Excel de Fase E.
+ * Usa tablas con RLS habilitado para `prenomina.view` / `prenomina.manage`.
+ */
+export const selectRotationExportContext = async (
+  entityId: string,
+  year: number,
+  month: number,
+  positionIds: string[],
+  holidayDates: string[]
+): Promise<{
+  positions: RotationExportPositionMeta[]
+  days: RotationExportDayRow[]
+}> => {
+  const monthStartIso = `${year}-${pad2(month)}-01`
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const monthEndIso = `${year}-${pad2(month)}-${pad2(lastDayOfMonth)}`
+  const prevLastDayIso = addDaysUtc(monthStartIso, -1)
+  const monthStartMs = parseLocalTimestampMs(`${monthStartIso}T00:00`)
+  const monthEndExclusiveMs = parseLocalTimestampMs(`${addDaysUtc(monthEndIso, 1)}T00:00`)
+  const holidaySet = new Set(holidayDates.map((d) => String(d).slice(0, 10)))
+
+  const { data: posRows, error: posErr } = await supabase
+    .from("organization_positions")
+    .select(
+      "id, name, schedule_mode, authorized_quantity, shift_start_time, shift_end_time, job:organization_jobs(name, area:organization_areas(name))"
+    )
+    .eq("organization_entity_id", entityId)
+    .order("name", { ascending: true })
+
+  if (posErr) throw posErr
+
+  type RawPos = {
+    id: string
+    name: string
+    schedule_mode: string | null
+    authorized_quantity: number | null
+    shift_start_time: string | null
+    shift_end_time: string | null
+    job?:
+      | { name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }
+      | Array<{ name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }>
+      | null
+  }
+
+  const wantedIds = new Set(positionIds.filter(Boolean))
+  const relevantPositions = ((posRows || []) as RawPos[]).filter(
+    (p) => p.schedule_mode === "ROTATIVO" || wantedIds.has(p.id)
+  )
+
+  if (relevantPositions.length === 0) {
+    return { positions: [], days: [] }
+  }
+
+  const posIds = relevantPositions.map((p) => p.id)
+
+  const [{ data: verRows }, { data: shiftRows }] = await Promise.all([
+    supabase
+      .from("position_rotation_versions")
+      .select("position_id, effective_from, effective_to, authorized_quantity, initial_plaza, shift_start_time, shift_end_time")
+      .in("position_id", posIds)
+      .order("effective_from", { ascending: true }),
+    supabase
+      .from("position_shifts")
+      .select("position_id, shift_date, start_at, end_at, source, worker:workers(first_name, first_surname, second_surname)")
+      .in("position_id", posIds)
+      .gte("shift_date", prevLastDayIso)
+      .lte("shift_date", monthEndIso)
+      .order("shift_date", { ascending: true })
+      .order("start_at", { ascending: true }),
+  ])
+
+  type RawVer = {
+    position_id: string
+    effective_from: string
+    effective_to: string | null
+    authorized_quantity: number
+    initial_plaza: number
+    shift_start_time: string | null
+    shift_end_time: string | null
+  }
+  type RawShift = {
+    position_id: string
+    shift_date: string
+    start_at: string
+    end_at: string
+    source: string | null
+    worker?:
+      | { first_name?: string | null; first_surname?: string | null; second_surname?: string | null }
+      | Array<{ first_name?: string | null; first_surname?: string | null; second_surname?: string | null }>
+      | null
+  }
+
+  const versionsByPos = new Map<string, RawVer[]>()
+  for (const v of (verRows || []) as RawVer[]) {
+    const list = versionsByPos.get(v.position_id) || []
+    list.push(v)
+    versionsByPos.set(v.position_id, list)
+  }
+
+  const shiftsByPosDate = new Map<string, RawShift[]>()
+  for (const s of (shiftRows || []) as RawShift[]) {
+    const key = `${s.position_id}::${String(s.shift_date).slice(0, 10)}`
+    const list = shiftsByPosDate.get(key) || []
+    list.push(s)
+    shiftsByPosDate.set(key, list)
+  }
+
+  const findVersionOn = (posId: string, dateIso: string): RawVer | null => {
+    const list = versionsByPos.get(posId) || []
+    let match: RawVer | null = null
+    for (const v of list) {
+      if (v.effective_from <= dateIso && (!v.effective_to || v.effective_to >= dateIso)) {
+        match = v
+      }
+    }
+    return match
+  }
+
+  const computeTheoreticalPlaza = (ver: RawVer, dateIso: string): number => {
+    const q = Math.max(1, Number(ver.authorized_quantity || 1))
+    const offset = Number(ver.initial_plaza || 1) - 1 + daysBetweenIso(ver.effective_from, dateIso)
+    return (((offset % q) + q) % q) + 1
+  }
+
+  const overlapsHoliday = (startMs: number, endMs: number, shiftDateIso: string): boolean => {
+    if (holidaySet.has(shiftDateIso)) return true
+    for (const h of holidaySet) {
+      const hStart = parseLocalTimestampMs(`${h}T00:00`)
+      const hEnd = parseLocalTimestampMs(`${addDaysUtc(h, 1)}T00:00`)
+      if (Math.min(endMs, hEnd) > Math.max(startMs, hStart)) return true
+    }
+    return false
+  }
+
+  const positions: RotationExportPositionMeta[] = []
+  const days: RotationExportDayRow[] = []
+
+  for (const pos of relevantPositions) {
+    const job = Array.isArray(pos.job) ? pos.job[0] : pos.job
+    const area = job && (Array.isArray(job.area) ? job.area[0] : job.area)
+    positions.push({
+      position_id: pos.id,
+      position_name: pos.name,
+      job_name: job?.name ?? null,
+      area_name: area?.name ?? null,
+      shift_start_time: hhmm(pos.shift_start_time),
+      shift_end_time: hhmm(pos.shift_end_time),
+      authorized_quantity: Number(pos.authorized_quantity || 0),
+      covered_count: 0,
+    })
+
+    let cursor = prevLastDayIso
+    while (cursor <= monthEndIso) {
+      const ver = findVersionOn(pos.id, cursor)
+      const tp = ver ? computeTheoreticalPlaza(ver, cursor) : null
+      const dayShifts = shiftsByPosDate.get(`${pos.id}::${cursor}`) || []
+
+      if (dayShifts.length === 0) {
+        if (ver) {
+          days.push({
+            position_id: pos.id,
+            position_name: pos.name,
+            shift_date: cursor,
+            start_time: hhmm(ver.shift_start_time),
+            end_time: hhmm(ver.shift_end_time),
+            theoretical_plaza: tp,
+            worker_name: null,
+            hours_in_month: 0,
+            is_manual: false,
+            is_holiday: holidaySet.has(cursor),
+            is_uncovered: true,
+          })
+        }
+      } else {
+        for (const s of dayShifts) {
+          const workerObj = Array.isArray(s.worker) ? s.worker[0] : s.worker
+          const workerName = workerObj
+            ? [workerObj.first_name, workerObj.first_surname, workerObj.second_surname]
+                .filter(Boolean)
+                .join(" ")
+                .trim()
+            : null
+          const startMs = parseLocalTimestampMs(s.start_at)
+          const endMs = parseLocalTimestampMs(s.end_at)
+          const ovStart = Math.max(startMs, monthStartMs)
+          const ovEnd = Math.min(endMs, monthEndExclusiveMs)
+          const hoursInMonth = ovEnd > ovStart ? Math.round(((ovEnd - ovStart) / 3_600_000) * 100) / 100 : 0
+
+          days.push({
+            position_id: pos.id,
+            position_name: pos.name,
+            shift_date: cursor,
+            start_time: hhmm(s.start_at),
+            end_time: hhmm(s.end_at),
+            theoretical_plaza: tp,
+            worker_name: workerName || null,
+            hours_in_month: hoursInMonth,
+            is_manual: s.source === "MANUAL",
+            is_holiday: overlapsHoliday(startMs, endMs, cursor),
+            is_uncovered: false,
+          })
+        }
+      }
+
+      cursor = addDaysUtc(cursor, 1)
+    }
+  }
+
+  return { positions, days }
 }

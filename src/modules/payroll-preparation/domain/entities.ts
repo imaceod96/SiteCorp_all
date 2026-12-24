@@ -248,6 +248,34 @@ export interface PrenominaClaConfig {
   night2_rate: number | null
 }
 
+/** Metadatos de cabecera de un bloque de puesto ROTATIVO en el Excel de prenómina de turnos (Fase E). */
+export interface RotationExportPositionMeta {
+  position_id: string
+  position_name: string
+  job_name: string | null
+  area_name: string | null
+  shift_start_time: string | null
+  shift_end_time: string | null
+  authorized_quantity: number
+  covered_count: number
+  month_shift_hours?: number | null
+}
+
+/** Fila diaria de la hoja «Rotación» en el Excel de prenómina de turnos (Fase E). */
+export interface RotationExportDayRow {
+  position_id: string
+  position_name: string
+  shift_date: string
+  start_time: string | null
+  end_time: string | null
+  theoretical_plaza: number | null
+  worker_name: string | null
+  hours_in_month: number
+  is_manual: boolean
+  is_holiday: boolean
+  is_uncovered: boolean
+}
+
 /** Metadatos de la exportación a Excel del período. */
 export interface PrenominaExportMeta {
   entityName: string
@@ -258,6 +286,9 @@ export interface PrenominaExportMeta {
   periodType?: PrenominaPeriodType
   periodName?: string
   holidaysByEntry?: Record<string, PrenominaHolidayEntry[]>
+  rotationSeats?: PrenominaRotationSeat[]
+  rotationPositions?: RotationExportPositionMeta[]
+  rotationDays?: RotationExportDayRow[]
 }
 
 /** Horario nocturno tal y como se captura en el diálogo (aún sin normalizar). */
