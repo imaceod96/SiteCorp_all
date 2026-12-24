@@ -286,11 +286,10 @@ export interface StaffingPosition {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   job: PositionJobRef | null
 }
 
@@ -460,6 +459,9 @@ export interface CandidateHireInput {
   paymentScheduleText: string | null
   compensationComponents: CompensationComponentPayload[] | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Alta de una persona como trabajadora (`hire_candidate`, vía Resolución). */
@@ -470,6 +472,9 @@ export interface CandidateHireWithResolutionInput {
   notes: string | null
   resolution: ResolutionFormalizationInput
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Reincorporación directa de un trabajador inactivo (`reincorporate_worker`, vía contrato). */
@@ -488,6 +493,9 @@ export interface WorkerReincorporationInput {
   paymentScheduleText: string | null
   compensationComponents: CompensationComponentPayload[] | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Reincorporación directa hacia un Cargo Especialista Principal (vía Resolución). */
@@ -497,6 +505,9 @@ export interface WorkerReincorporationWithResolutionInput {
   reincorporationDate: string
   resolution: ResolutionFormalizationInput
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /**
@@ -522,6 +533,9 @@ export interface PluriemployContractInput {
   paymentScheduleText: string
   compensationComponents: CompensationComponentPayload[]
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Resultado del alta por Pluriempleo (asignación y contrato creados). */
@@ -601,6 +615,9 @@ export interface WorkerPositionChangeInput {
    */
   targetAssignmentId?: string | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Diferencia contractual detectada por el backend entre dos condiciones. */
@@ -921,11 +938,10 @@ export interface WorkerPositionRef {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   job: WorkerJobRef | null
 }
 
@@ -946,6 +962,9 @@ export interface WorkerAssignmentRow {
   start_date: string
   end_date: string | null
   is_current: boolean
+  plaza_number?: number | null
+  first_shift_date?: string | null
+  first_shift_time?: string | null
   scheduled_separation_date?: string | null
   scheduled_separation_notes?: string | null
   scheduled_separation_reason?: { name: string } | null
@@ -1103,6 +1122,9 @@ export interface NewWorkerInput {
   compensationComponents: CompensationComponentPayload[]
   paymentScheduleText: string | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 /** Condiciones formalizadas del contrato que registra el expediente del trabajador. */
@@ -1135,6 +1157,9 @@ export interface StaffingWorkerAssignment {
   start_date: string
   end_date: string | null
   is_current: boolean
+  plaza_number?: number | null
+  first_shift_date?: string | null
+  first_shift_time?: string | null
   position: StaffingPosition | null
 }
 

@@ -39,6 +39,14 @@ export type { SaveAreaInput } from "./domain/entities"
 export type { SaveJobInput } from "./domain/entities"
 export type { SavePositionInput } from "./domain/entities"
 
+// --- Transición de modalidad REGULAR <-> ROTATIVO (A8 / A9) ---
+export type {
+  WorkerFirstShiftInput,
+  PositionModeTransitionWorker,
+  PositionModeTransitionDraftPeriod,
+  PositionModeTransitionImpact,
+} from "./domain/entities"
+
 // --- Escalas, grupos y valores salariales: entidades ---
 export type { SalaryScale } from "./domain/entities"
 export type { SalaryScaleScope } from "./domain/entities"
@@ -54,9 +62,13 @@ export { NO_OCCUPATIONAL_CATEGORY_LABEL } from "./infrastructure/catalogs.reposi
 export { NO_PREPARATION_LEVEL_LABEL } from "./infrastructure/catalogs.repository"
 export { NO_WORK_INFO_LABEL } from "./domain/rules"
 export {
+  DEFAULT_EXCESS_PERCENT,
   POSITION_SCHEDULE_MODES,
+  ROTATIVO_HOURS_LABEL,
+  ROTATIVO_SCHEDULE_ENABLED,
   SCHEDULE_MODE_LABELS,
   WEEK_DAYS,
+  getAvailableScheduleModes,
 } from "./domain/rules"
 
 // --- Funciones de formato (puras) ---
@@ -99,13 +111,17 @@ export type { PositionFormValidation, ScheduledWeeklyHoursSummary } from "./doma
 export {
   MAX_AUTHORIZED_QUANTITY,
   addDraftScheduleSegments,
+  addIsoDays,
   calculateScheduledWeeklyHours,
+  computeNextShiftDates,
   computeShiftDurationHours,
   getScheduleWeeklyHoursWarning,
+  isTimeWithinShiftWindow,
   normalizeScheduleTime,
   parseNullableNumber,
   positionSaveErrorMessage,
   positionSchedulePayload,
+  proposeFirstFreePlaza,
   removeScheduleSegment,
   sortPositionsByHierarchyOrder,
   sortScheduleSegments,
@@ -175,7 +191,10 @@ export {
 
 // --- Puestos: jerarquía (Área → Cargo → Puesto) ---
 export type { PositionHierarchyEntry } from "./infrastructure/positions.repository"
-export { fetchEntityPositionHierarchy } from "./infrastructure/positions.repository"
+export {
+  fetchEntityPositionHierarchy,
+  fetchPositionModeTransitionImpact,
+} from "./infrastructure/positions.repository"
 
 // --- Funciones / contenido de trabajo por puesto (1:N) ---
 export type {

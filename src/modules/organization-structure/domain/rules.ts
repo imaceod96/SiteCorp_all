@@ -14,6 +14,18 @@ export const NO_PREPARATION_LEVEL_LABEL = "Sin nivel de preparación configurado
 /** Texto único usado por la UI cuando un puesto no tiene información laboral configurada. */
 export const NO_WORK_INFO_LABEL = "Sin configurar"
 
+/**
+ * Interruptor único (Regla 10): mientras sea `false`, la modalidad ROTATIVO permanece
+ * oculta en la interfaz y rechazada en `save_position_with_schedule`.
+ */
+export const ROTATIVO_SCHEDULE_ENABLED = false
+
+/** Texto contractual / de visualización para jornada en puestos ROTATIVO. */
+export const ROTATIVO_HOURS_LABEL = "Según calendario de turnos"
+
+/** Porcentaje por defecto para el pago de horas en exceso en puestos ROTATIVO. */
+export const DEFAULT_EXCESS_PERCENT = 25
+
 /** Modalidades de horario admitidas para un puesto. */
 export const POSITION_SCHEDULE_MODES: {
   value: PositionScheduleMode
@@ -28,19 +40,22 @@ export const POSITION_SCHEDULE_MODES: {
   {
     value: "ROTATIVO",
     label: "Rotativo",
-    description: "Turnos cíclicos repartidos entre las plazas ocupadas del puesto.",
-  },
-  {
-    value: "IRREGULAR",
-    label: "Irregular",
-    description: "Días laborables variables marcados manualmente en el calendario.",
+    description: "Turnos cíclicos repartidos entre las plazas autorizadas del puesto.",
   },
 ]
 
 export const SCHEDULE_MODE_LABELS: Record<PositionScheduleMode, string> = {
   REGULAR: "Regular",
   ROTATIVO: "Rotativo",
-  IRREGULAR: "Irregular",
+}
+
+/** Modalidades visibles en la interfaz según el interruptor único. */
+export function getAvailableScheduleModes(
+  rotativoEnabled: boolean = ROTATIVO_SCHEDULE_ENABLED
+) {
+  return rotativoEnabled
+    ? POSITION_SCHEDULE_MODES
+    : POSITION_SCHEDULE_MODES.filter((mode) => mode.value !== "ROTATIVO")
 }
 
 /** Día ISO-8601: 1 = Lunes … 7 = Domingo */

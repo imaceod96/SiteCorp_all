@@ -4,7 +4,8 @@ import {
   type PositionScheduleSegment,
   type PositionWorkInfo,
 } from "./entities"
-import { WEEK_DAYS } from "./rules"
+import { ROTATIVO_HOURS_LABEL, WEEK_DAYS } from "./rules"
+import { computeShiftDurationHours } from "./positions.rules"
 import { todayIsoInCuba } from "@/utils/cuba-date"
 
 /** Etiqueta completa del día (Lunes…Domingo). */
@@ -68,39 +69,35 @@ export const formatScheduleSummary = (
 }
 
 /**
- * Texto contractual y de resumen para puestos ROTATIVO e IRREGULAR.
+ * Texto contractual y de resumen para puestos ROTATIVO.
  * Espejo exacto de `public.format_position_schedule_text(uuid)`.
  */
 export const formatShiftScheduleText = (info: {
   schedule_mode?: PositionScheduleMode | null
-  shift_hours?: number | null
-  daily_hours?: number | null
   shift_start_time?: string | null
   shift_end_time?: string | null
 }): string | null => {
   const mode = info.schedule_mode ?? "REGULAR"
-  if (mode !== "ROTATIVO" && mode !== "IRREGULAR") return null
+  if (mode !== "ROTATIVO") return null
   if (!info.shift_start_time || !info.shift_end_time) return null
 
   const start = formatTime(info.shift_start_time)
   const end = formatTime(info.shift_end_time)
-  const hoursVal = info.shift_hours ?? info.daily_hours ?? null
+  const hoursVal = computeShiftDurationHours(info.shift_start_time, info.shift_end_time)
   const hoursLabel =
-    hoursVal !== null && hoursVal !== undefined
+    hoursVal !== null
       ? ` de ${formatHoursValue(hoursVal)} ${hoursVal === 1 ? "hora" : "horas"},`
       : ""
   const nextDay = end <= start ? " del día siguiente" : ""
-  const modeLabel = mode === "ROTATIVO" ? "Turno rotativo" : "Turno irregular"
 
-  return `${modeLabel}${hoursLabel} de ${start} a ${end}${nextDay}, según calendario de turnos`
+  return `Turno rotativo${hoursLabel} de ${start} a ${end}${nextDay}, según calendario de turnos`
 }
 
-/** Resumen de horario de un puesto (soporta REGULAR, ROTATIVO e IRREGULAR). */
+/** Resumen de horario de un puesto (REGULAR y ROTATIVO). */
 export const formatPositionScheduleSummary = (
   info:
     | (Partial<PositionWorkInfo> & {
         schedule_mode?: PositionScheduleMode | null
-        shift_hours?: number | null
         shift_start_time?: string | null
         shift_end_time?: string | null
       })
@@ -108,7 +105,7 @@ export const formatPositionScheduleSummary = (
     | undefined,
   segments?: PositionScheduleSegment[] | null
 ): string | null => {
-  if (info && (info.schedule_mode === "ROTATIVO" || info.schedule_mode === "IRREGULAR")) {
+  if (info && info.schedule_mode === "ROTATIVO") {
     return formatShiftScheduleText(info) || info.schedule_notes?.trim() || null
   }
   return formatScheduleSummary(segments)
@@ -144,12 +141,16 @@ export const formatScheduleByDay = (
     }))
 }
 
-/** Jornada: "8 h/día · 44 h/semana · 190,6 h/mes" o null si no hay nada configurado. */
+/** Jornada: "8 h/día · 44 h/semana · 190,6 h/mes", o "Según calendario de turnos" en ROTATIVO. */
 export const formatJornada = (info: {
+  schedule_mode?: PositionScheduleMode | null
   daily_hours?: number | null
   weekly_hours?: number | null
   monthly_hours?: number | null
 }): string | null => {
+  if (info.schedule_mode === "ROTATIVO") {
+    return ROTATIVO_HOURS_LABEL
+  }
   const parts: string[] = []
   if (info.daily_hours !== null && info.daily_hours !== undefined) {
     parts.push(`${formatHoursValue(info.daily_hours)} h/día`)
@@ -180,10 +181,8 @@ export const hasWorkInfo = (
     (position.break_minutes !== null && position.break_minutes !== undefined) ||
     position.schedule_notes ||
     (position.schedule_mode && position.schedule_mode !== "REGULAR") ||
-    (position.shift_hours !== null && position.shift_hours !== undefined) ||
     position.shift_start_time ||
     position.shift_end_time ||
-    position.rotation_start_date ||
     (segments && segments.length > 0)
   )
 }

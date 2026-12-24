@@ -15,6 +15,7 @@ import { MigratedWorkerDialog } from "@/modules/people/presentation/components/M
 import { LinkWorkerToPositionDialog } from "@/modules/people/presentation/components/LinkWorkerToPositionDialog"
 import { FilterBuilder } from "@/shared/components/filter-builder"
 import { useEntityFilters, type EntityFilterDefinition } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
+import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
 import {
   ArrowLeft,
   Users,
@@ -103,6 +104,7 @@ const uniqueOptions = (
 const EntityStaffing = () => {
   const entityId = useActiveEntityId()
   const navigate = useNavigate()
+  const { has: hasStaffingPermission } = useEntityPermissions(entityId)
 
   const [positions, setPositions] = React.useState<StaffingPosition[]>([])
   const [segmentsByPosition, setSegmentsByPosition] = React.useState<
@@ -236,10 +238,9 @@ const EntityStaffing = () => {
         break_minutes: p.break_minutes,
         schedule_notes: p.schedule_notes,
         schedule_mode: p.schedule_mode ?? "REGULAR",
-        shift_hours: p.shift_hours ?? null,
         shift_start_time: p.shift_start_time ?? null,
         shift_end_time: p.shift_end_time ?? null,
-        rotation_start_date: p.rotation_start_date ?? null,
+        excess_percent: p.excess_percent ?? null,
         schedule_segments: segmentsByPosition[p.id] || [],
         job: p.job
           ? {

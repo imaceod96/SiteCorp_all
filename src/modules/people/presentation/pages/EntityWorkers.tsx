@@ -323,6 +323,11 @@ const EntityWorkers = () => {
                                 Pendiente de vinculación
                               </SiteCorpStatusBadge>
                             )}
+                            {linkage?.missingFirstShift && (
+                              <SiteCorpStatusBadge status="warning">
+                                Falta el primer turno
+                              </SiteCorpStatusBadge>
+                            )}
                           </>
                         )
                       })()}

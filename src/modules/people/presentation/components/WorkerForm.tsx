@@ -16,6 +16,12 @@ import { CUBA_PROVINCES_FULL, cubaMunicipalityOptions } from "@/data/cuba-locati
 import { RepresentativeSelect } from "@/modules/representatives/presentation/components/RepresentativeSelect"
 import type { RepresentativePositionRow } from "@/modules/representatives"
 import { PositionWorkInfoReadOnly } from "@/modules/organization-structure/presentation/components/PositionWorkInfoReadOnly"
+import { RotationFirstShiftFields } from "@/modules/people/presentation/components/RotationFirstShiftFields"
+import {
+  EMPTY_ROTATION_FIRST_SHIFT,
+  validateRotationFirstShiftDraft,
+  type RotationFirstShiftValue,
+} from "@/modules/people/presentation/components/rotation-first-shift.utils"
 import { ContractFormalizationAlerts } from "@/modules/contracts/presentation/components/ContractFormalizationAlerts"
 import {
   ContractRetributionFields,
@@ -80,11 +86,10 @@ export interface WorkerPositionOption {
   monthly_hours?: number | null
   break_minutes?: number | null
   schedule_notes?: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   schedule_segments?: PositionScheduleSegment[]
   job: {
     id: string
@@ -272,6 +277,9 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
   )
   const [positionId, setPositionId] = React.useState<string>("")
   const [positionWorkContentId, setPositionWorkContentId] = React.useState<string>("")
+  const [rotationFirstShift, setRotationFirstShift] = React.useState<RotationFirstShiftValue>(
+    EMPTY_ROTATION_FIRST_SHIFT
+  )
   const [genders, setGenders] = React.useState<Catalog[]>([])
   const [maritalStatuses, setMaritalStatuses] = React.useState<Catalog[]>([])
   const [educationLevels, setEducationLevels] = React.useState<Catalog[]>([])
@@ -547,6 +555,16 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
 
         onSuccess()
       } else {
+        const rotationCheck = validateRotationFirstShiftDraft(
+          selectedPosition,
+          form.hire_date,
+          rotationFirstShift
+        )
+        if (rotationCheck.error) {
+          setFormError(rotationCheck.error)
+          setSubmitting(false)
+          return
+        }
         // Alta con puesto, contrato, licencias y documentos verificadores: una sola
         // operación del dominio Personas (la identidad de la persona no se duplica).
         const newWorker: NewWorkerInput = {
@@ -584,6 +602,9 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
           compensationComponents: isCuadroSelected ? [] : buildComponentsPayload(components),
           paymentScheduleText: isCuadroSelected ? null : paymentSchedule.trim() || null,
           positionWorkContentId: positionWorkContentId || null,
+          plazaNumber: rotationCheck.plazaNumber,
+          firstShiftDate: rotationCheck.firstShiftDate,
+          firstShiftTime: rotationCheck.firstShiftTime,
         }
 
         await createWorkerExpediente({
@@ -997,12 +1018,21 @@ export const WorkerForm: React.FC<WorkerFormProps> = ({
               breakMinutes={selectedPosition?.break_minutes}
               scheduleNotes={selectedPosition?.schedule_notes}
               scheduleMode={selectedPosition?.schedule_mode}
-              shiftHours={selectedPosition?.shift_hours}
               shiftStartTime={selectedPosition?.shift_start_time}
               shiftEndTime={selectedPosition?.shift_end_time}
-              rotationStartDate={selectedPosition?.rotation_start_date}
+              excessPercent={selectedPosition?.excess_percent}
               segments={selectedPosition?.schedule_segments || []}
             />
+
+            <div className="mt-3">
+              <RotationFirstShiftFields
+                position={selectedPosition}
+                assignmentStartDate={form.hire_date}
+                value={rotationFirstShift}
+                onChange={setRotationFirstShift}
+                disabled={submitting}
+              />
+            </div>
           </div>
         )}
 

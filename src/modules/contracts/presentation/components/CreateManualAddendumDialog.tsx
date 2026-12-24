@@ -174,6 +174,7 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
   )
 
   const currency = formalized?.currency_code || "CUP"
+  const isRotativo = formalized?.schedule_mode === "ROTATIVO"
 
   /** Cambios antes/después que se enviarán al backend (vista previa + payload). */
   const changes = React.useMemo<AddendumChange[]>(() => {
@@ -217,33 +218,35 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
       })
     }
 
-    const hoursRows: {
-      code: string
-      label: string
-      value: string
-      previous: number | null
-      order: number
-    }[] = [
-      { code: "DAILY_HOURS", label: "h/día", value: dailyHours, previous: formalized?.daily_hours ?? null, order: 8 },
-      { code: "WEEKLY_HOURS", label: "h/semana", value: weeklyHours, previous: formalized?.weekly_hours ?? null, order: 9 },
-      { code: "MONTHLY_HOURS", label: "h/mes", value: monthlyHours, previous: formalized?.monthly_hours ?? null, order: 10 },
-    ]
+    if (!isRotativo) {
+      const hoursRows: {
+        code: string
+        label: string
+        value: string
+        previous: number | null
+        order: number
+      }[] = [
+        { code: "DAILY_HOURS", label: "h/día", value: dailyHours, previous: formalized?.daily_hours ?? null, order: 8 },
+        { code: "WEEKLY_HOURS", label: "h/semana", value: weeklyHours, previous: formalized?.weekly_hours ?? null, order: 9 },
+        { code: "MONTHLY_HOURS", label: "h/mes", value: monthlyHours, previous: formalized?.monthly_hours ?? null, order: 10 },
+      ]
 
-    hoursRows.forEach((row) => {
-      const typed = row.value.trim().replace(",", ".")
-      if (!typed) return
-      const parsed = Number(typed)
-      if (!Number.isFinite(parsed) || parsed < 0) return
-      if (row.previous !== null && Number(row.previous) === parsed) return
-      rows.push({
-        field_code: row.code,
-        old_value: row.previous !== null ? String(row.previous) : null,
-        new_value: String(parsed),
-        old_display_value: row.previous !== null ? `${numberText(String(row.previous))} ${row.label}` : null,
-        new_display_value: `${numberText(typed)} ${row.label}`,
-        display_order: row.order,
+      hoursRows.forEach((row) => {
+        const typed = row.value.trim().replace(",", ".")
+        if (!typed) return
+        const parsed = Number(typed)
+        if (!Number.isFinite(parsed) || parsed < 0) return
+        if (row.previous !== null && Number(row.previous) === parsed) return
+        rows.push({
+          field_code: row.code,
+          old_value: row.previous !== null ? String(row.previous) : null,
+          new_value: String(parsed),
+          old_display_value: row.previous !== null ? `${numberText(String(row.previous))} ${row.label}` : null,
+          new_display_value: `${numberText(typed)} ${row.label}`,
+          display_order: row.order,
+        })
       })
-    })
+    }
 
     const typedSchedule = workSchedule.trim()
     if (typedSchedule !== (formalized?.work_schedule || "").trim()) {
@@ -307,6 +310,7 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
     componentsChanged,
     baseComponents,
     formalized,
+    isRotativo,
   ])
 
   const handleSubmit = async () => {
@@ -567,36 +571,48 @@ export const CreateManualAddendumDialog: React.FC<CreateManualAddendumDialogProp
                   placeholder="Ej.: Dirección General"
                 />
               </div>
-              <div className="space-y-2">
-                <Label>Horas diarias</Label>
-                <SiteCorpInput
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={dailyHours}
-                  onChange={(e) => setDailyHours(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Horas semanales</Label>
-                <SiteCorpInput
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={weeklyHours}
-                  onChange={(e) => setWeeklyHours(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Horas mensuales</Label>
-                <SiteCorpInput
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={monthlyHours}
-                  onChange={(e) => setMonthlyHours(e.target.value)}
-                />
-              </div>
+              {isRotativo ? (
+                <div className="space-y-1 sm:col-span-2">
+                  <Label>Jornada laboral</Label>
+                  <p className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    Puesto en turno rotativo: las horas diarias, semanales y mensuales se determinan
+                    según calendario de turnos y no se modifican por anexo.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <Label>Horas diarias</Label>
+                    <SiteCorpInput
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={dailyHours}
+                      onChange={(e) => setDailyHours(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Horas semanales</Label>
+                    <SiteCorpInput
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={weeklyHours}
+                      onChange={(e) => setWeeklyHours(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Horas mensuales</Label>
+                    <SiteCorpInput
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={monthlyHours}
+                      onChange={(e) => setMonthlyHours(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
               <div className="space-y-2">
                 <Label>Horario</Label>
                 <SiteCorpInput

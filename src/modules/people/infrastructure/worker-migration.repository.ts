@@ -114,7 +114,12 @@ export async function rpcLinkWorkerToPosition(
   workerId: string,
   positionId: string,
   startDate?: string | null,
-  positionWorkContentId?: string | null
+  positionWorkContentId?: string | null,
+  rotation?: {
+    plazaNumber?: number | null
+    firstShiftDate?: string | null
+    firstShiftTime?: string | null
+  } | null
 ): Promise<WorkerMigrationLinkedWorker> {
   let resolvedStartDate = startDate?.slice(0, 10) || null
 
@@ -146,6 +151,15 @@ export async function rpcLinkWorkerToPosition(
   }
   if (positionWorkContentId?.trim()) {
     params.p_position_work_content_id = positionWorkContentId.trim()
+  }
+  if (rotation?.plazaNumber != null) {
+    params.p_plaza_number = rotation.plazaNumber
+  }
+  if (rotation?.firstShiftDate?.trim()) {
+    params.p_first_shift_date = rotation.firstShiftDate.trim()
+  }
+  if (rotation?.firstShiftTime?.trim()) {
+    params.p_first_shift_time = rotation.firstShiftTime.trim()
   }
 
   const { data, error } = await supabase.rpc("link_worker_to_position", params)

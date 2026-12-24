@@ -74,11 +74,10 @@ interface RawWorkerPositionRow {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   job: RawWorkerJobRow | RawWorkerJobRow[] | null
 }
 
@@ -88,6 +87,9 @@ interface RawWorkerAssignmentRow {
   start_date: string
   end_date: string | null
   is_current: boolean
+  plaza_number?: number | null
+  first_shift_date?: string | null
+  first_shift_time?: string | null
   scheduled_separation_date?: string | null
   scheduled_separation_notes?: string | null
   scheduled_separation_reason?: { name: string } | { name: string }[] | null
@@ -190,12 +192,13 @@ export async function fetchWorkerExpediente(
       *,
       assignments:worker_position_assignments(
         id, position_id, start_date, end_date, is_current,
+        plaza_number, first_shift_date, first_shift_time,
         scheduled_separation_date, scheduled_separation_notes,
         scheduled_separation_reason:worker_separation_reasons(name),
         position:organization_positions(
           id, name, is_active, job_id,
           work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
-          schedule_mode, shift_hours, shift_start_time, shift_end_time, rotation_start_date,
+          schedule_mode, shift_start_time, shift_end_time, excess_percent,
           job:organization_jobs(
             id, name, is_active, area_id,
             area:organization_areas(id, name),
@@ -408,6 +411,15 @@ export async function createWorkerWithPosition(input: NewWorkerInput): Promise<s
   }
   if (toNullableText(input.positionWorkContentId)) {
     params.p_position_work_content_id = toNullableText(input.positionWorkContentId)
+  }
+  if (input.plazaNumber != null) {
+    params.p_plaza_number = input.plazaNumber
+  }
+  if (toNullableText(input.firstShiftDate)) {
+    params.p_first_shift_date = toNullableText(input.firstShiftDate)
+  }
+  if (toNullableText(input.firstShiftTime)) {
+    params.p_first_shift_time = toNullableText(input.firstShiftTime)
   }
 
   const { data, error } = await supabase.rpc("create_worker_with_position", params)

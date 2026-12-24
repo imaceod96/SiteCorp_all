@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { useAuth } from "@/contexts/AuthContext"
 import { useActiveEntityId } from "@/contexts/CurrentEntityContext"
 import { cn } from "@/lib/utils"
@@ -36,7 +36,6 @@ import {
   Loader2,
   FileSpreadsheet,
 } from "lucide-react"
-import { formatIsoDateToDisplay } from "@/utils/cuba-date"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import {
   NO_OCCUPATIONAL_CATEGORY_LABEL,
@@ -46,6 +45,7 @@ import {
   buildAnexo14FileName,
   buildAnexo14WorkbookBlob,
   buildAreaTree,
+  computeShiftDurationHours,
   fetchAnexo14Rows,
   formatBreak,
   formatHoursValue,
@@ -374,10 +374,9 @@ const EntitySettingsStaffing = () => {
         break_minutes: position.break_minutes,
         schedule_notes: position.schedule_notes,
         schedule_mode: position.schedule_mode ?? "REGULAR",
-        shift_hours: position.shift_hours ?? null,
         shift_start_time: position.shift_start_time ?? null,
         shift_end_time: position.shift_end_time ?? null,
-        rotation_start_date: position.rotation_start_date ?? null,
+        excess_percent: position.excess_percent ?? null,
         schedule_segments: position.schedule_segments || [],
       })
       setFormError(null)
@@ -1100,7 +1099,7 @@ const EntitySettingsStaffing = () => {
                               <SiteCorpStatusBadge status={position.is_active ? "success" : "neutral"}>
                                 {position.is_active ? "Activo" : "Inactivo"}
                               </SiteCorpStatusBadge>
-                              {position.schedule_mode && position.schedule_mode !== "REGULAR" && (
+                              {position.schedule_mode === "ROTATIVO" && (
                                 <SiteCorpStatusBadge status="info">
                                   {SCHEDULE_MODE_LABELS[position.schedule_mode]}
                                 </SiteCorpStatusBadge>
@@ -1382,10 +1381,13 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
 
   const segments = position.schedule_segments || []
   const mode = position.schedule_mode ?? "REGULAR"
-  const isShiftMode = mode === "ROTATIVO" || mode === "IRREGULAR"
+  const isRotativo = mode === "ROTATIVO"
+  const computedShiftHours = isRotativo
+    ? computeShiftDurationHours(position.shift_start_time, position.shift_end_time)
+    : null
   const jornada = formatJornada(position)
   const scheduleSummary = formatPositionScheduleSummary(position, segments)
-  const shiftDetailText = isShiftMode ? formatShiftScheduleText(position) : null
+  const shiftDetailText = isRotativo ? formatShiftScheduleText(position) : null
   const descanso = formatBreak(position.break_minutes)
   const configured = hasWorkInfo(position, segments) || !!position.work_content
 
@@ -1422,39 +1424,47 @@ const PositionWorkDetail = ({ position }: { position: OrganizationPosition }) =>
             <div>
               <dt className="text-xs text-muted-foreground">Jornada</dt>
               <dd className="text-sm text-ink">
-                {position.daily_hours !== null && position.daily_hours !== undefined && (
-                  <span className="mr-2 block">{position.daily_hours} h/día</span>
+                {isRotativo ? (
+                  <span>{jornada}</span>
+                ) : (
+                  <>
+                    {position.daily_hours !== null && position.daily_hours !== undefined && (
+                      <span className="mr-2 block">{position.daily_hours} h/día</span>
+                    )}
+                    {position.weekly_hours !== null && position.weekly_hours !== undefined && (
+                      <span className="mr-2 block">{position.weekly_hours} h/semana</span>
+                    )}
+                    {position.monthly_hours !== null && position.monthly_hours !== undefined && (
+                      <span className="mr-2 block">{position.monthly_hours} h/mes</span>
+                    )}
+                    {!jornada && NO_WORK_INFO_LABEL}
+                  </>
                 )}
-                {position.weekly_hours !== null && position.weekly_hours !== undefined && (
-                  <span className="mr-2 block">{position.weekly_hours} h/semana</span>
-                )}
-                {position.monthly_hours !== null && position.monthly_hours !== undefined && (
-                  <span className="mr-2 block">{position.monthly_hours} h/mes</span>
-                )}
-                {!jornada && NO_WORK_INFO_LABEL}
               </dd>
             </div>
-            {isShiftMode && (
-              <div>
-                <dt className="text-xs text-muted-foreground">Modalidad</dt>
-                <dd className="text-sm font-medium text-ink">
-                  {SCHEDULE_MODE_LABELS[mode]}
-                  {position.shift_hours != null ? ` (${formatHoursValue(position.shift_hours)} h/turno)` : ""}
-                </dd>
-              </div>
-            )}
-            {mode === "ROTATIVO" && position.rotation_start_date && (
-              <div>
-                <dt className="text-xs text-muted-foreground">Inicio de rotación</dt>
-                <dd className="text-sm text-ink">{formatIsoDateToDisplay(position.rotation_start_date)}</dd>
-              </div>
+            {isRotativo && (
+              <>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Modalidad</dt>
+                  <dd className="text-sm font-medium text-ink">
+                    {SCHEDULE_MODE_LABELS[mode]}
+                    {computedShiftHours !== null ? ` (${formatHoursValue(computedShiftHours)} h/turno)` : ""}
+                  </dd>
+                </div>
+                {position.excess_percent != null && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">% por exceso</dt>
+                    <dd className="text-sm text-ink">{formatHoursValue(position.excess_percent)}%</dd>
+                  </div>
+                )}
+              </>
             )}
             <div>
               <dt className="text-xs text-muted-foreground">
-                {isShiftMode ? "Horario del turno" : "Horario"}
+                {isRotativo ? "Horario del turno" : "Horario"}
               </dt>
               <dd className="text-sm text-ink">
-                {isShiftMode ? (
+                {isRotativo ? (
                   shiftDetailText || position.schedule_notes || NO_WORK_INFO_LABEL
                 ) : formatScheduleByDay(segments).length === 0 ? (
                   NO_WORK_INFO_LABEL

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import type { PositionModeTransitionImpact, WorkerFirstShiftInput } from "../domain/entities"
 
 /**
  * Estructura organizativa — Repositorio de puestos (infraestructura).
@@ -69,11 +70,10 @@ export interface ConfigurationPositionRow {
   monthly_hours: number | null
   break_minutes: number | null
   schedule_notes: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   job: {
     id: string
     name: string
@@ -132,7 +132,7 @@ export async function selectConfigurationPositionBaseRows(
   const { data, error } = await supabase
     .from("organization_positions")
     .select(
-      "id, organization_entity_id, job_id, name, description, work_content, position_order, is_active, created_at, updated_at, authorized_quantity, work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes, schedule_mode, shift_hours, shift_start_time, shift_end_time, rotation_start_date"
+      "id, organization_entity_id, job_id, name, description, work_content, position_order, is_active, created_at, updated_at, authorized_quantity, work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes, schedule_mode, shift_start_time, shift_end_time, excess_percent"
     )
     .eq("organization_entity_id", entityId)
     .order("position_order", { ascending: true })
@@ -175,11 +175,12 @@ export async function savePositionWithSchedule(input: {
   breakMinutes: number | null
   scheduleNotes: string | null
   segments: { day_of_week: number; start_time: string; end_time: string; display_order: number }[]
-  scheduleMode?: "REGULAR" | "ROTATIVO" | "IRREGULAR"
-  shiftHours?: number | null
+  scheduleMode?: "REGULAR" | "ROTATIVO"
   shiftStartTime?: string | null
   shiftEndTime?: string | null
-  rotationStartDate?: string | null
+  excessPercent?: number | null
+  modeTransitionConfirmed?: boolean
+  workerFirstShifts?: WorkerFirstShiftInput[] | null
 }): Promise<void> {
   const { error } = await supabase.rpc("save_position_with_schedule", {
     p_entity_id: input.entityId,
@@ -197,13 +198,27 @@ export async function savePositionWithSchedule(input: {
     p_segments: input.segments,
     p_work_content: input.workContent ?? null,
     p_schedule_mode: input.scheduleMode ?? "REGULAR",
-    p_shift_hours: input.shiftHours ?? null,
     p_shift_start_time: input.shiftStartTime ?? null,
     p_shift_end_time: input.shiftEndTime ?? null,
-    p_rotation_start_date: input.rotationStartDate ?? null,
+    p_excess_percent: input.excessPercent ?? 25,
+    p_mode_transition_confirmed: input.modeTransitionConfirmed ?? false,
+    p_worker_first_shifts: input.workerFirstShifts ?? null,
   })
 
   if (error) throw toPositionRepositoryError(error, "Error al guardar el puesto")
+}
+
+/** Obtiene el impacto de cambiar la modalidad REGULAR <-> ROTATIVO de un puesto (A8). */
+export async function fetchPositionModeTransitionImpact(
+  positionId: string
+): Promise<PositionModeTransitionImpact> {
+  const { data, error } = await supabase.rpc("get_position_mode_transition_impact", {
+    p_position_id: positionId,
+  })
+  if (error) {
+    throw toPositionRepositoryError(error, "No se pudo consultar el impacto del cambio de modalidad")
+  }
+  return data as PositionModeTransitionImpact
 }
 
 /** Activa o desactiva un puesto: los puestos nunca se eliminan. */

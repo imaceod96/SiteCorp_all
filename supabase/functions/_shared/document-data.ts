@@ -48,6 +48,7 @@ export interface ContractDocumentData {
     work_content?: string | null
   }
   schedule: {
+    mode?: "REGULAR" | "ROTATIVO" | null
     daily_hours: number | null
     weekly_hours: number | null
     monthly_hours: number | null

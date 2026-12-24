@@ -8,6 +8,7 @@ import {
   NO_WORK_INFO_LABEL,
   SCHEDULE_MODE_LABELS,
 } from "@/modules/organization-structure/domain/rules"
+import { computeShiftDurationHours } from "@/modules/organization-structure/domain/positions.rules"
 import {
   formatBreak,
   formatHoursValue,
@@ -15,7 +16,6 @@ import {
   formatScheduleByDay,
   formatShiftScheduleText,
 } from "@/modules/organization-structure/domain/formatters"
-import { formatIsoDateToDisplay } from "@/utils/cuba-date"
 
 interface PositionWorkInfoReadOnlyProps {
   workLocation?: string | null
@@ -25,10 +25,9 @@ interface PositionWorkInfoReadOnlyProps {
   breakMinutes?: number | null
   scheduleNotes?: string | null
   scheduleMode?: PositionScheduleMode | null
-  shiftHours?: number | null
   shiftStartTime?: string | null
   shiftEndTime?: string | null
-  rotationStartDate?: string | null
+  excessPercent?: number | null
   segments?: PositionScheduleSegment[]
   title?: string
   className?: string
@@ -36,9 +35,6 @@ interface PositionWorkInfoReadOnlyProps {
 
 /**
  * Información laboral del Puesto en modo solo lectura (Fase 11A.3).
- *
- * Se muestra durante contratación, cambio de puesto y en el detalle del
- * trabajador: siempre resuelta desde el Puesto, nunca reintroducida ni copiada.
  */
 export const PositionWorkInfoReadOnly = ({
   workLocation,
@@ -48,36 +44,38 @@ export const PositionWorkInfoReadOnly = ({
   breakMinutes,
   scheduleNotes,
   scheduleMode,
-  shiftHours,
   shiftStartTime,
   shiftEndTime,
-  rotationStartDate,
+  excessPercent,
   segments,
   title = "Información del puesto (solo lectura)",
   className,
 }: PositionWorkInfoReadOnlyProps) => {
   const mode: PositionScheduleMode = scheduleMode ?? "REGULAR"
-  const isShiftMode = mode === "ROTATIVO" || mode === "IRREGULAR"
+  const isRotativo = mode === "ROTATIVO"
 
   const jornada = formatJornada({
+    schedule_mode: mode,
     daily_hours: dailyHours ?? null,
     weekly_hours: weeklyHours ?? null,
     monthly_hours: monthlyHours ?? null,
   })
   const descanso = formatBreak(breakMinutes ?? null)
   const byDay = React.useMemo(() => formatScheduleByDay(segments), [segments])
+  const computedShiftHours = React.useMemo(
+    () => (isRotativo ? computeShiftDurationHours(shiftStartTime, shiftEndTime) : null),
+    [isRotativo, shiftStartTime, shiftEndTime]
+  )
   const shiftSummary = React.useMemo(
     () =>
-      isShiftMode
+      isRotativo
         ? formatShiftScheduleText({
             schedule_mode: mode,
-            shift_hours: shiftHours ?? null,
-            daily_hours: dailyHours ?? null,
             shift_start_time: shiftStartTime ?? null,
             shift_end_time: shiftEndTime ?? null,
           })
         : null,
-    [isShiftMode, mode, shiftHours, dailyHours, shiftStartTime, shiftEndTime]
+    [isRotativo, mode, shiftStartTime, shiftEndTime]
   )
 
   return (
@@ -98,27 +96,29 @@ export const PositionWorkInfoReadOnly = ({
           <dt className="text-xs text-muted-foreground">Descanso</dt>
           <dd className="text-sm text-ink">{descanso || NO_WORK_INFO_LABEL}</dd>
         </div>
-        {isShiftMode && (
-          <div>
-            <dt className="text-xs text-muted-foreground">Modalidad</dt>
-            <dd className="text-sm font-medium text-ink">
-              {SCHEDULE_MODE_LABELS[mode]}
-              {shiftHours != null ? ` (${formatHoursValue(shiftHours)} h/turno)` : ""}
-            </dd>
-          </div>
-        )}
-        {mode === "ROTATIVO" && rotationStartDate && (
-          <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">Inicio de rotación</dt>
-            <dd className="text-sm text-ink">{formatIsoDateToDisplay(rotationStartDate)}</dd>
-          </div>
+        {isRotativo && (
+          <>
+            <div>
+              <dt className="text-xs text-muted-foreground">Modalidad</dt>
+              <dd className="text-sm font-medium text-ink">
+                {SCHEDULE_MODE_LABELS[mode]}
+                {computedShiftHours !== null ? ` (${formatHoursValue(computedShiftHours)} h/turno)` : ""}
+              </dd>
+            </div>
+            {excessPercent != null && (
+              <div>
+                <dt className="text-xs text-muted-foreground">% por exceso</dt>
+                <dd className="text-sm text-ink">{formatHoursValue(excessPercent)}%</dd>
+              </div>
+            )}
+          </>
         )}
         <div className="sm:col-span-3">
           <dt className="text-xs text-muted-foreground">
-            {isShiftMode ? "Horario del turno" : "Horario habitual"}
+            {isRotativo ? "Horario del turno" : "Horario habitual"}
           </dt>
           <dd className="text-sm text-ink">
-            {isShiftMode ? (
+            {isRotativo ? (
               shiftSummary || scheduleNotes || NO_WORK_INFO_LABEL
             ) : byDay.length === 0 ? (
               NO_WORK_INFO_LABEL

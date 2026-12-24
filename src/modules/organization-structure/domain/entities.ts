@@ -54,7 +54,7 @@ export interface PositionScheduleSegment {
 }
 
 /** Modalidad de horario del puesto. */
-export type PositionScheduleMode = "REGULAR" | "ROTATIVO" | "IRREGULAR"
+export type PositionScheduleMode = "REGULAR" | "ROTATIVO"
 
 /** Información laboral del puesto (lugar, jornada, descanso). */
 export interface PositionWorkInfo {
@@ -65,10 +65,9 @@ export interface PositionWorkInfo {
   break_minutes: number | null
   schedule_notes: string | null
   schedule_mode?: PositionScheduleMode | null
-  shift_hours?: number | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
 }
 
 /** Valor salarial vigente de un grupo (resuelto por vigencia temporal en el backend). */
@@ -190,10 +189,9 @@ export interface OrganizationPosition {
   break_minutes: number | null
   schedule_notes: string | null
   schedule_mode?: PositionScheduleMode | null
-  shift_hours?: number | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   schedule_segments?: PositionScheduleSegment[]
   job: OrganizationPositionJobRef | null
 }
@@ -275,10 +273,11 @@ export interface SavePositionInput {
   scheduleNotes: string | null
   segments: { day_of_week: number; start_time: string; end_time: string; display_order: number }[]
   scheduleMode?: PositionScheduleMode
-  shiftHours?: number | null
   shiftStartTime?: string | null
   shiftEndTime?: string | null
-  rotationStartDate?: string | null
+  excessPercent?: number | null
+  modeTransitionConfirmed?: boolean
+  workerFirstShifts?: WorkerFirstShiftInput[] | null
 }
 
 /** Cargo disponible en el selector del formulario del puesto. */
@@ -321,10 +320,9 @@ export interface PositionEditingData {
   break_minutes: number | null
   schedule_notes: string | null
   schedule_mode?: PositionScheduleMode | null
-  shift_hours?: number | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   schedule_segments?: PositionScheduleSegment[]
 }
 
@@ -668,4 +666,43 @@ export interface SaveGoverningDocumentInput {
   file: File
   /** Usuario que registra el documento (se guarda en `created_by`). */
   createdBy: string
+}
+
+/* ------------------------------------------------------------------ */
+/* Transición de modalidad REGULAR <-> ROTATIVO (A8 / A9)              */
+/* ------------------------------------------------------------------ */
+
+export interface WorkerFirstShiftInput {
+  assignment_id: string
+  plaza_number: number
+  first_shift_date: string
+  first_shift_time: string
+}
+
+export interface PositionModeTransitionWorker {
+  assignment_id: string
+  worker_id: string
+  worker_name: string
+  start_date: string
+  plaza_number: number | null
+  first_shift_date: string | null
+  first_shift_time: string | null
+}
+
+export interface PositionModeTransitionDraftPeriod {
+  period_id: string
+  year: number
+  month: number
+  status: string
+  affected_workers: number
+}
+
+export interface PositionModeTransitionImpact {
+  position_id: string
+  current_mode: PositionScheduleMode
+  authorized_quantity: number
+  shift_start_time: string | null
+  shift_end_time: string | null
+  active_workers: PositionModeTransitionWorker[]
+  draft_periods: PositionModeTransitionDraftPeriod[]
 }

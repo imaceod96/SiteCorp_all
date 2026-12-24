@@ -84,6 +84,7 @@ import { RepresentativeSelect } from "@/modules/representatives/presentation/com
 import {
   NO_WORK_INFO_LABEL,
   SCHEDULE_MODE_LABELS,
+  computeShiftDurationHours,
   fetchPositionScheduleSegments,
   formatBreak,
   formatHoursValue,
@@ -778,8 +779,11 @@ const WorkerDetail = () => {
   )
 
   // Fase 11A.3: jornada, descanso y horario resueltos desde el puesto
+  const positionScheduleMode = position?.schedule_mode ?? "REGULAR"
+  const isPositionRotativo = positionScheduleMode === "ROTATIVO"
   const jornadaPuesto = position
     ? formatJornada({
+        schedule_mode: positionScheduleMode,
         daily_hours: position.daily_hours,
         weekly_hours: position.weekly_hours,
         monthly_hours: position.monthly_hours,
@@ -790,11 +794,16 @@ const WorkerDetail = () => {
     () => formatScheduleByDay(positionSegments),
     [positionSegments]
   )
-  const positionScheduleMode = position?.schedule_mode ?? "REGULAR"
-  const isPositionShiftMode = positionScheduleMode === "ROTATIVO" || positionScheduleMode === "IRREGULAR"
+  const positionComputedShiftHours = React.useMemo(
+    () =>
+      position && isPositionRotativo
+        ? computeShiftDurationHours(position.shift_start_time, position.shift_end_time)
+        : null,
+    [position, isPositionRotativo]
+  )
   const positionShiftSummary = React.useMemo(
-    () => (position && isPositionShiftMode ? formatShiftScheduleText(position) : null),
-    [position, isPositionShiftMode]
+    () => (position && isPositionRotativo ? formatShiftScheduleText(position) : null),
+    [position, isPositionRotativo]
   )
 
   const currentContractInfo: CurrentContractInfo | null = React.useMemo(() => {
@@ -1340,27 +1349,54 @@ const WorkerDetail = () => {
                     <dt className="text-xs text-muted-foreground">Descanso</dt>
                     <dd className="text-sm text-ink">{descansoPuesto || NO_WORK_INFO_LABEL}</dd>
                   </div>
-                  {isPositionShiftMode && (
-                    <div>
-                      <dt className="text-xs text-muted-foreground">Modalidad</dt>
-                      <dd className="text-sm font-medium text-ink">
-                        {SCHEDULE_MODE_LABELS[positionScheduleMode]}
-                        {position.shift_hours != null ? ` (${formatHoursValue(position.shift_hours)} h/turno)` : ""}
-                      </dd>
-                    </div>
-                  )}
-                  {positionScheduleMode === "ROTATIVO" && position.rotation_start_date && (
-                    <div className="sm:col-span-2">
-                      <dt className="text-xs text-muted-foreground">Inicio de rotación</dt>
-                      <dd className="text-sm text-ink">{formatIsoDateToDisplay(position.rotation_start_date)}</dd>
-                    </div>
+                  {isPositionRotativo && (
+                    <>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Modalidad</dt>
+                        <dd className="text-sm font-medium text-ink">
+                          {SCHEDULE_MODE_LABELS[positionScheduleMode]}
+                          {positionComputedShiftHours !== null
+                            ? ` (${formatHoursValue(positionComputedShiftHours)} h/turno)`
+                            : ""}
+                        </dd>
+                      </div>
+                      {position.excess_percent != null && (
+                        <div>
+                          <dt className="text-xs text-muted-foreground">% por exceso</dt>
+                          <dd className="text-sm text-ink">{formatHoursValue(position.excess_percent)}%</dd>
+                        </div>
+                      )}
+                      {currentAssignment?.plaza_number != null && (
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Plaza asignada</dt>
+                          <dd className="text-sm text-ink">Plaza {currentAssignment.plaza_number}</dd>
+                        </div>
+                      )}
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs text-muted-foreground">Primer turno</dt>
+                        <dd className="text-sm text-ink">
+                          {currentAssignment?.first_shift_date ? (
+                            <>
+                              {formatIsoDateToDisplay(currentAssignment.first_shift_date)}
+                              {currentAssignment.first_shift_time
+                                ? ` · ${currentAssignment.first_shift_time.slice(0, 5)}`
+                                : ""}
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center rounded border border-sitecorp-warning/40 bg-sitecorp-warning/10 px-2 py-0.5 text-xs font-medium text-sitecorp-warning">
+                              Falta el primer turno
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                    </>
                   )}
                   <div className="sm:col-span-3">
                     <dt className="text-xs text-muted-foreground">
-                      {isPositionShiftMode ? "Horario del turno" : "Horario habitual"}
+                      {isPositionRotativo ? "Horario del turno" : "Horario habitual"}
                     </dt>
                     <dd className="text-sm text-ink">
-                      {isPositionShiftMode ? (
+                      {isPositionRotativo ? (
                         positionShiftSummary || position.schedule_notes || NO_WORK_INFO_LABEL
                       ) : positionScheduleByDay.length === 0 ? (
                         NO_WORK_INFO_LABEL

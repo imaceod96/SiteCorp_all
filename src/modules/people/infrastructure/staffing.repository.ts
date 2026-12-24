@@ -66,11 +66,10 @@ interface RawPositionRow {
   monthly_hours?: number | null
   break_minutes?: number | null
   schedule_notes?: string | null
-  schedule_mode?: "REGULAR" | "ROTATIVO" | "IRREGULAR" | null
-  shift_hours?: number | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   shift_start_time?: string | null
   shift_end_time?: string | null
-  rotation_start_date?: string | null
+  excess_percent?: number | null
   job: RawJobRow | RawJobRow[] | null
 }
 
@@ -95,10 +94,9 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
     break_minutes: row.break_minutes ?? null,
     schedule_notes: row.schedule_notes ?? null,
     schedule_mode: row.schedule_mode ?? "REGULAR",
-    shift_hours: row.shift_hours ?? null,
     shift_start_time: row.shift_start_time ?? null,
     shift_end_time: row.shift_end_time ?? null,
-    rotation_start_date: row.rotation_start_date ?? null,
+    excess_percent: row.excess_percent ?? null,
     job: job
       ? {
           id: job.id,
@@ -117,7 +115,7 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
 
 const POSITION_COLUMNS = `id, name, position_order, is_active, authorized_quantity,
    work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
-   schedule_mode, shift_hours, shift_start_time, shift_end_time, rotation_start_date,
+   schedule_mode, shift_start_time, shift_end_time, excess_percent,
    job:organization_jobs(
      id, name, hierarchy_order, is_active, area_id, is_cuadro, is_principal_specialist,
      area:organization_areas(id, name, hierarchy_order),
@@ -170,6 +168,9 @@ interface RawStaffingAssignmentRow {
   start_date: string
   end_date: string | null
   is_current: boolean
+  plaza_number?: number | null
+  first_shift_date?: string | null
+  first_shift_time?: string | null
   position: RawPositionRow | RawPositionRow[] | null
 }
 
@@ -212,8 +213,9 @@ const STAFFING_WORKER_COLUMNS = `id, code, first_name, first_surname, second_sur
    address, province, municipality, phone, email,
    assignments:worker_position_assignments(
      id, position_id, start_date, end_date, is_current,
+     plaza_number, first_shift_date, first_shift_time,
      position:organization_positions(
-       id, name, is_active, job_id,
+       id, name, is_active, job_id, schedule_mode, shift_start_time, shift_end_time, excess_percent,
        job:organization_jobs(
          id, name, is_active, area_id,
          area:organization_areas(id, name),
@@ -255,6 +257,9 @@ const toStaffingWorker = (row: RawStaffingWorkerRow): StaffingWorkerRow => ({
       start_date: assignment.start_date,
       end_date: assignment.end_date,
       is_current: assignment.is_current,
+      plaza_number: assignment.plaza_number ?? null,
+      first_shift_date: assignment.first_shift_date ?? null,
+      first_shift_time: assignment.first_shift_time ?? null,
       position: position ? toStaffingPosition(position) : null,
     }
   }),
@@ -472,3 +477,38 @@ export async function fetchSeparationReasons(): Promise<SeparationReason[]> {
   if (error) throw error
   return (data as SeparationReason[] | null) || []
 }
+
+export interface PositionRotationOccupancy {
+  occupiedPlazas: number[]
+  takenFirstShiftDates: string[]
+}
+
+/**
+ * Plazas y fechas de primer turno actualmente ocupadas en un puesto ROTATIVO.
+ * Sirve para proponer la primera plaza libre y advertir conflictos en la UI (A6 / A9).
+ */
+export async function fetchPositionRotationOccupancy(
+  positionId: string
+): Promise<PositionRotationOccupancy> {
+  const { data, error } = await supabase
+    .from("worker_position_assignments")
+    .select("plaza_number, first_shift_date")
+    .eq("position_id", positionId)
+    .eq("is_current", true)
+    .is("end_date", null)
+  if (error) throw error
+
+  const rows = (data as { plaza_number: number | null; first_shift_date: string | null }[] | null) || []
+  const occupiedPlazas: number[] = []
+  const takenFirstShiftDates: string[] = []
+  for (const row of rows) {
+    if (typeof row.plaza_number === "number" && row.plaza_number > 0) {
+      occupiedPlazas.push(row.plaza_number)
+    }
+    if (typeof row.first_shift_date === "string" && row.first_shift_date) {
+      takenFirstShiftDates.push(row.first_shift_date.slice(0, 10))
+    }
+  }
+  return { occupiedPlazas, takenFirstShiftDates }
+}
+
