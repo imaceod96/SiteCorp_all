@@ -248,6 +248,15 @@ export interface PrenominaClaConfig {
   night2_rate: number | null
 }
 
+/** Tramo de versión de rotación vigente dentro del mes exportado (Fase E). */
+export interface RotationExportVersionSegment {
+  from_date: string
+  to_date: string
+  shift_start_time: string | null
+  shift_end_time: string | null
+  authorized_quantity: number
+}
+
 /** Metadatos de cabecera de un bloque de puesto ROTATIVO en el Excel de prenómina de turnos (Fase E). */
 export interface RotationExportPositionMeta {
   position_id: string
@@ -259,6 +268,7 @@ export interface RotationExportPositionMeta {
   authorized_quantity: number
   covered_count: number
   month_shift_hours?: number | null
+  version_segments?: RotationExportVersionSegment[]
 }
 
 /** Fila diaria de la hoja «Rotación» en el Excel de prenómina de turnos (Fase E). */

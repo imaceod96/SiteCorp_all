@@ -1103,6 +1103,36 @@ BEGIN
   -- =========================================================================
   -- Ramas REGULAR y HOLIDAY (C2: excluye puestos ROTATIVO de REGULAR)
   -- =========================================================================
+  -- En prenómina de días feriados, asegurar turnos generados hasta fin del mes ANTES de evaluar elegibilidad ROTATIVO
+  IF v_is_holiday_period AND COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0') <> '1' THEN
+    FOR v_pos IN
+      SELECT op.id
+      FROM public.organization_positions op
+      WHERE op.organization_entity_id = v_period.organization_entity_id
+        AND op.schedule_mode = 'ROTATIVO'
+        AND EXISTS (
+          SELECT 1 FROM public.position_rotation_versions rv
+          WHERE rv.position_id = op.id
+            AND rv.effective_from <= v_month_end
+        )
+        AND COALESCE((
+          SELECT MAX(ps.shift_date)
+          FROM public.position_shifts ps
+          WHERE ps.position_id = op.id
+        ), DATE '1900-01-01') < v_month_end
+    LOOP
+      v_prev_ensure := COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0');
+      PERFORM set_config('app.in_rotation_ensure_horizon', '1', true);
+      PERFORM public.recalculate_position_shifts_from(
+        v_pos.id,
+        NULL,
+        'prenomina_rotation_ensure_horizon',
+        v_month_end
+      );
+      PERFORM set_config('app.in_rotation_ensure_horizon', v_prev_ensure, true);
+    END LOOP;
+  END IF;
+
   -- Enlazar filas sin assignment_id cuando existe una sola asignación válida no vencida
   UPDATE public.prenomina_worker_entries e
   SET assignment_id = a.id, employment_contract_id = c.id, updated_at = now()
@@ -1252,8 +1282,8 @@ BEGIN
           THEN (SELECT s.end_time FROM public.organization_job_cla_night_segments s WHERE s.organization_job_id = j.id AND s.segment_order = 2) ELSE NULL END,
       cla_night2_hourly_rate = CASE WHEN NOT v_is_holiday_period AND coalesce(j.has_abnormal_conditions, false) AND coalesce(j.cla_night_enabled, false)
           THEN (SELECT s.hourly_rate FROM public.organization_job_cla_night_segments s WHERE s.organization_job_id = j.id AND s.segment_order = 2) ELSE NULL END,
-      period_active_start = win.eff_start,
-      period_active_end = win.eff_end,
+      period_active_start = CASE WHEN v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' THEN NULL ELSE win.eff_start END,
+      period_active_end = CASE WHEN v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' THEN NULL ELSE win.eff_end END,
       max_worked_days = CASE WHEN v_is_holiday_period THEN e.max_worked_days ELSE win.max_active_days END,
       absence_days_in_period = CASE WHEN v_is_holiday_period THEN 0 ELSE calc.absence_days END,
       proposed_worked_days = CASE WHEN v_is_holiday_period THEN e.proposed_worked_days ELSE calc.proposed_days END,
@@ -1296,7 +1326,11 @@ BEGIN
       FROM public.worker_employment_periods ep
       WHERE ep.worker_id = w.id
         AND ep.hire_date <= v_month_end
-        AND (ep.separation_date IS NULL OR ep.separation_date >= GREATEST(v_month_start, a.start_date))
+        AND (
+          ep.separation_date IS NULL
+          OR ep.separation_date >= GREATEST(v_month_start, a.start_date)
+          OR (v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' AND ep.separation_date >= a.start_date)
+        )
       ORDER BY ep.hire_date DESC
       LIMIT 1
   ) ep ON true
@@ -1414,26 +1448,46 @@ BEGIN
           coalesce(w.has_doctorate_degree, false)
       ) AS res
   ) ac ON true
+  CROSS JOIN LATERAL (
+      SELECT (
+          v_is_holiday_period
+          AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO'
+          AND EXISTS (
+              SELECT 1
+              FROM public.entity_annual_holidays h_rot
+              WHERE h_rot.organization_entity_id = v_period.organization_entity_id
+                AND h_rot.holiday_year = v_period.period_year
+                AND extract(month FROM h_rot.holiday_date)::int = v_period.period_month
+                AND (v_period.holiday_ids IS NULL OR h_rot.id = ANY(v_period.holiday_ids))
+                AND public.compute_assignment_holiday_shift_hours(p.id, a.id, h_rot.holiday_date) > 0
+          )
+      ) AS has_holiday_hours
+  ) rot_hol
   WHERE e.period_id = v_period.id
     AND e.assignment_id = a.id
     AND (v_is_holiday_period OR COALESCE(p.schedule_mode, 'REGULAR') <> 'ROTATIVO')
     AND (w.hire_date IS NULL OR w.hire_date <= v_month_end)
     AND (ep.hire_date IS NULL OR ep.hire_date <= v_month_end)
-    AND a.start_date <= v_month_end
-    AND (COALESCE(a.end_date, a.scheduled_separation_date) IS NULL OR COALESCE(a.end_date, a.scheduled_separation_date) >= v_month_start)
-    AND NOT (
-      c.id IS NOT NULL
-      AND public.prenomina_contract_is_expired(
-          c.contract_type_code,
-          c.is_current,
-          c.end_date,
-          c.actual_end_date,
-          COALESCE(a.end_date, a.scheduled_separation_date),
-          v_month_start,
-          v_month_end
+    AND (
+      rot_hol.has_holiday_hours
+      OR (
+        a.start_date <= v_month_end
+        AND (COALESCE(a.end_date, a.scheduled_separation_date) IS NULL OR COALESCE(a.end_date, a.scheduled_separation_date) >= v_month_start)
+        AND NOT (
+          c.id IS NOT NULL
+          AND public.prenomina_contract_is_expired(
+              c.contract_type_code,
+              c.is_current,
+              c.end_date,
+              c.actual_end_date,
+              COALESCE(a.end_date, a.scheduled_separation_date),
+              v_month_start,
+              v_month_end
+          )
+        )
+        AND win.eff_start <= win.eff_end
       )
-    )
-    AND win.eff_start <= win.eff_end;
+    );
 
   -- Eliminar asignaciones que ya no solapan el período o cuyo contrato determinado ya venció
   DELETE FROM public.prenomina_worker_entries e
@@ -1467,18 +1521,35 @@ BEGIN
             AND vp.organization_entity_id = e.organization_entity_id
             AND (v_is_holiday_period OR COALESCE(vp.schedule_mode, 'REGULAR') <> 'ROTATIVO')
             AND (vw.hire_date IS NULL OR vw.hire_date <= v_month_end)
-            AND va.start_date <= v_month_end
-            AND (COALESCE(va.end_date, va.scheduled_separation_date) IS NULL OR COALESCE(va.end_date, va.scheduled_separation_date) >= v_month_start)
-            AND NOT (
-              vc.id IS NOT NULL
-              AND public.prenomina_contract_is_expired(
-                  vc.contract_type_code,
-                  vc.is_current,
-                  vc.end_date,
-                  vc.actual_end_date,
-                  COALESCE(va.end_date, va.scheduled_separation_date),
-                  v_month_start,
-                  v_month_end
+            AND (
+              (
+                v_is_holiday_period
+                AND COALESCE(vp.schedule_mode, 'REGULAR') = 'ROTATIVO'
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.entity_annual_holidays h_rot
+                  WHERE h_rot.organization_entity_id = v_period.organization_entity_id
+                    AND h_rot.holiday_year = v_period.period_year
+                    AND extract(month FROM h_rot.holiday_date)::int = v_period.period_month
+                    AND (v_period.holiday_ids IS NULL OR h_rot.id = ANY(v_period.holiday_ids))
+                    AND public.compute_assignment_holiday_shift_hours(vp.id, va.id, h_rot.holiday_date) > 0
+                )
+              )
+              OR (
+                va.start_date <= v_month_end
+                AND (COALESCE(va.end_date, va.scheduled_separation_date) IS NULL OR COALESCE(va.end_date, va.scheduled_separation_date) >= v_month_start)
+                AND NOT (
+                  vc.id IS NOT NULL
+                  AND public.prenomina_contract_is_expired(
+                      vc.contract_type_code,
+                      vc.is_current,
+                      vc.end_date,
+                      vc.actual_end_date,
+                      COALESCE(va.end_date, va.scheduled_separation_date),
+                      v_month_start,
+                      v_month_end
+                  )
+                )
               )
             )
       ))
@@ -1573,8 +1644,8 @@ BEGIN
       ),
       p.daily_hours,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.proposed_days END,
-      win.eff_start,
-      win.eff_end,
+      CASE WHEN v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' THEN NULL ELSE win.eff_start END,
+      CASE WHEN v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' THEN NULL ELSE win.eff_end END,
       CASE WHEN v_is_holiday_period THEN NULL ELSE win.max_active_days END,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.absence_days END,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.proposed_days END,
@@ -1658,7 +1729,11 @@ BEGIN
       FROM public.worker_employment_periods ep
       WHERE ep.worker_id = w.id
         AND ep.hire_date <= v_month_end
-        AND (ep.separation_date IS NULL OR ep.separation_date >= GREATEST(v_month_start, a.start_date))
+        AND (
+          ep.separation_date IS NULL
+          OR ep.separation_date >= GREATEST(v_month_start, a.start_date)
+          OR (v_is_holiday_period AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO' AND ep.separation_date >= a.start_date)
+        )
       ORDER BY ep.hire_date DESC
       LIMIT 1
   ) ep ON true
@@ -1776,25 +1851,45 @@ BEGIN
           coalesce(w.has_doctorate_degree, false)
       ) AS res
   ) ac ON true
+  CROSS JOIN LATERAL (
+      SELECT (
+          v_is_holiday_period
+          AND COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO'
+          AND EXISTS (
+              SELECT 1
+              FROM public.entity_annual_holidays h_rot
+              WHERE h_rot.organization_entity_id = v_period.organization_entity_id
+                AND h_rot.holiday_year = v_period.period_year
+                AND extract(month FROM h_rot.holiday_date)::int = v_period.period_month
+                AND (v_period.holiday_ids IS NULL OR h_rot.id = ANY(v_period.holiday_ids))
+                AND public.compute_assignment_holiday_shift_hours(p.id, a.id, h_rot.holiday_date) > 0
+          )
+      ) AS has_holiday_hours
+  ) rot_hol
   WHERE w.organization_entity_id = v_period.organization_entity_id
     AND (v_is_holiday_period OR COALESCE(p.schedule_mode, 'REGULAR') <> 'ROTATIVO')
     AND (w.hire_date IS NULL OR w.hire_date <= v_month_end)
     AND (ep.hire_date IS NULL OR ep.hire_date <= v_month_end)
-    AND a.start_date <= v_month_end
-    AND (COALESCE(a.end_date, a.scheduled_separation_date) IS NULL OR COALESCE(a.end_date, a.scheduled_separation_date) >= v_month_start)
-    AND NOT (
-      c.id IS NOT NULL
-      AND public.prenomina_contract_is_expired(
-          c.contract_type_code,
-          c.is_current,
-          c.end_date,
-          c.actual_end_date,
-          COALESCE(a.end_date, a.scheduled_separation_date),
-          v_month_start,
-          v_month_end
+    AND (
+      rot_hol.has_holiday_hours
+      OR (
+        a.start_date <= v_month_end
+        AND (COALESCE(a.end_date, a.scheduled_separation_date) IS NULL OR COALESCE(a.end_date, a.scheduled_separation_date) >= v_month_start)
+        AND NOT (
+          c.id IS NOT NULL
+          AND public.prenomina_contract_is_expired(
+              c.contract_type_code,
+              c.is_current,
+              c.end_date,
+              c.actual_end_date,
+              COALESCE(a.end_date, a.scheduled_separation_date),
+              v_month_start,
+              v_month_end
+          )
+        )
+        AND win.eff_start <= win.eff_end
       )
     )
-    AND win.eff_start <= win.eff_end
     AND NOT EXISTS (
       SELECT 1 FROM public.prenomina_worker_entries x
       WHERE x.period_id = v_period.id AND x.assignment_id = a.id
@@ -1804,51 +1899,29 @@ BEGIN
 
   -- Si es prenómina de días feriados, sincronizar `prenomina_holiday_entries`
   -- Fase D: puestos ROTATIVO usan horas reales de position_shifts (incluso domingos),
-  -- sin pago si 0h, payable_days = 0, respetando daily_hours_manual.
+  -- sin pago si 0h, payable_days = 0, respetando daily_hours_manual y sin aplicar
+  -- period_active_start/period_active_end (turnos nocturnos que terminan en feriado tras una baja).
   IF v_is_holiday_period THEN
-    -- Asegurar turnos generados hasta fin del mes para puestos ROTATIVO con rotación vigente
-    IF COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0') <> '1' THEN
-      FOR v_pos IN
-        SELECT op.id
-        FROM public.organization_positions op
-        WHERE op.organization_entity_id = v_period.organization_entity_id
-          AND op.schedule_mode = 'ROTATIVO'
-          AND EXISTS (
-            SELECT 1 FROM public.position_rotation_versions rv
-            WHERE rv.position_id = op.id
-              AND rv.effective_from <= v_month_end
-          )
-          AND COALESCE((
-            SELECT MAX(ps.shift_date)
-            FROM public.position_shifts ps
-            WHERE ps.position_id = op.id
-          ), DATE '1900-01-01') < v_month_end
-      LOOP
-        v_prev_ensure := COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0');
-        PERFORM set_config('app.in_rotation_ensure_horizon', '1', true);
-        PERFORM public.recalculate_position_shifts_from(
-          v_pos.id,
-          NULL,
-          'prenomina_rotation_ensure_horizon',
-          v_month_end
-        );
-        PERFORM set_config('app.in_rotation_ensure_horizon', v_prev_ensure, true);
-      END LOOP;
-    END IF;
-
     DELETE FROM public.prenomina_holiday_entries he
     WHERE he.period_id = v_period.id
       AND NOT EXISTS (
         SELECT 1
         FROM public.entity_annual_holidays h
         JOIN public.prenomina_worker_entries e ON e.id = he.worker_entry_id
+        LEFT JOIN public.worker_position_assignments a ON a.id = e.assignment_id
+        LEFT JOIN public.organization_positions p ON p.id = a.position_id
         WHERE h.organization_entity_id = v_period.organization_entity_id
           AND h.holiday_year = v_period.period_year
           AND extract(month FROM h.holiday_date)::int = v_period.period_month
           AND (v_period.holiday_ids IS NULL OR h.id = ANY(v_period.holiday_ids))
           AND h.holiday_date = he.holiday_date
-          AND (e.period_active_start IS NULL OR h.holiday_date >= e.period_active_start)
-          AND (e.period_active_end IS NULL OR h.holiday_date <= e.period_active_end)
+          AND (
+            COALESCE(p.schedule_mode, 'REGULAR') = 'ROTATIVO'
+            OR (
+              (e.period_active_start IS NULL OR h.holiday_date >= e.period_active_start)
+              AND (e.period_active_end IS NULL OR h.holiday_date <= e.period_active_end)
+            )
+          )
       );
 
     -- Actualizar filas existentes (REGULAR intacto; ROTATIVO sincroniza desde position_shifts si no es manual)
@@ -1856,40 +1929,43 @@ BEGIN
       holiday_id = h.id,
       holiday_name_snapshot = h.name,
       day_weight = COALESCE(
-        public.position_weekday_day_weight(src.position_id, extract(isodow from he.holiday_date)::int, true),
+        public.position_weekday_day_weight(src.position_id, extract(isodow from he0.holiday_date)::int, true),
         1.0
       ),
       daily_hours = CASE
-        WHEN COALESCE(he.daily_hours_manual, false) THEN he.daily_hours
+        WHEN COALESCE(he0.daily_hours_manual, false) THEN he0.daily_hours
         WHEN src.is_rotativo THEN src.shift_hours
-        ELSE public.position_date_scheduled_hours(src.position_id, he.holiday_date, COALESCE(src.workday_hours, 8))
+        ELSE public.position_date_scheduled_hours(src.position_id, he0.holiday_date, COALESCE(src.workday_hours, 8))
       END,
       worked = CASE
-        WHEN src.is_rotativo AND NOT COALESCE(he.daily_hours_manual, false) THEN (src.shift_hours > 0)
-        ELSE he.worked
+        WHEN src.is_rotativo AND NOT COALESCE(he0.daily_hours_manual, false) THEN (src.shift_hours > 0)
+        ELSE he0.worked
       END,
       pay_if_not_worked = CASE
-        WHEN src.is_rotativo AND NOT COALESCE(he.daily_hours_manual, false) THEN false
-        ELSE he.pay_if_not_worked
+        WHEN src.is_rotativo AND NOT COALESCE(he0.daily_hours_manual, false) THEN false
+        ELSE he0.pay_if_not_worked
       END,
       payment_multiplier = CASE
-        WHEN src.is_rotativo AND NOT COALESCE(he.daily_hours_manual, false)
+        WHEN src.is_rotativo AND NOT COALESCE(he0.daily_hours_manual, false)
           THEN (CASE WHEN src.shift_hours > 0 THEN 2 ELSE 1 END)
-        ELSE he.payment_multiplier
+        ELSE he0.payment_multiplier
       END,
       pay_tenure = CASE
-        WHEN src.is_rotativo AND NOT COALESCE(he.daily_hours_manual, false)
+        WHEN src.is_rotativo AND NOT COALESCE(he0.daily_hours_manual, false)
           THEN (src.shift_hours > 0 AND src.tenure_status = 'OK')
-        ELSE he.pay_tenure
+        ELSE he0.pay_tenure
       END,
       tenure_multiplier = CASE
-        WHEN src.is_rotativo AND NOT COALESCE(he.daily_hours_manual, false)
+        WHEN src.is_rotativo AND NOT COALESCE(he0.daily_hours_manual, false)
           THEN (CASE WHEN src.shift_hours > 0 AND src.tenure_status = 'OK' THEN 2 ELSE 1 END)
-        ELSE he.tenure_multiplier
+        ELSE he0.tenure_multiplier
       END,
       updated_at = now()
-    FROM public.entity_annual_holidays h,
-    LATERAL (
+    FROM public.prenomina_holiday_entries he0
+    JOIN public.entity_annual_holidays h
+      ON h.organization_entity_id = v_period.organization_entity_id
+     AND h.holiday_date = he0.holiday_date
+    CROSS JOIN LATERAL (
       SELECT
         a2.position_id,
         e2.assignment_id,
@@ -1898,19 +1974,18 @@ BEGIN
         (COALESCE(p2.schedule_mode, 'REGULAR') = 'ROTATIVO') AS is_rotativo,
         CASE
           WHEN COALESCE(p2.schedule_mode, 'REGULAR') = 'ROTATIVO'
-            THEN public.compute_assignment_holiday_shift_hours(a2.position_id, e2.assignment_id, he.holiday_date)
+            THEN public.compute_assignment_holiday_shift_hours(a2.position_id, e2.assignment_id, he0.holiday_date)
           ELSE 0::numeric(6,2)
         END AS shift_hours
       FROM public.prenomina_worker_entries e2
       LEFT JOIN public.worker_position_assignments a2 ON a2.id = e2.assignment_id
       LEFT JOIN public.organization_positions p2 ON p2.id = a2.position_id
-      WHERE e2.id = he.worker_entry_id
+      WHERE e2.id = he0.worker_entry_id
     ) src
-    WHERE he.period_id = v_period.id
-      AND h.organization_entity_id = v_period.organization_entity_id
-      AND h.holiday_date = he.holiday_date;
+    WHERE he0.id = he.id
+      AND he.period_id = v_period.id;
 
-    -- Insertar feriados nuevos (REGULAR intacto; ROTATIVO usa horas reales de turno)
+    -- Insertar feriados nuevos (REGULAR intacto; ROTATIVO usa horas reales de turno sin period_active_start/end)
     INSERT INTO public.prenomina_holiday_entries (
       period_id, worker_entry_id, organization_entity_id, holiday_id,
       holiday_date, holiday_name_snapshot,
@@ -1972,8 +2047,13 @@ BEGIN
         END AS shift_hours
     ) rot
     WHERE e.period_id = v_period.id
-      AND (e.period_active_start IS NULL OR h.holiday_date >= e.period_active_start)
-      AND (e.period_active_end IS NULL OR h.holiday_date <= e.period_active_end)
+      AND (
+        rot.is_rotativo
+        OR (
+          (e.period_active_start IS NULL OR h.holiday_date >= e.period_active_start)
+          AND (e.period_active_end IS NULL OR h.holiday_date <= e.period_active_end)
+        )
+      )
       AND NOT EXISTS (
         SELECT 1 FROM public.prenomina_holiday_entries x
         WHERE x.worker_entry_id = e.id AND x.holiday_date = h.holiday_date

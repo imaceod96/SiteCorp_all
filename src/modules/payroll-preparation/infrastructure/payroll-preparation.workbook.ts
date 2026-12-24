@@ -331,16 +331,65 @@ export async function buildPrenominaWorkbookBlob(
         return String(a.worker_name_snapshot || "").localeCompare(String(b.worker_name_snapshot || ""), "es")
       })
 
+      const segments = posMeta.version_segments || []
+      const lastSeg = segments[segments.length - 1]
       const uniquePlazasCovered = new Set(
         posSeats.filter((s) => !s.is_vacant).map((s) => s.plaza_number)
       )
       const uniquePlazasSeen = new Set(posSeats.map((s) => s.plaza_number))
-      const authorizedCount = posMeta.authorized_quantity > 0 ? posMeta.authorized_quantity : uniquePlazasSeen.size
+      const authorizedCount =
+        segments.length > 0
+          ? Number(lastSeg.authorized_quantity || 0)
+          : posMeta.authorized_quantity > 0
+            ? posMeta.authorized_quantity
+            : uniquePlazasSeen.size
       const coveredCount = uniquePlazasCovered.size
-      const scheduleLabel =
-        posMeta.shift_start_time && posMeta.shift_end_time
+
+      const scheduleLabel = (() => {
+        if (segments.length > 1) {
+          const distinctSchedules = new Set(
+            segments.map((sg) =>
+              sg.shift_start_time && sg.shift_end_time
+                ? `${sg.shift_start_time}–${sg.shift_end_time}`
+                : "—"
+            )
+          )
+          if (distinctSchedules.size > 1) {
+            return segments
+              .map(
+                (sg) =>
+                  `${sg.shift_start_time && sg.shift_end_time ? `${sg.shift_start_time}–${sg.shift_end_time}` : "—"} (${formatDateDMYExport(sg.from_date)}–${formatDateDMYExport(sg.to_date)})`
+              )
+              .join(", ")
+          }
+          return Array.from(distinctSchedules)[0] || "—"
+        }
+        if (segments.length === 1) {
+          return segments[0].shift_start_time && segments[0].shift_end_time
+            ? `${segments[0].shift_start_time}–${segments[0].shift_end_time}`
+            : "—"
+        }
+        return posMeta.shift_start_time && posMeta.shift_end_time
           ? `${posMeta.shift_start_time}–${posMeta.shift_end_time}`
           : "—"
+      })()
+
+      const plazasLabel = (() => {
+        if (segments.length > 1) {
+          const distinctAuth = new Set(segments.map((sg) => sg.authorized_quantity))
+          if (distinctAuth.size > 1) {
+            const detail = segments
+              .map(
+                (sg) =>
+                  `${sg.authorized_quantity} (${formatDateDMYExport(sg.from_date)}–${formatDateDMYExport(sg.to_date)})`
+              )
+              .join(", ")
+            return `${coveredCount} cubiertas / autorizadas: ${detail}`
+          }
+        }
+        return `${coveredCount}/${authorizedCount}`
+      })()
+
       const sampleEntry = posSeats
         .map(
           (s) =>
@@ -353,7 +402,7 @@ export async function buildPrenominaWorkbookBlob(
       const areaLabel = posMeta.area_name || sampleEntry?.area_name_snapshot || "—"
 
       const blockTitleRow = mainSheet.addRow([
-        `Puesto: ${posMeta.position_name} | Cargo: ${jobLabel} | Área: ${areaLabel} | Horario: ${scheduleLabel} | Plazas: ${coveredCount}/${authorizedCount}`,
+        `Puesto: ${posMeta.position_name} | Cargo: ${jobLabel} | Área: ${areaLabel} | Horario: ${scheduleLabel} | Plazas: ${plazasLabel}`,
       ])
       blockTitleRow.font = { bold: true }
 

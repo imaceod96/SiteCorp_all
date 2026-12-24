@@ -102,6 +102,7 @@ export type {
   PrenominaNightInput,
   PrenominaClaInput,
   RotationExportPositionMeta,
+  RotationExportVersionSegment,
   RotationExportDayRow,
 } from "./domain/entities"
 

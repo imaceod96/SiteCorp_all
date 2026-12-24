@@ -1807,12 +1807,12 @@ DROP FUNCTION IF EXISTS public.prenomina_refresh_workers_internal(uuid);
 DROP TABLE IF EXISTS public.prenomina_rotation_seats;
 
 -- 6. Bloquear rollback si existen períodos ROTATION (evita borrar prenóminas de turnos en silencio)
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.prenomina_periods WHERE period_type = 'ROTATION') THEN
     RAISE EXCEPTION 'No se puede revertir 20261226000001 porque existen períodos de prenómina de tipo ROTATION. Respáldalos y elimínalos explícitamente antes de ejecutar el rollback.';
   END IF;
-END $;
+END $$;
 
 -- 7. Restaurar índice y CHECK de prenomina_periods (solo REGULAR y HOLIDAY)
 DROP INDEX IF EXISTS public.prenomina_periods_rotation_unique;

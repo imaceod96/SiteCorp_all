@@ -21,6 +21,7 @@ import type {
   PrenominaWorkerEntry,
   RotationExportDayRow,
   RotationExportPositionMeta,
+  RotationExportVersionSegment,
 } from "../domain/entities"
 
 /**
@@ -446,21 +447,56 @@ const hhmm = (raw: string | null | undefined): string | null => {
   return match ? match[1] : null
 }
 
+export type RawRotationExportPosition = {
+  id: string
+  name: string
+  schedule_mode: string | null
+  authorized_quantity: number | null
+  shift_start_time: string | null
+  shift_end_time: string | null
+  job?:
+    | { name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }
+    | Array<{ name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }>
+    | null
+}
+
+export type RawRotationExportVersion = {
+  position_id: string
+  effective_from: string
+  effective_to: string | null
+  authorized_quantity: number
+  initial_plaza: number
+  shift_start_time: string | null
+  shift_end_time: string | null
+}
+
+export type RawRotationExportShift = {
+  position_id: string
+  shift_date: string
+  start_at: string
+  end_at: string
+  source: string | null
+  worker?:
+    | { first_name?: string | null; first_surname?: string | null; second_surname?: string | null }
+    | Array<{ first_name?: string | null; first_surname?: string | null; second_surname?: string | null }>
+    | null
+}
+
 /**
- * Carga metadatos de puestos ROTATIVO y el calendario diario («Rotación») desde el último
- * día del mes anterior hasta el último día del mes para exportar el Excel de Fase E.
- * Usa tablas con RLS habilitado para `prenomina.view` / `prenomina.manage`.
+ * Construye metadatos históricos de puestos (horas de turno del mes + tramos de versiones vigentes)
+ * y las filas diarias de «Rotación» a partir de datos crudos.
  */
-export const selectRotationExportContext = async (
-  entityId: string,
+export const buildRotationExportContextFromData = (
   year: number,
   month: number,
-  positionIds: string[],
+  relevantPositions: RawRotationExportPosition[],
+  verRows: RawRotationExportVersion[],
+  shiftRows: RawRotationExportShift[],
   holidayDates: string[]
-): Promise<{
+): {
   positions: RotationExportPositionMeta[]
   days: RotationExportDayRow[]
-}> => {
+} => {
   const monthStartIso = `${year}-${pad2(month)}-01`
   const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
   const monthEndIso = `${year}-${pad2(month)}-${pad2(lastDayOfMonth)}`
@@ -469,95 +505,27 @@ export const selectRotationExportContext = async (
   const monthEndExclusiveMs = parseLocalTimestampMs(`${addDaysUtc(monthEndIso, 1)}T00:00`)
   const holidaySet = new Set(holidayDates.map((d) => String(d).slice(0, 10)))
 
-  const { data: posRows, error: posErr } = await supabase
-    .from("organization_positions")
-    .select(
-      "id, name, schedule_mode, authorized_quantity, shift_start_time, shift_end_time, job:organization_jobs(name, area:organization_areas(name))"
-    )
-    .eq("organization_entity_id", entityId)
-    .order("name", { ascending: true })
-
-  if (posErr) throw posErr
-
-  type RawPos = {
-    id: string
-    name: string
-    schedule_mode: string | null
-    authorized_quantity: number | null
-    shift_start_time: string | null
-    shift_end_time: string | null
-    job?:
-      | { name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }
-      | Array<{ name?: string | null; area?: { name?: string | null } | Array<{ name?: string | null }> | null }>
-      | null
-  }
-
-  const wantedIds = new Set(positionIds.filter(Boolean))
-  const relevantPositions = ((posRows || []) as RawPos[]).filter(
-    (p) => p.schedule_mode === "ROTATIVO" || wantedIds.has(p.id)
-  )
-
-  if (relevantPositions.length === 0) {
-    return { positions: [], days: [] }
-  }
-
-  const posIds = relevantPositions.map((p) => p.id)
-
-  const [{ data: verRows }, { data: shiftRows }] = await Promise.all([
-    supabase
-      .from("position_rotation_versions")
-      .select("position_id, effective_from, effective_to, authorized_quantity, initial_plaza, shift_start_time, shift_end_time")
-      .in("position_id", posIds)
-      .order("effective_from", { ascending: true }),
-    supabase
-      .from("position_shifts")
-      .select("position_id, shift_date, start_at, end_at, source, worker:workers(first_name, first_surname, second_surname)")
-      .in("position_id", posIds)
-      .gte("shift_date", prevLastDayIso)
-      .lte("shift_date", monthEndIso)
-      .order("shift_date", { ascending: true })
-      .order("start_at", { ascending: true }),
-  ])
-
-  type RawVer = {
-    position_id: string
-    effective_from: string
-    effective_to: string | null
-    authorized_quantity: number
-    initial_plaza: number
-    shift_start_time: string | null
-    shift_end_time: string | null
-  }
-  type RawShift = {
-    position_id: string
-    shift_date: string
-    start_at: string
-    end_at: string
-    source: string | null
-    worker?:
-      | { first_name?: string | null; first_surname?: string | null; second_surname?: string | null }
-      | Array<{ first_name?: string | null; first_surname?: string | null; second_surname?: string | null }>
-      | null
-  }
-
-  const versionsByPos = new Map<string, RawVer[]>()
-  for (const v of (verRows || []) as RawVer[]) {
+  const versionsByPos = new Map<string, RawRotationExportVersion[]>()
+  for (const v of verRows) {
     const list = versionsByPos.get(v.position_id) || []
     list.push(v)
     versionsByPos.set(v.position_id, list)
   }
+  for (const list of versionsByPos.values()) {
+    list.sort((a, b) => a.effective_from.localeCompare(b.effective_from))
+  }
 
-  const shiftsByPosDate = new Map<string, RawShift[]>()
-  for (const s of (shiftRows || []) as RawShift[]) {
+  const shiftsByPosDate = new Map<string, RawRotationExportShift[]>()
+  for (const s of shiftRows) {
     const key = `${s.position_id}::${String(s.shift_date).slice(0, 10)}`
     const list = shiftsByPosDate.get(key) || []
     list.push(s)
     shiftsByPosDate.set(key, list)
   }
 
-  const findVersionOn = (posId: string, dateIso: string): RawVer | null => {
+  const findVersionOn = (posId: string, dateIso: string): RawRotationExportVersion | null => {
     const list = versionsByPos.get(posId) || []
-    let match: RawVer | null = null
+    let match: RawRotationExportVersion | null = null
     for (const v of list) {
       if (v.effective_from <= dateIso && (!v.effective_to || v.effective_to >= dateIso)) {
         match = v
@@ -566,7 +534,7 @@ export const selectRotationExportContext = async (
     return match
   }
 
-  const computeTheoreticalPlaza = (ver: RawVer, dateIso: string): number => {
+  const computeTheoreticalPlaza = (ver: RawRotationExportVersion, dateIso: string): number => {
     const q = Math.max(1, Number(ver.authorized_quantity || 1))
     const offset = Number(ver.initial_plaza || 1) - 1 + daysBetweenIso(ver.effective_from, dateIso)
     return (((offset % q) + q) % q) + 1
@@ -588,23 +556,66 @@ export const selectRotationExportContext = async (
   for (const pos of relevantPositions) {
     const job = Array.isArray(pos.job) ? pos.job[0] : pos.job
     const area = job && (Array.isArray(job.area) ? job.area[0] : job.area)
-    positions.push({
-      position_id: pos.id,
-      position_name: pos.name,
-      job_name: job?.name ?? null,
-      area_name: area?.name ?? null,
-      shift_start_time: hhmm(pos.shift_start_time),
-      shift_end_time: hhmm(pos.shift_end_time),
-      authorized_quantity: Number(pos.authorized_quantity || 0),
-      covered_count: 0,
-    })
+
+    let monthShiftHours = 0
+    const segmentBuilder: Array<{ _ver: RawRotationExportVersion } & RotationExportVersionSegment> = []
 
     let cursor = prevLastDayIso
     while (cursor <= monthEndIso) {
       const ver = findVersionOn(pos.id, cursor)
       const tp = ver ? computeTheoreticalPlaza(ver, cursor) : null
-      const dayShifts = shiftsByPosDate.get(`${pos.id}::${cursor}`) || []
 
+      // Punto 4: calcular las horas de turno del mes con las versiones y horarios de cada día (haya o no trabajador)
+      if (ver) {
+        const st = hhmm(ver.shift_start_time)
+        const et = hhmm(ver.shift_end_time)
+        if (st && et) {
+          const crosses = et <= st
+          const startMs = parseLocalTimestampMs(`${cursor}T${st}`)
+          const endDate = crosses ? addDaysUtc(cursor, 1) : cursor
+          let endMs = parseLocalTimestampMs(`${endDate}T${et}`)
+
+          const nextCursor = addDaysUtc(cursor, 1)
+          const nextVer = findVersionOn(pos.id, nextCursor)
+          if (nextVer && nextVer !== ver && nextVer.shift_start_time) {
+            const nextSt = hhmm(nextVer.shift_start_time)
+            if (nextSt) {
+              const nextStartMs = parseLocalTimestampMs(`${nextCursor}T${nextSt}`)
+              const oldNextStartMs = parseLocalTimestampMs(`${nextCursor}T${st}`)
+              if (et === st && endMs === oldNextStartMs && nextStartMs > startMs) {
+                endMs = nextStartMs
+              } else if (endMs > nextStartMs && nextStartMs > startMs) {
+                endMs = nextStartMs
+              }
+            }
+          }
+
+          const ovStart = Math.max(startMs, monthStartMs)
+          const ovEnd = Math.min(endMs, monthEndExclusiveMs)
+          if (ovEnd > ovStart) {
+            monthShiftHours += (ovEnd - ovStart) / 3_600_000
+          }
+        }
+      }
+
+      // Punto 5: tramos de versiones vigentes dentro del mes [monthStartIso .. monthEndIso]
+      if (cursor >= monthStartIso && ver) {
+        const lastSeg = segmentBuilder[segmentBuilder.length - 1]
+        if (lastSeg && lastSeg._ver === ver) {
+          lastSeg.to_date = cursor
+        } else {
+          segmentBuilder.push({
+            _ver: ver,
+            from_date: cursor,
+            to_date: cursor,
+            shift_start_time: hhmm(ver.shift_start_time),
+            shift_end_time: hhmm(ver.shift_end_time),
+            authorized_quantity: Number(ver.authorized_quantity || 0),
+          })
+        }
+      }
+
+      const dayShifts = shiftsByPosDate.get(`${pos.id}::${cursor}`) || []
       if (dayShifts.length === 0) {
         if (ver) {
           days.push({
@@ -654,7 +665,104 @@ export const selectRotationExportContext = async (
 
       cursor = addDaysUtc(cursor, 1)
     }
+
+    const versionSegments: RotationExportVersionSegment[] = segmentBuilder.map(
+      ({ from_date, to_date, shift_start_time, shift_end_time, authorized_quantity }) => ({
+        from_date,
+        to_date,
+        shift_start_time,
+        shift_end_time,
+        authorized_quantity,
+      })
+    )
+    const primarySeg = versionSegments[versionSegments.length - 1] ?? null
+
+    positions.push({
+      position_id: pos.id,
+      position_name: pos.name,
+      job_name: job?.name ?? null,
+      area_name: area?.name ?? null,
+      shift_start_time: primarySeg ? primarySeg.shift_start_time : hhmm(pos.shift_start_time),
+      shift_end_time: primarySeg ? primarySeg.shift_end_time : hhmm(pos.shift_end_time),
+      authorized_quantity: primarySeg ? primarySeg.authorized_quantity : Number(pos.authorized_quantity || 0),
+      covered_count: 0,
+      month_shift_hours: Math.round(monthShiftHours * 100) / 100,
+      version_segments: versionSegments,
+    })
   }
 
   return { positions, days }
+}
+
+/**
+ * Carga metadatos de puestos ROTATIVO y el calendario diario («Rotación») desde el último
+ * día del mes anterior hasta el último día del mes para exportar el Excel de Fase E.
+ * Usa tablas con RLS habilitado para `prenomina.view` / `prenomina.manage`.
+ */
+export const selectRotationExportContext = async (
+  entityId: string,
+  year: number,
+  month: number,
+  positionIds: string[],
+  holidayDates: string[]
+): Promise<{
+  positions: RotationExportPositionMeta[]
+  days: RotationExportDayRow[]
+}> => {
+  const monthStartIso = `${year}-${pad2(month)}-01`
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const monthEndIso = `${year}-${pad2(month)}-${pad2(lastDayOfMonth)}`
+  const prevLastDayIso = addDaysUtc(monthStartIso, -1)
+
+  const { data: posRows, error: posErr } = await supabase
+    .from("organization_positions")
+    .select(
+      "id, name, schedule_mode, authorized_quantity, shift_start_time, shift_end_time, job:organization_jobs(name, area:organization_areas(name))"
+    )
+    .eq("organization_entity_id", entityId)
+    .order("name", { ascending: true })
+
+  if (posErr) throw posErr
+
+  const wantedIds = new Set(positionIds.filter(Boolean))
+  const relevantPositions = ((posRows || []) as RawRotationExportPosition[]).filter(
+    (p) => p.schedule_mode === "ROTATIVO" || wantedIds.has(p.id)
+  )
+
+  if (relevantPositions.length === 0) {
+    return { positions: [], days: [] }
+  }
+
+  const posIds = relevantPositions.map((p) => p.id)
+
+  const [
+    { data: verRows, error: verErr },
+    { data: shiftRows, error: shiftErr },
+  ] = await Promise.all([
+    supabase
+      .from("position_rotation_versions")
+      .select("position_id, effective_from, effective_to, authorized_quantity, initial_plaza, shift_start_time, shift_end_time")
+      .in("position_id", posIds)
+      .order("effective_from", { ascending: true }),
+    supabase
+      .from("position_shifts")
+      .select("position_id, shift_date, start_at, end_at, source, worker:workers(first_name, first_surname, second_surname)")
+      .in("position_id", posIds)
+      .gte("shift_date", prevLastDayIso)
+      .lte("shift_date", monthEndIso)
+      .order("shift_date", { ascending: true })
+      .order("start_at", { ascending: true }),
+  ])
+
+  if (verErr) throw verErr
+  if (shiftErr) throw shiftErr
+
+  return buildRotationExportContextFromData(
+    year,
+    month,
+    relevantPositions,
+    (verRows || []) as RawRotationExportVersion[],
+    (shiftRows || []) as RawRotationExportShift[],
+    holidayDates
+  )
 }

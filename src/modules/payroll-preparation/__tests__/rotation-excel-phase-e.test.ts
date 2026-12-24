@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import ExcelJS from "exceljs"
+import { supabase } from "@/lib/supabase"
+import {
+  buildRotationExportContextFromData,
+  selectRotationExportContext,
+} from "../infrastructure/payroll-preparation.repository"
 import {
   HOLIDAY_PRENOMINA_EXPORT_HEADERS,
   PRENOMINA_EXPORT_HEADERS,
@@ -701,4 +706,292 @@ describe("Fase E — Exportación Excel de prenómina de turnos rotativos", () =
     )
     expect(holHeaders).toEqual([...HOLIDAY_PRENOMINA_EXPORT_HEADERS])
   })
+
+  it("Corrección 4: month_shift_hours viene de las versiones del mes (744h aunque teóricas sumen 648h)", async () => {
+    const { positions, days } = buildRotationExportContextFromData(
+      2027,
+      1,
+      [
+        {
+          id: "pos-1",
+          name: "Garita Norte",
+          schedule_mode: "ROTATIVO",
+          authorized_quantity: 4,
+          shift_start_time: "07:00:00",
+          shift_end_time: "07:00:00",
+          job: { name: "Custodio", area: { name: "Seguridad" } },
+        },
+      ],
+      [
+        {
+          position_id: "pos-1",
+          effective_from: "2026-12-31",
+          effective_to: null,
+          authorized_quantity: 4,
+          initial_plaza: 1,
+          shift_start_time: "07:00:00",
+          shift_end_time: "07:00:00",
+        },
+      ],
+      [],
+      []
+    )
+
+    expect(positions).toHaveLength(1)
+    expect(positions[0].month_shift_hours).toBe(744)
+    expect(days).toHaveLength(32)
+
+    const entries: PrenominaWorkerEntry[] = [
+      makeWorkerEntry({ id: "e-1", assignment_id: "a-1", worker_name_snapshot: "T1", plaza_number_snapshot: 1, theoretical_hours: 192, real_hours: 204 }),
+      makeWorkerEntry({ id: "e-2", assignment_id: "a-2", worker_name_snapshot: "T2", plaza_number_snapshot: 2, theoretical_hours: 192, real_hours: 204 }),
+      makeWorkerEntry({ id: "e-3", assignment_id: "a-3", worker_name_snapshot: "T3", plaza_number_snapshot: 3, theoretical_hours: 192, real_hours: 204 }),
+      makeWorkerEntry({ id: "e-4", assignment_id: "a-4", worker_name_snapshot: "T4 (desde 19/01)", plaza_number_snapshot: 4, theoretical_hours: 72, real_hours: 132 }),
+    ]
+    const seats: PrenominaRotationSeat[] = [
+      makeSeat({ id: "s-1", plaza_number: 1, worker_entry_id: "e-1", assignment_id: "a-1", worker_name_snapshot: "T1", theoretical_hours: 192, real_hours: 204 }),
+      makeSeat({ id: "s-2", plaza_number: 2, worker_entry_id: "e-2", assignment_id: "a-2", worker_name_snapshot: "T2", theoretical_hours: 192, real_hours: 204 }),
+      makeSeat({ id: "s-3", plaza_number: 3, worker_entry_id: "e-3", assignment_id: "a-3", worker_name_snapshot: "T3", theoretical_hours: 192, real_hours: 204 }),
+      makeSeat({ id: "s-4", plaza_number: 4, worker_entry_id: "e-4", assignment_id: "a-4", worker_name_snapshot: "T4 (desde 19/01)", theoretical_hours: 72, real_hours: 132 }),
+    ]
+
+    const blob = await buildPrenominaWorkbookBlob(entries, {}, {
+      entityName: "Entidad Demo",
+      year: 2027,
+      month: 1,
+      status: "BORRADOR",
+      generatedAt: new Date("2027-02-01T12:00:00Z"),
+      periodType: "ROTATION",
+      rotationSeats: seats,
+      rotationPositions: positions,
+      rotationDays: days,
+    })
+
+    const wb = await loadWorkbookFromBlob(blob)
+    const main = wb.getWorksheet("Prenómina de turnos")!
+    const controlRow = findRowByCellText(main, 2, "Control")!
+    expect(controlRow).toBeDefined()
+    expect(Number(controlRow.getCell(4).value)).toBe(744)
+    expect(Number(controlRow.getCell(6).value)).toBe(648)
+    expect(Number(controlRow.getCell(8).value)).toBe(744)
+    expect(Number(controlRow.getCell(10).value)).toBe(0)
+  })
+
+  it("Corrección 5a: mes cerrado usa horario y plazas de position_rotation_versions vigentes en ese mes (ignora cambios posteriores)", async () => {
+    const { positions, days } = buildRotationExportContextFromData(
+      2027,
+      1,
+      [
+        {
+          id: "pos-closed",
+          name: "Garita Histórica",
+          // El puesto hoy (marzo) tiene 6 plazas y horario 19:00–07:00
+          schedule_mode: "ROTATIVO",
+          authorized_quantity: 6,
+          shift_start_time: "19:00:00",
+          shift_end_time: "07:00:00",
+          job: { name: "Custodio", area: { name: "Seguridad" } },
+        },
+      ],
+      [
+        {
+          position_id: "pos-closed",
+          effective_from: "2026-12-31",
+          effective_to: "2027-02-28",
+          authorized_quantity: 4,
+          initial_plaza: 1,
+          shift_start_time: "07:00:00",
+          shift_end_time: "07:00:00",
+        },
+        {
+          position_id: "pos-closed",
+          effective_from: "2027-03-01",
+          effective_to: null,
+          authorized_quantity: 6,
+          initial_plaza: 1,
+          shift_start_time: "19:00:00",
+          shift_end_time: "07:00:00",
+        },
+      ],
+      [],
+      []
+    )
+
+    expect(positions[0].shift_start_time).toBe("07:00")
+    expect(positions[0].shift_end_time).toBe("07:00")
+    expect(positions[0].authorized_quantity).toBe(4)
+
+    const blob = await buildPrenominaWorkbookBlob(
+      [
+        makeWorkerEntry({ id: "e-1", assignment_id: "a-1", position_name_snapshot: "Garita Histórica", plaza_number_snapshot: 1, theoretical_hours: 186, real_hours: 248 }),
+        makeWorkerEntry({ id: "e-2", assignment_id: "a-2", position_name_snapshot: "Garita Histórica", plaza_number_snapshot: 2, theoretical_hours: 186, real_hours: 248 }),
+        makeWorkerEntry({ id: "e-3", assignment_id: "a-3", position_name_snapshot: "Garita Histórica", plaza_number_snapshot: 3, theoretical_hours: 186, real_hours: 248 }),
+      ],
+      {},
+      {
+        entityName: "Entidad Demo",
+        year: 2027,
+        month: 1,
+        status: "CERRADA",
+        generatedAt: new Date("2027-04-01T12:00:00Z"),
+        periodType: "ROTATION",
+        rotationSeats: [
+          makeSeat({ id: "s-1", position_id: "pos-closed", plaza_number: 1, worker_entry_id: "e-1", assignment_id: "a-1", theoretical_hours: 186, real_hours: 248 }),
+          makeSeat({ id: "s-2", position_id: "pos-closed", plaza_number: 2, worker_entry_id: "e-2", assignment_id: "a-2", theoretical_hours: 186, real_hours: 248 }),
+          makeSeat({ id: "s-3", position_id: "pos-closed", plaza_number: 3, worker_entry_id: "e-3", assignment_id: "a-3", theoretical_hours: 186, real_hours: 248 }),
+          makeSeat({ id: "s-4", position_id: "pos-closed", plaza_number: 4, is_vacant: true, theoretical_hours: 186, real_hours: 0 }),
+        ],
+        rotationPositions: positions,
+        rotationDays: days,
+      }
+    )
+
+    const wb = await loadWorkbookFromBlob(blob)
+    const main = wb.getWorksheet("Prenómina de turnos")!
+    const titleText = String(main.getRow(10).getCell(1).value)
+    expect(titleText).toContain("Horario: 07:00–07:00")
+    expect(titleText).toContain("Plazas: 3/4")
+    expect(titleText).not.toContain("19:00")
+  })
+
+  it("Corrección 5b: cambio de versión a mitad de mes muestra ambos horarios y ambas plazas con sus fechas en el título del bloque", async () => {
+    const { positions, days } = buildRotationExportContextFromData(
+      2027,
+      1,
+      [
+        {
+          id: "pos-split",
+          name: "Garita Cambio",
+          schedule_mode: "ROTATIVO",
+          authorized_quantity: 5,
+          shift_start_time: "08:00:00",
+          shift_end_time: "08:00:00",
+          job: { name: "Custodio", area: { name: "Seguridad" } },
+        },
+      ],
+      [
+        {
+          position_id: "pos-split",
+          effective_from: "2026-12-31",
+          effective_to: "2027-01-15",
+          authorized_quantity: 4,
+          initial_plaza: 1,
+          shift_start_time: "07:00:00",
+          shift_end_time: "07:00:00",
+        },
+        {
+          position_id: "pos-split",
+          effective_from: "2027-01-16",
+          effective_to: null,
+          authorized_quantity: 5,
+          initial_plaza: 1,
+          shift_start_time: "08:00:00",
+          shift_end_time: "08:00:00",
+        },
+      ],
+      [],
+      []
+    )
+
+    expect(positions[0].month_shift_hours).toBe(744)
+    expect(positions[0].version_segments).toEqual([
+      {
+        from_date: "2027-01-01",
+        to_date: "2027-01-15",
+        shift_start_time: "07:00",
+        shift_end_time: "07:00",
+        authorized_quantity: 4,
+      },
+      {
+        from_date: "2027-01-16",
+        to_date: "2027-01-31",
+        shift_start_time: "08:00",
+        shift_end_time: "08:00",
+        authorized_quantity: 5,
+      },
+    ])
+
+    const blob = await buildPrenominaWorkbookBlob(
+      [
+        makeWorkerEntry({ id: "e-1", assignment_id: "a-1", position_name_snapshot: "Garita Cambio", plaza_number_snapshot: 1, theoretical_hours: 186, real_hours: 186 }),
+      ],
+      {},
+      {
+        entityName: "Entidad Demo",
+        year: 2027,
+        month: 1,
+        status: "CERRADA",
+        generatedAt: new Date("2027-02-01T12:00:00Z"),
+        periodType: "ROTATION",
+        rotationSeats: [
+          makeSeat({ id: "s-1", position_id: "pos-split", plaza_number: 1, worker_entry_id: "e-1", assignment_id: "a-1", theoretical_hours: 186, real_hours: 186 }),
+        ],
+        rotationPositions: positions,
+        rotationDays: days,
+      }
+    )
+
+    const wb = await loadWorkbookFromBlob(blob)
+    const main = wb.getWorksheet("Prenómina de turnos")!
+    const titleText = String(main.getRow(10).getCell(1).value)
+    expect(titleText).toContain("07:00–07:00 (01/01/2027–15/01/2027), 08:00–08:00 (16/01/2027–31/01/2027)")
+    expect(titleText).toContain("4 (01/01/2027–15/01/2027), 5 (16/01/2027–31/01/2027)")
+  })
+
+  it("Corrección 5c: selectRotationExportContext lanza error si falla position_rotation_versions o position_shifts", async () => {
+    const mockBuilder = (result: { data: unknown; error: unknown }) => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => chain,
+        gte: () => chain,
+        lte: () => chain,
+        order: () => chain,
+        then: (onFulfilled: (val: unknown) => unknown) => Promise.resolve(result).then(onFulfilled),
+      }
+      return chain
+    }
+
+    const posData = [
+      {
+        id: "pos-1",
+        name: "Garita Norte",
+        schedule_mode: "ROTATIVO",
+        authorized_quantity: 4,
+        shift_start_time: "07:00:00",
+        shift_end_time: "07:00:00",
+        job: null,
+      },
+    ]
+
+    const spy = vi.spyOn(supabase, "from")
+    try {
+      spy.mockImplementation(((table: string) => {
+        if (table === "organization_positions") return mockBuilder({ data: posData, error: null })
+        if (table === "position_rotation_versions") {
+          return mockBuilder({ data: null, error: new Error("RLS denied versions") })
+        }
+        return mockBuilder({ data: [], error: null })
+      }) as never)
+
+      await expect(
+        selectRotationExportContext("org-1", 2027, 1, ["pos-1"], [])
+      ).rejects.toThrow("RLS denied versions")
+
+      spy.mockImplementation(((table: string) => {
+        if (table === "organization_positions") return mockBuilder({ data: posData, error: null })
+        if (table === "position_rotation_versions") return mockBuilder({ data: [], error: null })
+        if (table === "position_shifts") {
+          return mockBuilder({ data: null, error: new Error("Network error shifts") })
+        }
+        return mockBuilder({ data: [], error: null })
+      }) as never)
+
+      await expect(
+        selectRotationExportContext("org-1", 2027, 1, ["pos-1"], [])
+      ).rejects.toThrow("Network error shifts")
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
+
