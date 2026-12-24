@@ -12,41 +12,43 @@ DROP FUNCTION IF EXISTS public.trg_refresh_draft_rotation_on_manual_shift();
 -- 2. Restaurar recalculate_position_shifts_from (Fase B)
 CREATE OR REPLACE FUNCTION public.recalculate_position_shifts_from(
   p_position_id uuid,
-  p_from date,
-  p_reason text DEFAULT 'auto',
-  p_until date DEFAULT NULL
+  p_from_date date DEFAULT NULL,
+  p_actor_reason text DEFAULT NULL,
+  p_min_end date DEFAULT NULL
 )
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'auth'
 AS $function$
 DECLARE
+  v_from date;
   v_to date;
-  v_mode text;
 BEGIN
-  SELECT schedule_mode INTO v_mode
-  FROM public.organization_positions
-  WHERE id = p_position_id;
-
-  IF v_mode IS DISTINCT FROM 'ROTATIVO' THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'not_rotativo');
+  IF p_position_id IS NULL THEN
+    RETURN jsonb_build_object('generated', 0, 'updated', 0, 'deleted', 0, 'reverted_manual', 0, 'warnings', '[]'::jsonb);
   END IF;
 
-  v_to := public.compute_rotation_horizon(p_position_id, p_until);
-  IF v_to IS NULL THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'no_version');
+  PERFORM pg_advisory_xact_lock(hashtextextended('position_shifts:' || p_position_id::text, 0));
+
+  v_from := p_from_date;
+  IF v_from IS NULL THEN
+    SELECT LEAST(
+      (SELECT MIN(rv.effective_from) FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id),
+      (SELECT MIN(wpa.first_shift_date) FROM public.worker_position_assignments wpa WHERE wpa.position_id = p_position_id AND wpa.first_shift_date IS NOT NULL)
+    ) INTO v_from;
   END IF;
 
-  IF p_from IS NULL THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'no_from');
+  IF v_from IS NULL THEN
+    RETURN jsonb_build_object('generated', 0, 'updated', 0, 'deleted', 0, 'reverted_manual', 0, 'warnings', '[]'::jsonb);
   END IF;
 
-  IF v_to < p_from THEN
-    v_to := p_from;
+  v_to := public.compute_rotation_horizon(p_position_id, p_min_end);
+  IF v_to < v_from THEN
+    v_to := v_from;
   END IF;
 
-  RETURN public.generate_position_shifts(p_position_id, p_from, v_to, p_reason);
+  RETURN public.generate_position_shifts(p_position_id, v_from, v_to, p_actor_reason);
 END;
 $function$;
 
@@ -1804,8 +1806,13 @@ DROP FUNCTION IF EXISTS public.prenomina_refresh_workers_internal(uuid);
 -- 5. Eliminar tabla prenomina_rotation_seats
 DROP TABLE IF EXISTS public.prenomina_rotation_seats;
 
--- 6. Eliminar períodos ROTATION antes de restaurar constraint
-DELETE FROM public.prenomina_periods WHERE period_type = 'ROTATION';
+-- 6. Bloquear rollback si existen períodos ROTATION (evita borrar prenóminas de turnos en silencio)
+DO $
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.prenomina_periods WHERE period_type = 'ROTATION') THEN
+    RAISE EXCEPTION 'No se puede revertir 20261226000001 porque existen períodos de prenómina de tipo ROTATION. Respáldalos y elimínalos explícitamente antes de ejecutar el rollback.';
+  END IF;
+END $;
 
 -- 7. Restaurar índice y CHECK de prenomina_periods (solo REGULAR y HOLIDAY)
 DROP INDEX IF EXISTS public.prenomina_periods_rotation_unique;

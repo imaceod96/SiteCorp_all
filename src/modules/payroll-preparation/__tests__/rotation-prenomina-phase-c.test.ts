@@ -536,15 +536,37 @@ describe("Fase C — Contrato SQL y paridad de migración 20261226000001", () =>
     expect(sql).toContain("compute_position_month_hours")
     expect(sql).toContain("CREATE TABLE IF NOT EXISTS public.prenomina_rotation_seats")
     expect(sql).toContain("ENABLE ROW LEVEL SECURITY")
+    expect(sql).toContain("REVOKE ALL ON TABLE public.prenomina_rotation_seats FROM PUBLIC, anon, authenticated;")
     expect(sql).toContain("prenomina_save_rotation_overrides")
     expect(sql).toContain("prenomina_reset_rotation_nights")
     expect(sql).toContain("trg_position_shifts_refresh_prenomina")
     expect(sql).toContain("app.in_rotation_recalc")
+    expect(sql).toContain("app.in_rotation_ensure_horizon")
+    expect(sql).toContain("prenomina_rotation_ensure_horizon")
+    expect(sql).toContain("La prenómina está cerrada y no puede actualizarse")
     expect(sql).toContain("REVOKE ALL ON FUNCTION public.prenomina_refresh_workers_internal(uuid) FROM PUBLIC, anon, authenticated;")
     expect(sql).toContain("REVOKE ALL ON FUNCTION public.prenomina_sync_rotation_nights(uuid) FROM PUBLIC, anon, authenticated;")
     expect(sql).toContain("REVOKE ALL ON FUNCTION public.prenomina_rotation_weighted_scale_salary(")
     expect(sql).toContain("REVOKE ALL ON FUNCTION public.refresh_draft_rotation_prenominas_for_position(")
     expect(sql).toContain("REVOKE ALL ON FUNCTION public.trg_refresh_draft_rotation_on_manual_shift() FROM PUBLIC, anon, authenticated;")
+    // Corrección 1: firma y comportamiento exactos de Fase B en recalculate_position_shifts_from
+    expect(sql).toContain("p_position_id uuid,\n  p_from_date date DEFAULT NULL,\n  p_actor_reason text DEFAULT NULL,\n  p_min_end date DEFAULT NULL")
+    expect(sql).toContain("pg_advisory_xact_lock(hashtextextended('position_shifts:' || p_position_id::text, 0))")
+    expect(sql).toContain("MIN(rv.effective_from)")
+    expect(sql).toContain("MIN(wpa.first_shift_date)")
+    // Corrección 2: rama REGULAR/HOLIDAY conserva reglas previas (backfill, vacaciones por worker_id, calc.proposed_days)
+    const regBranch = sql.split("-- Ramas REGULAR y HOLIDAY")[1].split("REVOKE ALL ON FUNCTION public.prenomina_refresh_workers_internal")[0]
+    expect(regBranch).toContain("-- Enlazar filas sin assignment_id")
+    expect(regBranch).not.toContain("vv.assignment_id")
+    expect(regBranch.match(/COALESCE\((p|p0|vp)\.schedule_mode, 'REGULAR'\) <> 'ROTATIVO'/g)?.length).toBe(5)
+    expect(regBranch.match(/prenomina_prorated_scale_salary\([\s\S]*?\)/g)?.every((c) => c.includes("calc.proposed_days"))).toBe(true)
+    // Corrección 3: trigger de feriados mantiene chequeo can_manage_prenomina para REGULAR/HOLIDAY
+    const holTrig = sql.split("CREATE OR REPLACE FUNCTION public.entity_annual_holidays_refresh_drafts()")[1].split("REVOKE ALL ON FUNCTION public.entity_annual_holidays_refresh_drafts()")[0]
+    expect(holTrig).toContain("public.can_manage_prenomina(v_entity_id)")
+    expect(holTrig).toContain("= 'ROTATION'")
+    // Corrección 6: sin comentarios de borrador
+    expect(sql).not.toContain("Mejor:")
+    expect(sql).not.toContain("Actually:")
   })
 
   it("el rollback restaura todas las funciones modificadas antes de eliminar helpers internos", () => {
@@ -565,11 +587,15 @@ describe("Fase C — Contrato SQL y paridad de migración 20261226000001", () =>
     ]) {
       expect(rb).toContain(`CREATE OR REPLACE FUNCTION public.${fn}(`)
     }
+    expect(rb).toContain("p_position_id uuid,\n  p_from_date date DEFAULT NULL,\n  p_actor_reason text DEFAULT NULL,\n  p_min_end date DEFAULT NULL")
+    expect(rb).toContain("pg_advisory_xact_lock(hashtextextended('position_shifts:' || p_position_id::text, 0))")
     const restoredPart = rb.split("-- 4. Eliminar funciones nuevas")[0]
     expect(restoredPart).not.toContain("prenomina_refresh_workers_internal")
     expect(restoredPart).not.toContain("prenomina_sync_rotation_nights")
     expect(restoredPart).not.toContain("prenomina_rotation_seats")
     expect(rb).toContain("DROP TABLE IF EXISTS public.prenomina_rotation_seats;")
+    expect(rb).not.toContain("DELETE FROM public.prenomina_periods WHERE period_type = 'ROTATION';")
+    expect(rb).toContain("RAISE EXCEPTION 'No se puede revertir 20261226000001 porque existen períodos de prenómina de tipo ROTATION")
     expect(rb).toContain("CHECK (period_type IN ('REGULAR', 'HOLIDAY'));")
   })
 })

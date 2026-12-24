@@ -127,6 +127,7 @@ CREATE POLICY prenomina_rotation_seats_select
     OR public.can_access_entity(organization_entity_id, 'prenomina.manage')
   );
 
+REVOKE ALL ON TABLE public.prenomina_rotation_seats FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.prenomina_rotation_seats TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.prenomina_rotation_seats TO service_role;
 
@@ -848,6 +849,7 @@ DECLARE
   v_entry_rec record;
   v_scale_amt numeric;
   v_scale_cur text;
+  v_prev_ensure text;
 BEGIN
   SELECT * INTO v_period FROM public.prenomina_periods WHERE id = p_period_id;
   IF NOT FOUND THEN RETURN 0; END IF;
@@ -878,6 +880,29 @@ BEGIN
         AND op.schedule_mode = 'ROTATIVO'
       ORDER BY op.name ASC, op.id ASC
     LOOP
+      -- Asegurar turnos generados hasta fin del mes solicitado (meses futuros) sin recursión
+      IF COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0') <> '1'
+         AND EXISTS (
+           SELECT 1 FROM public.position_rotation_versions rv
+           WHERE rv.position_id = v_pos.id
+             AND rv.effective_from <= v_month_end
+         )
+         AND COALESCE((
+           SELECT MAX(ps.shift_date)
+           FROM public.position_shifts ps
+           WHERE ps.position_id = v_pos.id
+         ), DATE '1900-01-01') < v_month_end THEN
+        v_prev_ensure := COALESCE(current_setting('app.in_rotation_ensure_horizon', true), '0');
+        PERFORM set_config('app.in_rotation_ensure_horizon', '1', true);
+        PERFORM public.recalculate_position_shifts_from(
+          v_pos.id,
+          NULL,
+          'prenomina_rotation_ensure_horizon',
+          v_month_end
+        );
+        PERFORM set_config('app.in_rotation_ensure_horizon', v_prev_ensure, true);
+      END IF;
+
       -- C3: única fuente de verdad compartida con el calendario
       v_plazas := public.compute_position_month_hours(v_pos.id, v_period.period_year, v_period.period_month);
 
@@ -1181,6 +1206,67 @@ BEGIN
   -- =========================================================================
   -- Ramas REGULAR y HOLIDAY (C2: excluye puestos ROTATIVO de REGULAR)
   -- =========================================================================
+  -- Enlazar filas sin assignment_id cuando existe una sola asignación válida no vencida
+  UPDATE public.prenomina_worker_entries e
+  SET assignment_id = a.id, employment_contract_id = c.id, updated_at = now()
+  FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  LEFT JOIN LATERAL (
+      SELECT
+          c1.id,
+          c1.is_current,
+          c1.end_date,
+          c1.actual_end_date,
+          ct.code AS contract_type_code
+      FROM public.employment_contracts c1
+      JOIN public.employment_contract_types ct ON ct.id = c1.contract_type_id
+      WHERE (
+          c1.assignment_id = a.id
+          OR (c1.assignment_id IS NULL AND c1.worker_id = a.worker_id AND a.is_current = true)
+      )
+      ORDER BY
+          CASE WHEN c1.assignment_id = a.id THEN 0 ELSE 1 END ASC,
+          c1.is_current DESC,
+          c1.start_date DESC,
+          c1.created_at DESC
+      LIMIT 1
+  ) c ON true
+  WHERE e.period_id = v_period.id
+    AND e.assignment_id IS NULL
+    AND a.worker_id = e.worker_id
+    AND (v_is_holiday_period OR EXISTS (
+      SELECT 1 FROM public.organization_positions p0
+      WHERE p0.id = a.position_id
+        AND COALESCE(p0.schedule_mode, 'REGULAR') <> 'ROTATIVO'
+    ))
+    AND (w.hire_date IS NULL OR w.hire_date <= v_month_end)
+    AND a.start_date <= v_month_end
+    AND (COALESCE(a.end_date, a.scheduled_separation_date) IS NULL OR COALESCE(a.end_date, a.scheduled_separation_date) >= v_month_start)
+    AND NOT (
+      c.id IS NOT NULL
+      AND public.prenomina_contract_is_expired(
+          c.contract_type_code,
+          c.is_current,
+          c.end_date,
+          c.actual_end_date,
+          COALESCE(a.end_date, a.scheduled_separation_date),
+          v_month_start,
+          v_month_end
+      )
+    )
+    AND (
+      SELECT count(*)
+      FROM public.worker_position_assignments a2
+      WHERE a2.worker_id = e.worker_id
+        AND a2.start_date <= v_month_end
+        AND (COALESCE(a2.end_date, a2.scheduled_separation_date) IS NULL OR COALESCE(a2.end_date, a2.scheduled_separation_date) >= v_month_start)
+    ) = 1
+    AND NOT EXISTS (
+      SELECT 1 FROM public.prenomina_worker_entries x
+      WHERE x.period_id = e.period_id AND x.assignment_id = a.id AND x.id <> e.id
+    );
+
+  -- Actualizar registros existentes (para REGULAR excluye feriados de max_active_days y absence_days)
   UPDATE public.prenomina_worker_entries e SET
       employment_contract_id = c.id,
       worker_name_snapshot = trim(concat_ws(' ', w.first_name, w.first_surname, w.second_surname)),
@@ -1202,7 +1288,7 @@ BEGIN
                       sg.id,
                       win.eff_start,
                       win.eff_end,
-                      CASE WHEN NOT e.worked_days_manual THEN calc.proposed_days ELSE LEAST(e.worked_days, win.max_active_days) END,
+                      calc.proposed_days,
                       COALESCE(p.daily_hours, 8)
                     ) pr
                   )
@@ -1249,12 +1335,11 @@ BEGIN
       has_masters_degree_snapshot = coalesce(w.has_masters_degree, false),
       has_doctorate_degree_snapshot = coalesce(w.has_doctorate_degree, false),
       academic_category = ac.res->>'category',
+      academic_monthly_amount = CASE WHEN ac.res->>'amount' IS NULL THEN NULL ELSE (ac.res->>'amount')::numeric END,
       academic_status = CASE
           WHEN ac.res->>'category' IS NULL THEN 'OK'
           WHEN ac.res->>'amount' IS NULL THEN 'NOT_CONFIGURED'
-          ELSE 'OK'
-      END,
-      academic_monthly_amount = CASE WHEN ac.res->>'amount' IS NULL THEN NULL ELSE (ac.res->>'amount')::numeric END,
+          ELSE 'OK' END,
       cla_day_enabled = CASE WHEN NOT v_is_holiday_period AND coalesce(j.has_abnormal_conditions, false) THEN coalesce(j.cla_day_enabled, false) ELSE false END,
       cla_day_hourly_rate = CASE WHEN NOT v_is_holiday_period AND coalesce(j.has_abnormal_conditions, false) AND coalesce(j.cla_day_enabled, false) THEN j.cla_day_hourly_rate ELSE NULL END,
       cla_night_enabled = CASE WHEN NOT v_is_holiday_period AND coalesce(j.has_abnormal_conditions, false) THEN coalesce(j.cla_night_enabled, false) ELSE false END,
@@ -1288,7 +1373,14 @@ BEGIN
   LEFT JOIN public.organization_areas ar ON ar.id = j.area_id
   LEFT JOIN public.salary_groups sg ON sg.id = j.salary_group_id
   LEFT JOIN LATERAL (
-      SELECT c1.id, c1.salary_amount, c1.salary_currency_code, c1.is_current, c1.end_date, c1.actual_end_date, ct.code AS contract_type_code
+      SELECT
+          c1.id,
+          c1.salary_amount,
+          c1.salary_currency_code,
+          c1.is_current,
+          c1.end_date,
+          c1.actual_end_date,
+          ct.code AS contract_type_code
       FROM public.employment_contracts c1
       JOIN public.employment_contract_types ct ON ct.id = c1.contract_type_id
       WHERE (
@@ -1297,7 +1389,9 @@ BEGIN
       )
       ORDER BY
           CASE WHEN c1.assignment_id = a.id THEN 0 ELSE 1 END ASC,
-          c1.is_current DESC, c1.start_date DESC, c1.created_at DESC
+          c1.is_current DESC,
+          c1.start_date DESC,
+          c1.created_at DESC
       LIMIT 1
   ) c ON true
   LEFT JOIN LATERAL (
@@ -1394,12 +1488,11 @@ BEGIN
                     AND g.d::date <= GREATEST(mc.start_date, (mc.return_date - 1))
               )
               OR EXISTS (
-                  SELECT 1 FROM public.worker_vacations v
-                  WHERE v.worker_id = w.id
-                    AND v.status <> 'CANCELLED'
-                    AND (v.assignment_id IS NULL OR v.assignment_id = a.id)
-                    AND g.d::date >= v.start_date
-                    AND g.d::date <= v.end_date
+                  SELECT 1 FROM public.worker_vacations vv
+                  WHERE vv.worker_id = w.id
+                    AND vv.status <> 'CANCELLED'
+                    AND g.d::date >= vv.start_date
+                    AND g.d::date <= vv.end_date
               )
             )
       ) ab
@@ -1434,13 +1527,18 @@ BEGIN
     AND NOT (
       c.id IS NOT NULL
       AND public.prenomina_contract_is_expired(
-          c.contract_type_code, c.is_current, c.end_date, c.actual_end_date,
-          COALESCE(a.end_date, a.scheduled_separation_date), v_month_start, v_month_end
+          c.contract_type_code,
+          c.is_current,
+          c.end_date,
+          c.actual_end_date,
+          COALESCE(a.end_date, a.scheduled_separation_date),
+          v_month_start,
+          v_month_end
       )
     )
     AND win.eff_start <= win.eff_end;
 
-  -- Eliminar asignaciones que ya no solapan el período, vencieron o pasaron a ROTATIVO (en REGULAR)
+  -- Eliminar asignaciones que ya no solapan el período o cuyo contrato determinado ya venció
   DELETE FROM public.prenomina_worker_entries e
   WHERE e.period_id = v_period.id
     AND (
@@ -1449,7 +1547,12 @@ BEGIN
           JOIN public.organization_positions vp ON vp.id = va.position_id
           JOIN public.workers vw ON vw.id = va.worker_id
           LEFT JOIN LATERAL (
-              SELECT c1.id, c1.is_current, c1.end_date, c1.actual_end_date, ct.code AS contract_type_code
+              SELECT
+                  c1.id,
+                  c1.is_current,
+                  c1.end_date,
+                  c1.actual_end_date,
+                  ct.code AS contract_type_code
               FROM public.employment_contracts c1
               JOIN public.employment_contract_types ct ON ct.id = c1.contract_type_id
               WHERE (
@@ -1458,7 +1561,9 @@ BEGIN
               )
               ORDER BY
                   CASE WHEN c1.assignment_id = va.id THEN 0 ELSE 1 END ASC,
-                  c1.is_current DESC, c1.start_date DESC, c1.created_at DESC
+                  c1.is_current DESC,
+                  c1.start_date DESC,
+                  c1.created_at DESC
               LIMIT 1
           ) vc ON true
           WHERE va.id = e.assignment_id
@@ -1470,8 +1575,13 @@ BEGIN
             AND NOT (
               vc.id IS NOT NULL
               AND public.prenomina_contract_is_expired(
-                  vc.contract_type_code, vc.is_current, vc.end_date, vc.actual_end_date,
-                  COALESCE(va.end_date, va.scheduled_separation_date), v_month_start, v_month_end
+                  vc.contract_type_code,
+                  vc.is_current,
+                  vc.end_date,
+                  vc.actual_end_date,
+                  COALESCE(va.end_date, va.scheduled_separation_date),
+                  v_month_start,
+                  v_month_end
               )
             )
       ))
@@ -1481,7 +1591,12 @@ BEGIN
           JOIN public.organization_positions vp ON vp.id = va.position_id
           JOIN public.workers vw ON vw.id = va.worker_id
           LEFT JOIN LATERAL (
-              SELECT c1.id, c1.is_current, c1.end_date, c1.actual_end_date, ct.code AS contract_type_code
+              SELECT
+                  c1.id,
+                  c1.is_current,
+                  c1.end_date,
+                  c1.actual_end_date,
+                  ct.code AS contract_type_code
               FROM public.employment_contracts c1
               JOIN public.employment_contract_types ct ON ct.id = c1.contract_type_id
               WHERE (
@@ -1490,7 +1605,9 @@ BEGIN
               )
               ORDER BY
                   CASE WHEN c1.assignment_id = va.id THEN 0 ELSE 1 END ASC,
-                  c1.is_current DESC, c1.start_date DESC, c1.created_at DESC
+                  c1.is_current DESC,
+                  c1.start_date DESC,
+                  c1.created_at DESC
               LIMIT 1
           ) vc ON true
           WHERE va.worker_id = e.worker_id
@@ -1502,14 +1619,19 @@ BEGIN
             AND NOT (
               vc.id IS NOT NULL
               AND public.prenomina_contract_is_expired(
-                  vc.contract_type_code, vc.is_current, vc.end_date, vc.actual_end_date,
-                  COALESCE(va.end_date, va.scheduled_separation_date), v_month_start, v_month_end
+                  vc.contract_type_code,
+                  vc.is_current,
+                  vc.end_date,
+                  vc.actual_end_date,
+                  COALESCE(va.end_date, va.scheduled_separation_date),
+                  v_month_start,
+                  v_month_end
               )
             )
       ))
     );
 
-  -- Insertar nuevas asignaciones que faltan (REGULAR excluye ROTATIVO)
+  -- Insertar nuevas asignaciones que faltan (para REGULAR excluye feriados de max_active_days y absence_days)
   INSERT INTO public.prenomina_worker_entries (
       period_id, organization_entity_id, worker_id, assignment_id, employment_contract_id,
       worker_name_snapshot, identification_snapshot, area_name_snapshot, job_name_snapshot, position_name_snapshot,
@@ -1534,7 +1656,11 @@ BEGIN
                   (
                     SELECT pr.eff_scale_amount
                     FROM public.prenomina_prorated_scale_salary(
-                      sg.id, win.eff_start, win.eff_end, calc.proposed_days, COALESCE(p.daily_hours, 8)
+                      sg.id,
+                      win.eff_start,
+                      win.eff_end,
+                      calc.proposed_days,
+                      COALESCE(p.daily_hours, 8)
                     ) pr
                   )
               END
@@ -1550,7 +1676,8 @@ BEGIN
       ),
       p.daily_hours,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.proposed_days END,
-      win.eff_start, win.eff_end,
+      win.eff_start,
+      win.eff_end,
       CASE WHEN v_is_holiday_period THEN NULL ELSE win.max_active_days END,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.absence_days END,
       CASE WHEN v_is_holiday_period THEN 0 ELSE calc.proposed_days END,
@@ -1608,7 +1735,14 @@ BEGIN
   LEFT JOIN public.organization_areas ar ON ar.id = j.area_id
   LEFT JOIN public.salary_groups sg ON sg.id = j.salary_group_id
   LEFT JOIN LATERAL (
-      SELECT c1.id, c1.salary_amount, c1.salary_currency_code, c1.is_current, c1.end_date, c1.actual_end_date, ct.code AS contract_type_code
+      SELECT
+          c1.id,
+          c1.salary_amount,
+          c1.salary_currency_code,
+          c1.is_current,
+          c1.end_date,
+          c1.actual_end_date,
+          ct.code AS contract_type_code
       FROM public.employment_contracts c1
       JOIN public.employment_contract_types ct ON ct.id = c1.contract_type_id
       WHERE (
@@ -1617,7 +1751,9 @@ BEGIN
       )
       ORDER BY
           CASE WHEN c1.assignment_id = a.id THEN 0 ELSE 1 END ASC,
-          c1.is_current DESC, c1.start_date DESC, c1.created_at DESC
+          c1.is_current DESC,
+          c1.start_date DESC,
+          c1.created_at DESC
       LIMIT 1
   ) c ON true
   LEFT JOIN LATERAL (
@@ -1714,12 +1850,11 @@ BEGIN
                     AND g.d::date <= GREATEST(mc.start_date, (mc.return_date - 1))
               )
               OR EXISTS (
-                  SELECT 1 FROM public.worker_vacations v
-                  WHERE v.worker_id = w.id
-                    AND v.status <> 'CANCELLED'
-                    AND (v.assignment_id IS NULL OR v.assignment_id = a.id)
-                    AND g.d::date >= v.start_date
-                    AND g.d::date <= v.end_date
+                  SELECT 1 FROM public.worker_vacations vv
+                  WHERE vv.worker_id = w.id
+                    AND vv.status <> 'CANCELLED'
+                    AND g.d::date >= vv.start_date
+                    AND g.d::date <= vv.end_date
               )
             )
       ) ab
@@ -1753,8 +1888,13 @@ BEGIN
     AND NOT (
       c.id IS NOT NULL
       AND public.prenomina_contract_is_expired(
-          c.contract_type_code, c.is_current, c.end_date, c.actual_end_date,
-          COALESCE(a.end_date, a.scheduled_separation_date), v_month_start, v_month_end
+          c.contract_type_code,
+          c.is_current,
+          c.end_date,
+          c.actual_end_date,
+          COALESCE(a.end_date, a.scheduled_separation_date),
+          v_month_start,
+          v_month_end
       )
     )
     AND win.eff_start <= win.eff_end
@@ -1765,6 +1905,7 @@ BEGIN
 
   GET DIAGNOSTICS v_added = ROW_COUNT;
 
+  -- Si es prenómina de días feriados, sincronizar `prenomina_holiday_entries`
   IF v_is_holiday_period THEN
     DELETE FROM public.prenomina_holiday_entries he
     WHERE he.period_id = v_period.id
@@ -1813,13 +1954,22 @@ BEGIN
       pay_tenure, tenure_multiplier, day_weight, daily_hours, daily_hours_manual
     )
     SELECT
-      v_period.id, e.id, v_period.organization_entity_id, h.id,
-      h.holiday_date, h.name,
-      false, true, 1,
-      false, 1,
+      v_period.id,
+      e.id,
+      v_period.organization_entity_id,
+      h.id,
+      h.holiday_date,
+      h.name,
+      false,
+      true,
+      1,
+      false,
+      1,
       public.position_weekday_day_weight(a.position_id, extract(isodow from h.holiday_date)::int, true),
       public.position_date_scheduled_hours(
-        a.position_id, h.holiday_date, COALESCE(e.workday_hours, p.daily_hours, 8)
+        a.position_id,
+        h.holiday_date,
+        COALESCE(e.workday_hours, p.daily_hours, 8)
       ),
       false
     FROM public.prenomina_worker_entries e
@@ -1861,7 +2011,9 @@ BEGIN
   IF NOT public.can_manage_prenomina(v_period.organization_entity_id) THEN
     RAISE EXCEPTION 'Sin permiso para gestionar la prenómina';
   END IF;
-  IF v_period.status <> 'BORRADOR' THEN RETURN 0; END IF;
+  IF v_period.status <> 'BORRADOR' THEN
+    RAISE EXCEPTION 'La prenómina está cerrada y no puede actualizarse';
+  END IF;
   RETURN public.prenomina_refresh_workers_internal(p_period_id);
 END;
 $function$;
@@ -2712,13 +2864,17 @@ BEGIN
     v_year := NEW.holiday_year;
     v_month := extract(month FROM NEW.holiday_date)::integer;
     FOR v_period IN
-      SELECT id FROM public.prenomina_periods
+      SELECT id, period_type FROM public.prenomina_periods
       WHERE organization_entity_id = v_entity_id
         AND period_year = v_year
         AND period_month = v_month
         AND status = 'BORRADOR'
     LOOP
-      PERFORM public.prenomina_refresh_workers_internal(v_period.id);
+      IF COALESCE(v_period.period_type, 'REGULAR') = 'ROTATION' THEN
+        PERFORM public.prenomina_refresh_workers_internal(v_period.id);
+      ELSIF public.can_manage_prenomina(v_entity_id) THEN
+        PERFORM public.prenomina_refresh_workers(v_period.id);
+      END IF;
     END LOOP;
   END IF;
 
@@ -2731,13 +2887,17 @@ BEGIN
       v_year := OLD.holiday_year;
       v_month := extract(month FROM OLD.holiday_date)::integer;
       FOR v_period IN
-        SELECT id FROM public.prenomina_periods
+        SELECT id, period_type FROM public.prenomina_periods
         WHERE organization_entity_id = v_entity_id
           AND period_year = v_year
           AND period_month = v_month
           AND status = 'BORRADOR'
       LOOP
-        PERFORM public.prenomina_refresh_workers_internal(v_period.id);
+        IF COALESCE(v_period.period_type, 'REGULAR') = 'ROTATION' THEN
+          PERFORM public.prenomina_refresh_workers_internal(v_period.id);
+        ELSIF public.can_manage_prenomina(v_entity_id) THEN
+          PERFORM public.prenomina_refresh_workers(v_period.id);
+        END IF;
       END LOOP;
     END IF;
   END IF;
@@ -2753,50 +2913,52 @@ GRANT EXECUTE ON FUNCTION public.entity_annual_holidays_refresh_drafts() TO serv
 -- con el auto-refresco de borradores ROTATION (una sola llamada por recálculo).
 CREATE OR REPLACE FUNCTION public.recalculate_position_shifts_from(
   p_position_id uuid,
-  p_from date,
-  p_reason text DEFAULT 'auto',
-  p_until date DEFAULT NULL
+  p_from_date date DEFAULT NULL,
+  p_actor_reason text DEFAULT NULL,
+  p_min_end date DEFAULT NULL
 )
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'auth'
 AS $function$
 DECLARE
+  v_from date;
   v_to date;
-  v_mode text;
   v_res jsonb;
   v_prev_flag text;
 BEGIN
-  SELECT schedule_mode INTO v_mode
-  FROM public.organization_positions
-  WHERE id = p_position_id;
-
-  IF v_mode IS DISTINCT FROM 'ROTATIVO' THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'not_rotativo');
+  IF p_position_id IS NULL THEN
+    RETURN jsonb_build_object('generated', 0, 'updated', 0, 'deleted', 0, 'reverted_manual', 0, 'warnings', '[]'::jsonb);
   END IF;
 
-  v_to := public.compute_rotation_horizon(p_position_id, p_until);
-  IF v_to IS NULL THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'no_version');
+  PERFORM pg_advisory_xact_lock(hashtextextended('position_shifts:' || p_position_id::text, 0));
+
+  v_from := p_from_date;
+  IF v_from IS NULL THEN
+    SELECT LEAST(
+      (SELECT MIN(rv.effective_from) FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id),
+      (SELECT MIN(wpa.first_shift_date) FROM public.worker_position_assignments wpa WHERE wpa.position_id = p_position_id AND wpa.first_shift_date IS NOT NULL)
+    ) INTO v_from;
   END IF;
 
-  IF p_from IS NULL THEN
-    RETURN jsonb_build_object('skipped', true, 'reason', 'no_from');
+  IF v_from IS NULL THEN
+    RETURN jsonb_build_object('generated', 0, 'updated', 0, 'deleted', 0, 'reverted_manual', 0, 'warnings', '[]'::jsonb);
   END IF;
 
-  IF v_to < p_from THEN
-    v_to := p_from;
+  v_to := public.compute_rotation_horizon(p_position_id, p_min_end);
+  IF v_to < v_from THEN
+    v_to := v_from;
   END IF;
 
   v_prev_flag := COALESCE(current_setting('app.in_rotation_recalc', true), '0');
   PERFORM set_config('app.in_rotation_recalc', '1', true);
-  v_res := public.generate_position_shifts(p_position_id, p_from, v_to, p_reason);
+  v_res := public.generate_position_shifts(p_position_id, v_from, v_to, p_actor_reason);
   PERFORM set_config('app.in_rotation_recalc', v_prev_flag, true);
 
-  -- Fase C: refrescar borradores ROTATION que se solapen desde p_from (respeta C6/C7 y nunca toca CERRADA)
-  IF COALESCE(p_reason, '') NOT IN ('prenomina_reopen_period', 'prenomina_delete_period') THEN
-    PERFORM public.refresh_draft_rotation_prenominas_for_position(p_position_id, p_from);
+  -- Fase C: refrescar borradores ROTATION que se solapen desde v_from (respeta C6/C7 y nunca toca CERRADA)
+  IF COALESCE(p_actor_reason, '') NOT IN ('prenomina_reopen_period', 'prenomina_delete_period', 'prenomina_rotation_ensure_horizon') THEN
+    PERFORM public.refresh_draft_rotation_prenominas_for_position(p_position_id, v_from);
   END IF;
 
   RETURN v_res;
@@ -2806,12 +2968,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.recalculate_position_shifts_from(uuid, date, text, date) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.recalculate_position_shifts_from(uuid, date, text, date) TO service_role;
 
--- En RPCs manuales de calendario (assign/swap/revert), refrescar también borradores ROTATION
--- mediante trigger ligero sobre position_shifts solo si cambia el calendario manualmente?
--- Mejor: mantenerlo explícito a través de statement trigger solo para fuentes MANUAL?
--- Actually: un trigger AFTER INSERT OR UPDATE OR DELETE sobre position_shifts que se dispare
--- SOLO cuando current_setting('app.in_rotation_gen', true) <> '1' no interferiría con generate_position_shifts.
--- Aquí usamos un trigger sencillo AFTER UPDATE OR DELETE OR INSERT cuando pg_trigger_depth() = 1:
+-- Refresca borradores ROTATION ante cambios manuales directos sobre position_shifts (assign/swap/revert)
 CREATE OR REPLACE FUNCTION public.trg_refresh_draft_rotation_on_manual_shift()
  RETURNS trigger
  LANGUAGE plpgsql
