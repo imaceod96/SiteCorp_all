@@ -283,6 +283,7 @@ export function computeMaxWorkedDaysInPeriod(params: {
   activeStartDate?: string | null
   activeEndDate?: string | null
   holidayDates?: string[]
+  weekdayWeights?: Partial<Record<number, number>> | null
 }): number {
   const daysInMonth = getDaysInMonth(params.year, params.month)
   const pad = (n: number) => String(n).padStart(2, "0")
@@ -303,6 +304,23 @@ export function computeMaxWorkedDaysInPeriod(params: {
   const [ey, em, ed] = effEnd.split("-").map(Number)
   const startMs = Date.UTC(sy, sm - 1, sd)
   const endMs = Date.UTC(ey, em - 1, ed)
+
+  if (params.weekdayWeights) {
+    const holidaySet = new Set(params.holidayDates ?? [])
+    let sum = 0
+    const cursor = new Date(startMs)
+    while (cursor.getTime() <= endMs) {
+      const iso = cursor.toISOString().slice(0, 10)
+      if (!holidaySet.has(iso)) {
+        const jsDay = cursor.getUTCDay()
+        const isoDow = jsDay === 0 ? 7 : jsDay
+        sum += Number(params.weekdayWeights[isoDow] ?? 0)
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+    }
+    return Math.round(sum * 100) / 100
+  }
+
   const totalDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000)) + 1
   if (!params.holidayDates || params.holidayDates.length === 0) return totalDays
   const excludedCount = new Set(
@@ -445,6 +463,38 @@ export function canCreateHolidayPrenominaInMonth(
   month: number
 ): boolean {
   return getHolidaysInMonth(holidays, year, month).length > 0
+}
+
+/** Cuenta los feriados del mes que aún no tienen prenómina adicional de feriados creada. */
+export function countUncoveredHolidaysInMonth(params: {
+  holidays: EntityAnnualHoliday[]
+  periods: Pick<PrenominaPeriod, "period_type" | "period_year" | "period_month" | "holiday_ids">[]
+  year: number
+  month: number
+}): number {
+  const monthHolidays = getHolidaysInMonth(params.holidays, params.year, params.month)
+  if (monthHolidays.length === 0) return 0
+
+  const holidayPeriods = params.periods.filter(
+    (p) =>
+      p.period_type === "HOLIDAY" &&
+      p.period_year === params.year &&
+      p.period_month === params.month
+  )
+  if (holidayPeriods.length === 0) return monthHolidays.length
+
+  return monthHolidays.filter(
+    (h) =>
+      !holidayPeriods.some(
+        (hp) => !hp.holiday_ids || hp.holiday_ids.length === 0 || hp.holiday_ids.includes(h.id)
+      )
+  ).length
+}
+
+/** Mensaje de aviso no bloqueante cuando la prenómina ordinaria tiene feriados sin prenómina adicional. */
+export function formatMissingHolidayPrenominaWarning(count: number): string | null {
+  if (!count || count <= 0) return null
+  return `Este mes tiene ${count} feriado(s) que no se pagan aquí. Crea la prenómina de feriados`
 }
 
 /** Indica si un registro diario de feriado genera pago e inclusión. */

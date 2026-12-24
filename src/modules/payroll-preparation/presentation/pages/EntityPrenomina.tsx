@@ -62,6 +62,7 @@ import {
   canManagePrenomina,
   canViewPrenomina,
   closePrenominaPeriod,
+  countUncoveredHolidaysInMonth,
   createPrenominaPeriod,
   deletePrenominaNight,
   deletePrenominaPeriod,
@@ -74,6 +75,7 @@ import {
   fetchPrenominaPeriods,
   formatDateDMY,
   formatHours,
+  formatMissingHolidayPrenominaWarning,
   formatMoney,
   formatMoneyWithCurrency,
   getHolidaysInMonth,
@@ -178,7 +180,7 @@ const EntityPrenomina = () => {
 
   const [periods, setPeriods] = React.useState<PrenominaPeriod[]>([])
   const [totals, setTotals] = React.useState<Record<string, number>>({})
-  const [annualHolidays, setAnnualHolidays] = React.useState<EntityAnnualHoliday[]>([])
+  const [holidaysByYear, setHolidaysByYear] = React.useState<Record<number, EntityAnnualHoliday[]>>({})
   const [selectedPeriodId, setSelectedPeriodId] = React.useState<string | null>(null)
   const [period, setPeriod] = React.useState<PrenominaPeriod | null>(null)
   const [entries, setEntries] = React.useState<PrenominaWorkerEntry[]>([])
@@ -190,7 +192,10 @@ const EntityPrenomina = () => {
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
-  const [notice, setNotice] = React.useState<{ type: "success" | "danger" | "info"; message: string } | null>(null)
+  const [notice, setNotice] = React.useState<{
+    type: "success" | "danger" | "info" | "warning"
+    message: string
+  } | null>(null)
 
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [holidayDialogOpen, setHolidayDialogOpen] = React.useState(false)
@@ -218,25 +223,32 @@ const EntityPrenomina = () => {
     return years
   }, [])
 
-  const showNotice = (type: "success" | "danger" | "info", message: string) => {
+  const showNotice = (type: "success" | "danger" | "info" | "warning", message: string) => {
     setNotice({ type, message })
     setTimeout(() => setNotice(null), 5000)
   }
 
   const holidaysInSelectedMonth = React.useMemo(
-    () => getHolidaysInMonth(annualHolidays, year, month),
-    [annualHolidays, year, month]
+    () => getHolidaysInMonth(holidaysByYear[year] || [], year, month),
+    [holidaysByYear, year, month]
+  )
+
+  const loadHolidaysForYearValue = React.useCallback(
+    async (targetYear: number) => {
+      if (!entityId) return
+      try {
+        const list = await fetchEntityAnnualHolidays(entityId, targetYear)
+        setHolidaysByYear((prev) => ({ ...prev, [targetYear]: list }))
+      } catch {
+        setHolidaysByYear((prev) => ({ ...prev, [targetYear]: prev[targetYear] || [] }))
+      }
+    },
+    [entityId]
   )
 
   const loadHolidaysForYear = React.useCallback(async () => {
-    if (!entityId) return
-    try {
-      const list = await fetchEntityAnnualHolidays(entityId, year)
-      setAnnualHolidays(list)
-    } catch {
-      setAnnualHolidays([])
-    }
-  }, [entityId, year])
+    await loadHolidaysForYearValue(year)
+  }, [loadHolidaysForYearValue, year])
 
   React.useEffect(() => {
     if (!canView) return
@@ -263,6 +275,9 @@ const EntityPrenomina = () => {
           : Promise.resolve([]),
       ])
       setPeriod(p)
+      if (p) {
+        void loadHolidaysForYearValue(p.period_year)
+      }
       const filteredList = list.filter((entry) => !isEntryExcludedByExpiredContract(entry, p, alerts))
       setEntries(filteredList)
 
@@ -276,7 +291,7 @@ const EntityPrenomina = () => {
         setNightsByEntry(nightMap)
       }
     },
-    [entityId]
+    [entityId, loadHolidaysForYearValue]
   )
 
   const loadInitial = React.useCallback(async () => {
@@ -417,7 +432,11 @@ const EntityPrenomina = () => {
     try {
       await closePrenominaPeriod(selectedPeriodId)
       await reloadSelected()
-      showNotice("success", "Prenómina cerrada")
+      if (missingHolidayWarning) {
+        showNotice("warning", `Prenómina cerrada. ${missingHolidayWarning}`)
+      } else {
+        showNotice("success", "Prenómina cerrada")
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cerrar la prenómina")
     } finally {
@@ -574,6 +593,34 @@ const EntityPrenomina = () => {
   }
 
   const isHolidayPeriod = period?.period_type === "HOLIDAY"
+
+  const holidaysInPeriodMonth = React.useMemo(
+    () =>
+      period
+        ? getHolidaysInMonth(
+            holidaysByYear[period.period_year] || [],
+            period.period_year,
+            period.period_month
+          )
+        : [],
+    [holidaysByYear, period]
+  )
+
+  const holidayDatesInPeriodMonth = React.useMemo(
+    () => holidaysInPeriodMonth.map((h) => h.holiday_date),
+    [holidaysInPeriodMonth]
+  )
+
+  const missingHolidayWarning = React.useMemo(() => {
+    if (!period || period.period_type !== "REGULAR") return null
+    const missingCount = countUncoveredHolidaysInMonth({
+      holidays: holidaysByYear[period.period_year] || [],
+      periods,
+      year: period.period_year,
+      month: period.period_month,
+    })
+    return formatMissingHolidayPrenominaWarning(missingCount)
+  }, [period, holidaysByYear, periods])
 
   const grandTotal = React.useMemo(
     () => entries.reduce((acc, e) => acc + Number(e.total_payment || 0), 0),
@@ -999,6 +1046,10 @@ const EntityPrenomina = () => {
                 <strong>doble (2×) y antigüedad doble (2×)</strong>. Si no se le va a pagar, se quita de la
                 prenómina y no aparece en el Excel descargado.
               </SiteCorpAlert>
+            )}
+
+            {!isHolidayPeriod && missingHolidayWarning && (
+              <SiteCorpAlert type="warning">{missingHolidayWarning}</SiteCorpAlert>
             )}
 
             {entries.length === 0 ? (
@@ -1450,6 +1501,7 @@ const EntityPrenomina = () => {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         period={period}
+        holidayDates={holidayDatesInPeriodMonth}
         entry={activeEntry}
         nights={activeEntry ? nightsByEntry[activeEntry.id] || [] : []}
         claConfig={activeClaConfig}

@@ -53,6 +53,7 @@ interface WorkerPrenominaDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   period?: PrenominaPeriod | null
+  holidayDates?: string[]
   entry: PrenominaWorkerEntry | null
   nights: PrenominaNightEntry[]
   readOnly: boolean
@@ -78,6 +79,7 @@ const WorkerPrenominaDialog = ({
   open,
   onOpenChange,
   period = null,
+  holidayDates,
   entry,
   nights,
   claConfig,
@@ -177,6 +179,7 @@ const WorkerPrenominaDialog = ({
             month: period.period_month,
             activeStartDate: entry.period_active_start ?? entry.employment_start_date_snapshot,
             activeEndDate: entry.period_active_end ?? null,
+            holidayDates,
           })
         : null
 

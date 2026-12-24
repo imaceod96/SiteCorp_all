@@ -44,6 +44,8 @@ export {
   isEntryExcludedByExpiredContract,
   getHolidaysInMonth,
   canCreateHolidayPrenominaInMonth,
+  countUncoveredHolidaysInMonth,
+  formatMissingHolidayPrenominaWarning,
   isHolidayEntryPayable,
   isWorkerIncludedInHolidayExcel,
   computeHolidayConfigPreview,
