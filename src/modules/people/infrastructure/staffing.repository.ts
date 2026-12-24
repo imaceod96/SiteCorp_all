@@ -490,6 +490,7 @@ export interface PositionRotationOccupancy {
   occupiedWorkers: PositionRotationOccupiedWorker[]
   versions: {
     effective_from: string
+    effective_to: string | null
     authorized_quantity: number
     shift_start_time: string
     shift_end_time: string
@@ -514,7 +515,7 @@ export async function fetchPositionRotationOccupancy(
       .is("end_date", null),
     supabase
       .from("position_rotation_versions")
-      .select("effective_from, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
+      .select("effective_from, effective_to, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
       .eq("position_id", positionId)
       .order("effective_from", { ascending: true }),
   ])

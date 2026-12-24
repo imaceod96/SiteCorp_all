@@ -344,31 +344,59 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       ])
     })
 
-    it("calcula la plaza teórica por fecha y transición entre versiones (Punto 1 y 2)", () => {
+    it("calcula la plaza teórica por fecha, extiende hacia atrás antes del inicio y devuelve null en huecos cerrados (Puntos 3 y 5)", () => {
       const v1 = {
         effective_from: "2026-12-31",
+        effective_to: null,
         authorized_quantity: 4,
         shift_start_time: "07:00",
         shift_end_time: "07:00",
         initial_plaza: 1,
       }
-      expect(computeTheoreticalPlazaForDate([v1], "2026-12-30")).toBeNull()
+      // Hacia atrás antes del inicio (31/12 = 1, 30/12 = 4, 29/12 = 3, 27/12 = 1)
+      expect(computeTheoreticalPlazaForDate([v1], "2026-12-30")).toBe(4)
+      expect(computeTheoreticalPlazaForDate([v1], "2026-12-29")).toBe(3)
+      expect(computeTheoreticalPlazaForDate([v1], "2026-12-27")).toBe(1)
       expect(computeTheoreticalPlazaForDate([v1], "2026-12-31")).toBe(1)
       expect(computeTheoreticalPlazaForDate([v1], "2027-01-01")).toBe(2)
       expect(computeTheoreticalPlazaForDate([v1], "2027-01-03")).toBe(4)
       expect(computeTheoreticalPlazaForDate([v1], "2027-01-04")).toBe(1)
 
-      // Cambio de versión el 2027-01-03 (día anterior 2027-01-02 fue plaza 2 -> initial_plaza 3)
+      // Cambio de versión el 2027-01-03 (día anterior 2027-01-02 fue plaza 3 -> initial_plaza 3)
+      const v1Closed = { ...v1, effective_to: "2027-01-02" }
       const v2 = {
         effective_from: "2027-01-03",
+        effective_to: null,
         authorized_quantity: 3,
         shift_start_time: "08:00",
         shift_end_time: "08:00",
         initial_plaza: 3,
       }
-      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-02")).toBe(3)
-      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-03")).toBe(3)
-      expect(computeTheoreticalPlazaForDate([v1, v2], "2027-01-04")).toBe(1)
+      expect(computeTheoreticalPlazaForDate([v1Closed, v2], "2027-01-02")).toBe(3)
+      expect(computeTheoreticalPlazaForDate([v1Closed, v2], "2027-01-03")).toBe(3)
+      expect(computeTheoreticalPlazaForDate([v1Closed, v2], "2027-01-04")).toBe(1)
+
+      // Hueco entre versión cerrada (31/05) y nueva rotación (15/06): NULL
+      const closedOld = {
+        effective_from: "2026-01-01",
+        effective_to: "2026-05-31",
+        authorized_quantity: 9,
+        shift_start_time: "07:00",
+        shift_end_time: "07:00",
+        initial_plaza: 1,
+      }
+      const reopened = {
+        effective_from: "2026-06-15",
+        effective_to: null,
+        authorized_quantity: 5,
+        shift_start_time: "19:00",
+        shift_end_time: "07:00",
+        initial_plaza: 1,
+      }
+      expect(computeTheoreticalPlazaForDate([closedOld, reopened], "2026-05-31")).toBeGreaterThanOrEqual(1)
+      expect(computeTheoreticalPlazaForDate([closedOld, reopened], "2026-06-01")).toBeNull()
+      expect(computeTheoreticalPlazaForDate([closedOld, reopened], "2026-06-14")).toBeNull()
+      expect(computeTheoreticalPlazaForDate([closedOld, reopened], "2026-06-15")).toBe(1)
     })
 
     it("propone plaza según la fecha del primer turno y avisa si la teórica está ocupada (Punto 4)", () => {
@@ -483,6 +511,33 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
 
       // Punto 6: COMMENT ON COLUMN first_shift_date
       expect(supaV2).toContain("COMMENT ON COLUMN public.worker_position_assignments.first_shift_date")
+
+      // Commit 1 / Revisión 2 — Seguridad, effective_from >= última versión, effective_to, inactivos y ciclo hacia atrás
+      expect(supaV2).toContain(
+        "REVOKE ALL ON FUNCTION public.compute_theoretical_plaza(uuid, date) FROM PUBLIC, anon, authenticated;"
+      )
+      expect(supaV2).toContain(
+        "REVOKE ALL ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) FROM PUBLIC, anon, authenticated;"
+      )
+      expect(supaV2).toContain(
+        "REVOKE ALL ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) FROM PUBLIC, anon, authenticated;"
+      )
+      expect(supaV2).not.toContain(
+        "GRANT EXECUTE ON FUNCTION public.compute_theoretical_plaza(uuid, date) TO authenticated"
+      )
+      expect(supaV2).not.toContain(
+        "GRANT EXECUTE ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) TO authenticated"
+      )
+      expect(supaV2).not.toContain(
+        "GRANT EXECUTE ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) TO authenticated"
+      )
+      expect(supaV2).toContain("ADD COLUMN IF NOT EXISTS effective_to date")
+      expect(supaV2).toContain("no puede ser anterior a la última versión de rotación")
+      expect(supaV2).toContain("AND rv.effective_to IS NULL")
+      expect(supaV2).toContain("v_offset := v_first_ver.initial_plaza - 1 + (p_date - v_first_ver.effective_from)")
+      const updateFnStart = supaV2.indexOf("CREATE OR REPLACE FUNCTION public.update_assignment_first_shift")
+      const updateFnBlock = supaV2.slice(updateFnStart)
+      expect(updateFnBlock).not.toContain("AND w.employment_status = 'active'\n    AND a.first_shift_date IS NOT NULL")
 
       // Punto 7: RLS con staffing.view / staffing.manage y sin prenomina.manage en escritura
       const rlsBlockStart = supaV2.indexOf("position_rotation_versions_select")

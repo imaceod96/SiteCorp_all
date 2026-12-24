@@ -230,6 +230,7 @@ CREATE TABLE IF NOT EXISTS public.position_rotation_versions (
   organization_entity_id uuid NOT NULL REFERENCES public.organization_entities(id) ON DELETE CASCADE,
   position_id uuid NOT NULL REFERENCES public.organization_positions(id) ON DELETE CASCADE,
   effective_from date NOT NULL,
+  effective_to date,
   authorized_quantity integer NOT NULL CHECK (authorized_quantity >= 1),
   shift_start_time time NOT NULL,
   shift_end_time time NOT NULL,
@@ -238,8 +239,18 @@ CREATE TABLE IF NOT EXISTS public.position_rotation_versions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT position_rotation_versions_initial_plaza_le_qty CHECK (initial_plaza <= authorized_quantity),
+  CONSTRAINT position_rotation_versions_date_range_check CHECK (effective_to IS NULL OR effective_to >= effective_from),
   CONSTRAINT position_rotation_versions_unique_pos_date UNIQUE (position_id, effective_from)
 );
+
+ALTER TABLE public.position_rotation_versions
+  ADD COLUMN IF NOT EXISTS effective_to date;
+
+ALTER TABLE public.position_rotation_versions
+  DROP CONSTRAINT IF EXISTS position_rotation_versions_date_range_check;
+ALTER TABLE public.position_rotation_versions
+  ADD CONSTRAINT position_rotation_versions_date_range_check
+  CHECK (effective_to IS NULL OR effective_to >= effective_from);
 
 CREATE INDEX IF NOT EXISTS idx_position_rotation_versions_entity
   ON public.position_rotation_versions (organization_entity_id);
@@ -350,28 +361,50 @@ CREATE OR REPLACE FUNCTION public.compute_theoretical_plaza(
 AS $function$
 DECLARE
   v_ver public.position_rotation_versions%ROWTYPE;
+  v_first_ver public.position_rotation_versions%ROWTYPE;
+  v_offset integer;
 BEGIN
   IF p_position_id IS NULL OR p_date IS NULL THEN
     RETURN NULL;
   END IF;
 
+  -- 1. Versión que cubre exactamente p_date
   SELECT * INTO v_ver
   FROM public.position_rotation_versions rv
   WHERE rv.position_id = p_position_id
     AND rv.effective_from <= p_date
+    AND (rv.effective_to IS NULL OR rv.effective_to >= p_date)
   ORDER BY rv.effective_from DESC
+  LIMIT 1;
+
+  IF FOUND THEN
+    v_offset := v_ver.initial_plaza - 1 + (p_date - v_ver.effective_from);
+    RETURN (((v_offset % v_ver.authorized_quantity) + v_ver.authorized_quantity) % v_ver.authorized_quantity) + 1;
+  END IF;
+
+  -- 2. Si p_date es anterior a la primera versión, extender el ciclo hacia atrás con módulo positivo
+  SELECT * INTO v_first_ver
+  FROM public.position_rotation_versions rv
+  WHERE rv.position_id = p_position_id
+  ORDER BY rv.effective_from ASC
   LIMIT 1;
 
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
 
-  RETURN ((v_ver.initial_plaza - 1 + (p_date - v_ver.effective_from)) % v_ver.authorized_quantity) + 1;
+  IF p_date < v_first_ver.effective_from THEN
+    v_offset := v_first_ver.initial_plaza - 1 + (p_date - v_first_ver.effective_from);
+    RETURN (((v_offset % v_first_ver.authorized_quantity) + v_first_ver.authorized_quantity) % v_first_ver.authorized_quantity) + 1;
+  END IF;
+
+  -- 3. Entre una versión cerrada y la siguiente (o tras el cierre sin nueva versión): NULL
+  RETURN NULL;
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.compute_theoretical_plaza(uuid, date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.compute_theoretical_plaza(uuid, date) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.compute_theoretical_plaza(uuid, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.compute_theoretical_plaza(uuid, date) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.ensure_position_rotation_version_on_first_shift(
   p_position_id uuid,
@@ -399,9 +432,12 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Si ya existe al menos una versión, un primer turno anterior o posterior no la cambia
+  -- Si ya existe una versión abierta (effective_to IS NULL), un primer turno no la cambia
   IF EXISTS (
-    SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+    SELECT 1
+    FROM public.position_rotation_versions rv
+    WHERE rv.position_id = p_position_id
+      AND rv.effective_to IS NULL
   ) THEN
     RETURN;
   END IF;
@@ -410,10 +446,23 @@ BEGIN
     RAISE EXCEPTION 'El primer trabajador de la rotación debe ocupar la plaza 1';
   END IF;
 
+  -- Sustituir versiones desde esa fecha o posteriores y cerrar cualquier versión anterior solapada
+  DELETE FROM public.position_rotation_versions
+  WHERE position_id = p_position_id
+    AND effective_from >= p_first_shift_date;
+
+  UPDATE public.position_rotation_versions
+  SET effective_to = p_first_shift_date - 1,
+      updated_at = now()
+  WHERE position_id = p_position_id
+    AND effective_from < p_first_shift_date
+    AND (effective_to IS NULL OR effective_to >= p_first_shift_date);
+
   INSERT INTO public.position_rotation_versions (
     organization_entity_id,
     position_id,
     effective_from,
+    effective_to,
     authorized_quantity,
     shift_start_time,
     shift_end_time,
@@ -423,6 +472,7 @@ BEGIN
     v_pos.organization_entity_id,
     v_pos.id,
     p_first_shift_date,
+    NULL,
     v_pos.authorized_quantity,
     v_pos.shift_start_time,
     v_pos.shift_end_time,
@@ -432,8 +482,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) TO service_role;
 
 -- =============================================================================
 -- Helper de validación para plaza y primer turno (A6 & A9)
@@ -507,7 +557,10 @@ BEGIN
 
   IF p_first_shift_date IS NOT NULL THEN
     IF NOT EXISTS (
-      SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+      SELECT 1
+      FROM public.position_rotation_versions rv
+      WHERE rv.position_id = p_position_id
+        AND rv.effective_to IS NULL
     ) AND p_plaza_number IS DISTINCT FROM 1 THEN
       RAISE EXCEPTION 'El primer trabajador de la rotación debe ocupar la plaza 1';
     END IF;
@@ -542,8 +595,8 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) TO service_role;
 
 -- =============================================================================
 -- Versionado de funciones previas sin cambios
@@ -904,6 +957,8 @@ DECLARE
   v_rotation_changed boolean := false;
   v_prev_plaza integer;
   v_next_initial_plaza integer;
+  v_latest_effective_from date := NULL;
+  v_same_date_initial_plaza integer := NULL;
   v_earliest_shift_date date := NULL;
   v_earliest_shift_plaza integer := NULL;
 BEGIN
@@ -1056,11 +1111,19 @@ BEGIN
       END IF;
     END IF;
 
-    -- Point 2: Si ya tiene versión y cambian plazas u horario en ROTATIVO -> ROTATIVO, exigir "Se aplica desde"
+    -- Point 2: Si ya tiene versión abierta y cambian plazas u horario en ROTATIVO -> ROTATIVO, exigir "Se aplica desde" >= última versión
     IF v_old_mode = 'ROTATIVO' AND v_mode = 'ROTATIVO' THEN
       SELECT EXISTS (
-        SELECT 1 FROM public.position_rotation_versions rv WHERE rv.position_id = p_position_id
+        SELECT 1
+        FROM public.position_rotation_versions rv
+        WHERE rv.position_id = p_position_id
+          AND rv.effective_to IS NULL
       ) INTO v_has_rotation_version;
+
+      SELECT MAX(rv.effective_from)
+        INTO v_latest_effective_from
+      FROM public.position_rotation_versions rv
+      WHERE rv.position_id = p_position_id;
 
       v_rotation_changed := (
         v_old_pos.authorized_quantity IS DISTINCT FROM p_authorized_quantity
@@ -1068,8 +1131,15 @@ BEGIN
         OR v_old_pos.shift_end_time IS DISTINCT FROM v_shift_end
       );
 
-      IF v_has_rotation_version AND v_rotation_changed AND p_rotation_effective_from IS NULL THEN
-        RAISE EXCEPTION 'Debe indicar la fecha "Se aplica desde" al cambiar las plazas o el horario de un puesto ROTATIVO con rotación iniciada';
+      IF v_has_rotation_version AND v_rotation_changed THEN
+        IF p_rotation_effective_from IS NULL THEN
+          RAISE EXCEPTION 'Debe indicar la fecha "Se aplica desde" al cambiar las plazas o el horario de un puesto ROTATIVO con rotación iniciada';
+        END IF;
+        IF v_latest_effective_from IS NOT NULL AND p_rotation_effective_from < v_latest_effective_from THEN
+          RAISE EXCEPTION 'La fecha «Se aplica desde» (%) no puede ser anterior a la última versión de rotación (%)',
+            to_char(p_rotation_effective_from, 'DD/MM/YYYY'),
+            to_char(v_latest_effective_from, 'DD/MM/YYYY');
+        END IF;
       END IF;
     END IF;
 
@@ -1097,6 +1167,18 @@ BEGIN
     -- Aplicar transición sobre asignaciones activas si cambió el modo
     IF v_old_mode <> v_mode THEN
       IF v_old_mode = 'ROTATIVO' AND v_mode = 'REGULAR' THEN
+        -- Cerrar versión vigente con la fecha de ayer y borrar las que aún no han empezado
+        DELETE FROM public.position_rotation_versions
+        WHERE position_id = v_pos_id
+          AND effective_from >= v_today;
+
+        UPDATE public.position_rotation_versions
+        SET effective_to = v_today - 1,
+            updated_at = now()
+        WHERE position_id = v_pos_id
+          AND effective_from < v_today
+          AND (effective_to IS NULL OR effective_to >= v_today);
+
         UPDATE public.worker_position_assignments
         SET plaza_number = NULL,
             first_shift_date = NULL,
@@ -1115,9 +1197,26 @@ BEGIN
           AND is_current = true
           AND (end_date IS NULL OR end_date >= v_today);
 
+        -- Calcular la fecha más antigua de la nueva rotación para sustituir/cerrar versiones previas
+        SELECT MIN(NULLIF(btrim(COALESCE(t.value->>'first_shift_date', '')), '')::date)
+          INTO v_earliest_shift_date
+        FROM jsonb_array_elements(p_worker_first_shifts) AS t(value);
+
+        IF v_earliest_shift_date IS NOT NULL THEN
+          DELETE FROM public.position_rotation_versions
+          WHERE position_id = v_pos_id
+            AND effective_from >= v_earliest_shift_date;
+
+          UPDATE public.position_rotation_versions
+          SET effective_to = v_earliest_shift_date - 1,
+              updated_at = now()
+          WHERE position_id = v_pos_id
+            AND effective_from < v_earliest_shift_date
+            AND (effective_to IS NULL OR effective_to >= v_earliest_shift_date);
+        END IF;
+
         v_assigned_count := 0;
         v_seen_assignments := ARRAY[]::uuid[];
-        v_earliest_shift_date := NULL;
         v_earliest_shift_plaza := NULL;
 
         FOR v_item IN
@@ -1257,41 +1356,82 @@ BEGIN
   -- Point 1 & 2: Al crear un puesto ROTATIVO sin trabajadores NO se crea ninguna versión.
   -- Solo se crea una nueva versión cuando ya existe versión y cambian las plazas o el horario.
   IF v_old_mode = 'ROTATIVO' AND v_mode = 'ROTATIVO' AND v_has_rotation_version AND v_rotation_changed THEN
-    v_prev_plaza := public.compute_theoretical_plaza(v_pos_id, p_rotation_effective_from - 1);
-    IF v_prev_plaza IS NULL THEN
-      v_next_initial_plaza := 1;
-    ELSE
-      v_next_initial_plaza := v_prev_plaza + 1;
-      IF v_next_initial_plaza > p_authorized_quantity THEN
-        v_next_initial_plaza := 1;
+    IF v_latest_effective_from IS NOT NULL AND p_rotation_effective_from = v_latest_effective_from THEN
+      -- Corregir la última versión: conservar su initial_plaza si no hay versión previa; si la hay, recalcular desde el día anterior
+      IF EXISTS (
+        SELECT 1
+        FROM public.position_rotation_versions rv
+        WHERE rv.position_id = v_pos_id
+          AND rv.effective_from < p_rotation_effective_from
+      ) THEN
+        v_prev_plaza := public.compute_theoretical_plaza(v_pos_id, p_rotation_effective_from - 1);
+        IF v_prev_plaza IS NULL THEN
+          v_next_initial_plaza := 1;
+        ELSE
+          v_next_initial_plaza := v_prev_plaza + 1;
+          IF v_next_initial_plaza > p_authorized_quantity THEN
+            v_next_initial_plaza := 1;
+          END IF;
+        END IF;
+      ELSE
+        SELECT LEAST(rv.initial_plaza, p_authorized_quantity)
+          INTO v_same_date_initial_plaza
+        FROM public.position_rotation_versions rv
+        WHERE rv.position_id = v_pos_id
+          AND rv.effective_from = p_rotation_effective_from
+        LIMIT 1;
+        v_next_initial_plaza := COALESCE(NULLIF(v_same_date_initial_plaza, 0), 1);
       END IF;
-    END IF;
 
-    INSERT INTO public.position_rotation_versions (
-      organization_entity_id,
-      position_id,
-      effective_from,
-      authorized_quantity,
-      shift_start_time,
-      shift_end_time,
-      initial_plaza,
-      created_by
-    ) VALUES (
-      p_entity_id,
-      v_pos_id,
-      p_rotation_effective_from,
-      p_authorized_quantity,
-      v_shift_start,
-      v_shift_end,
-      v_next_initial_plaza,
-      auth.uid()
-    )
-    ON CONFLICT (position_id, effective_from) DO UPDATE
-    SET authorized_quantity = EXCLUDED.authorized_quantity,
-        shift_start_time = EXCLUDED.shift_start_time,
-        shift_end_time = EXCLUDED.shift_end_time,
-        initial_plaza = EXCLUDED.initial_plaza,
-        updated_at = now();
+      UPDATE public.position_rotation_versions
+      SET authorized_quantity = p_authorized_quantity,
+          shift_start_time = v_shift_start,
+          shift_end_time = v_shift_end,
+          initial_plaza = v_next_initial_plaza,
+          effective_to = NULL,
+          updated_at = now()
+      WHERE position_id = v_pos_id
+        AND effective_from = p_rotation_effective_from;
+    ELSE
+      v_prev_plaza := public.compute_theoretical_plaza(v_pos_id, p_rotation_effective_from - 1);
+      IF v_prev_plaza IS NULL THEN
+        v_next_initial_plaza := 1;
+      ELSE
+        v_next_initial_plaza := v_prev_plaza + 1;
+        IF v_next_initial_plaza > p_authorized_quantity THEN
+          v_next_initial_plaza := 1;
+        END IF;
+      END IF;
+
+      UPDATE public.position_rotation_versions
+      SET effective_to = p_rotation_effective_from - 1,
+          updated_at = now()
+      WHERE position_id = v_pos_id
+        AND effective_from < p_rotation_effective_from
+        AND (effective_to IS NULL OR effective_to >= p_rotation_effective_from);
+
+      INSERT INTO public.position_rotation_versions (
+        organization_entity_id,
+        position_id,
+        effective_from,
+        effective_to,
+        authorized_quantity,
+        shift_start_time,
+        shift_end_time,
+        initial_plaza,
+        created_by
+      ) VALUES (
+        p_entity_id,
+        v_pos_id,
+        p_rotation_effective_from,
+        NULL,
+        p_authorized_quantity,
+        v_shift_start,
+        v_shift_end,
+        v_next_initial_plaza,
+        auth.uid()
+      );
+    END IF;
   END IF;
 
   DELETE FROM public.position_schedule_segments
@@ -4350,14 +4490,11 @@ BEGIN
   FROM public.position_rotation_versions rv
   WHERE rv.position_id = v_pos.id;
 
+  -- Contar cualquier otra asignación del puesto (activa o no) que haya tenido primer turno
   SELECT COUNT(*) INTO v_other_count
   FROM public.worker_position_assignments a
-  JOIN public.workers w ON w.id = a.worker_id
   WHERE a.position_id = v_pos.id
     AND a.id <> p_assignment_id
-    AND a.is_current = true
-    AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
-    AND w.employment_status = 'active'
     AND a.first_shift_date IS NOT NULL;
 
   PERFORM public.validate_rotation_assignment_fields(

@@ -217,6 +217,7 @@ export async function fetchPositionRotationVersions(
   {
     id: string
     effective_from: string
+    effective_to: string | null
     authorized_quantity: number
     shift_start_time: string
     shift_end_time: string
@@ -225,13 +226,14 @@ export async function fetchPositionRotationVersions(
 > {
   const { data, error } = await supabase
     .from("position_rotation_versions")
-    .select("id, effective_from, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
+    .select("id, effective_from, effective_to, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
     .eq("position_id", positionId)
     .order("effective_from", { ascending: true })
   if (error) throw toPositionRepositoryError(error, "No se pudo consultar el historial de rotación")
   return (data || []) as {
     id: string
     effective_from: string
+    effective_to: string | null
     authorized_quantity: number
     shift_start_time: string
     shift_end_time: string
@@ -247,9 +249,11 @@ export interface PositionRotationOccupiedWorker {
 
 export interface PositionRotationGuardData {
   hasVersions: boolean
+  latestEffectiveFrom: string | null
   versions: {
     id: string
     effective_from: string
+    effective_to: string | null
     authorized_quantity: number
     shift_start_time: string
     shift_end_time: string
@@ -314,8 +318,17 @@ export async function fetchPositionRotationGuardData(
   }
   occupiedWorkers.sort((a, b) => a.plazaNumber - b.plazaNumber || a.workerName.localeCompare(b.workerName))
 
+  const latestEffectiveFrom =
+    versions.length > 0
+      ? versions.reduce(
+          (max, v) => (v.effective_from.slice(0, 10) > max ? v.effective_from.slice(0, 10) : max),
+          versions[0].effective_from.slice(0, 10)
+        )
+      : null
+
   return {
-    hasVersions: versions.length > 0,
+    hasVersions: versions.some((v) => !v.effective_to),
+    latestEffectiveFrom,
     versions,
     occupiedWorkers,
   }

@@ -196,45 +196,65 @@ export function computeNextShiftDates(
 /** Versión histórica de rotación de un puesto (`position_rotation_versions`). */
 export interface RotationVersionEntry {
   effective_from: string
+  effective_to?: string | null
   authorized_quantity: number
   shift_start_time: string
   shift_end_time: string
   initial_plaza: number
 }
 
+function diffIsoDays(targetIso: string, baseIso: string): number {
+  const targetMs = Date.UTC(
+    Number(targetIso.slice(0, 4)),
+    Number(targetIso.slice(5, 7)) - 1,
+    Number(targetIso.slice(8, 10))
+  )
+  const baseMs = Date.UTC(
+    Number(baseIso.slice(0, 4)),
+    Number(baseIso.slice(5, 7)) - 1,
+    Number(baseIso.slice(8, 10))
+  )
+  return Math.round((targetMs - baseMs) / 86_400_000)
+}
+
 /**
  * Calcula la plaza teórica (1..N) que corresponde a `targetDate` según las versiones
- * de rotación vigentes. Espejo de `public.compute_theoretical_plaza`.
+ * de rotación. Espejo de `public.compute_theoretical_plaza`:
+ * - Si `targetDate` cae dentro de una versión (`effective_from <= d <= effective_to|∞`), usa esa versión.
+ * - Si es anterior a la primera versión, extiende el ciclo hacia atrás con módulo positivo.
+ * - Si cae en un hueco tras una versión cerrada, devuelve `null`.
  */
 export function computeTheoreticalPlazaForDate(
   versions: RotationVersionEntry[],
   targetDate: string | null | undefined
 ): number | null {
-  if (!targetDate) return null
+  if (!targetDate || versions.length === 0) return null
   const dateStr = targetDate.trim().slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
 
-  const active = [...versions]
-    .filter((v) => v.effective_from.slice(0, 10) <= dateStr)
-    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0]
-  if (!active) return null
+  const sortedAsc = [...versions].sort((a, b) =>
+    a.effective_from.slice(0, 10).localeCompare(b.effective_from.slice(0, 10))
+  )
 
-  const qty = Math.floor(active.authorized_quantity)
+  const covering = [...sortedAsc]
+    .reverse()
+    .find((v) => {
+      const from = v.effective_from.slice(0, 10)
+      const to = v.effective_to ? v.effective_to.slice(0, 10) : null
+      return from <= dateStr && (to === null || to >= dateStr)
+    })
+
+  const chosen =
+    covering ??
+    (dateStr < sortedAsc[0].effective_from.slice(0, 10) ? sortedAsc[0] : null)
+
+  if (!chosen) return null
+
+  const qty = Math.floor(chosen.authorized_quantity)
   if (qty < 1) return null
 
-  const targetMs = Date.UTC(
-    Number(dateStr.slice(0, 4)),
-    Number(dateStr.slice(5, 7)) - 1,
-    Number(dateStr.slice(8, 10))
-  )
-  const eff = active.effective_from.slice(0, 10)
-  const effMs = Date.UTC(
-    Number(eff.slice(0, 4)),
-    Number(eff.slice(5, 7)) - 1,
-    Number(eff.slice(8, 10))
-  )
-  const diffDays = Math.round((targetMs - effMs) / 86_400_000)
-  return ((((active.initial_plaza - 1 + diffDays) % qty) + qty) % qty) + 1
+  const diffDays = diffIsoDays(dateStr, chosen.effective_from.slice(0, 10))
+  return ((((chosen.initial_plaza - 1 + diffDays) % qty) + qty) % qty) + 1
 }
 
 /**

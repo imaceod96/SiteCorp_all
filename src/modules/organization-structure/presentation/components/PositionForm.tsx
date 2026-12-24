@@ -187,12 +187,14 @@ export const PositionForm: React.FC<PositionFormProps> = ({
 
   // A7: Control de versiones de rotación y plazas ocupadas en puestos ROTATIVO existentes
   const [hasRotationVersion, setHasRotationVersion] = React.useState(false)
+  const [latestRotationEffectiveFrom, setLatestRotationEffectiveFrom] = React.useState<string | null>(null)
   const [occupiedRotationWorkers, setOccupiedRotationWorkers] = React.useState<PositionRotationOccupiedWorker[]>([])
   const [rotationEffectiveFrom, setRotationEffectiveFrom] = React.useState<string>("")
 
   React.useEffect(() => {
     if (!isEditing || !editingPosition?.id || originalMode !== "ROTATIVO") {
       setHasRotationVersion(false)
+      setLatestRotationEffectiveFrom(null)
       setOccupiedRotationWorkers([])
       setRotationEffectiveFrom("")
       return
@@ -202,11 +204,13 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       .then((guard) => {
         if (cancelled) return
         setHasRotationVersion(guard.hasVersions)
+        setLatestRotationEffectiveFrom(guard.latestEffectiveFrom)
         setOccupiedRotationWorkers(guard.occupiedWorkers)
       })
       .catch(() => {
         if (!cancelled) {
           setHasRotationVersion(false)
+          setLatestRotationEffectiveFrom(null)
           setOccupiedRotationWorkers([])
         }
       })
@@ -545,6 +549,22 @@ export const PositionForm: React.FC<PositionFormProps> = ({
       setSubmittedAttempt(true)
       setFormError(
         "Al cambiar las plazas o el horario de un puesto ROTATIVO con historial de rotación, debes indicar la fecha «Se aplica desde»."
+      )
+      requestAnimationFrame(() => {
+        document.getElementById("position-rotation-effective-from")?.focus()
+        errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+      })
+      return
+    }
+
+    if (
+      requiresEffectiveFrom &&
+      latestRotationEffectiveFrom &&
+      rotationEffectiveFrom.trim() < latestRotationEffectiveFrom
+    ) {
+      setSubmittedAttempt(true)
+      setFormError(
+        `La fecha «Se aplica desde» no puede ser anterior a la última versión de rotación (${formatIsoDateToDisplay(latestRotationEffectiveFrom)}).`
       )
       requestAnimationFrame(() => {
         document.getElementById("position-rotation-effective-from")?.focus()
@@ -1145,11 +1165,20 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                   <SiteCorpInput
                     id="position-rotation-effective-from"
                     type="date"
+                    min={latestRotationEffectiveFrom || undefined}
                     value={rotationEffectiveFrom}
                     onChange={(e) => setRotationEffectiveFrom(e.target.value)}
-                    aria-invalid={submittedAttempt && !rotationEffectiveFrom.trim()}
+                    aria-invalid={
+                      submittedAttempt &&
+                      (!rotationEffectiveFrom.trim() ||
+                        (!!latestRotationEffectiveFrom &&
+                          rotationEffectiveFrom.trim() < latestRotationEffectiveFrom))
+                    }
                     className={
-                      submittedAttempt && !rotationEffectiveFrom.trim()
+                      submittedAttempt &&
+                      (!rotationEffectiveFrom.trim() ||
+                        (!!latestRotationEffectiveFrom &&
+                          rotationEffectiveFrom.trim() < latestRotationEffectiveFrom))
                         ? "border-sitecorp-danger sm:max-w-[220px]"
                         : "sm:max-w-[220px]"
                     }
@@ -1158,12 +1187,23 @@ export const PositionForm: React.FC<PositionFormProps> = ({
                   <p className="text-xs text-muted-foreground">
                     Se creará una nueva versión del calendario de rotación a partir de esta fecha
                     conservando el historial anterior.
+                    {latestRotationEffectiveFrom
+                      ? ` Debe ser igual o posterior al ${formatIsoDateToDisplay(latestRotationEffectiveFrom)} (la misma fecha corrige esa versión).`
+                      : ""}
                   </p>
                   {submittedAttempt && !rotationEffectiveFrom.trim() && (
                     <p className="text-xs font-medium text-sitecorp-danger">
                       Debes indicar desde qué fecha se aplica el cambio.
                     </p>
                   )}
+                  {submittedAttempt &&
+                    rotationEffectiveFrom.trim() &&
+                    latestRotationEffectiveFrom &&
+                    rotationEffectiveFrom.trim() < latestRotationEffectiveFrom && (
+                      <p className="text-xs font-medium text-sitecorp-danger">
+                        No puede ser anterior al {formatIsoDateToDisplay(latestRotationEffectiveFrom)}.
+                      </p>
+                    )}
                 </div>
               )}
 
