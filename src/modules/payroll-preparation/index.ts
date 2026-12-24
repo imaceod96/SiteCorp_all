@@ -56,6 +56,8 @@ export {
   validateRotationOverrides,
   computeWeightedScaleSalary,
   formatMissingRotationPrenominaWarning,
+  ROTATION_HOLIDAY_DAYS_LABEL,
+  formatRotationMissingHolidayWarning,
 } from "./domain/rules"
 
 export {
@@ -117,6 +119,7 @@ export {
   resolveEntryClaConfig,
   fetchPrenominaRotationSeats,
   fetchEntityHasRotativoPositions,
+  fetchAssignmentScheduleModes,
 } from "./application/payroll-preparation.queries"
 
 export {

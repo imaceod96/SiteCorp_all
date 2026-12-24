@@ -186,6 +186,8 @@ export interface PrenominaWorkerEntry {
   excess_percent_applied?: number
   excess_payment?: number
   night_manual_override?: boolean
+  /** Modalidad del puesto (enriquecida en memoria para prenómina de feriados). */
+  position_schedule_mode?: "REGULAR" | "ROTATIVO" | null
 }
 
 /** Resumen congelado o en borrador por plaza (incluye plazas VACANTE) en prenómina de turnos rotativos. */

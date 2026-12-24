@@ -393,3 +393,25 @@ export const rpcResetPrenominaRotationNights = async (entryId: string): Promise<
   })
   if (error) throw new Error(error.message || "No se pudo restaurar la nocturnidad de los turnos")
 }
+
+/** Obtiene la modalidad (REGULAR/ROTATIVO) del puesto asociado a cada asignación. */
+export const selectAssignmentScheduleModes = async (
+  assignmentIds: string[]
+): Promise<Record<string, "REGULAR" | "ROTATIVO">> => {
+  const uniqueIds = Array.from(new Set(assignmentIds.filter(Boolean)))
+  if (uniqueIds.length === 0) return {}
+  const { data, error } = await supabase
+    .from("worker_position_assignments")
+    .select("id, position:organization_positions(schedule_mode)")
+    .in("id", uniqueIds)
+  if (error) return {}
+  const out: Record<string, "REGULAR" | "ROTATIVO"> = {}
+  for (const row of (data || []) as Array<{
+    id: string
+    position?: { schedule_mode?: string | null } | Array<{ schedule_mode?: string | null }> | null
+  }>) {
+    const pos = Array.isArray(row.position) ? row.position[0] : row.position
+    out[row.id] = pos?.schedule_mode === "ROTATIVO" ? "ROTATIVO" : "REGULAR"
+  }
+  return out
+}

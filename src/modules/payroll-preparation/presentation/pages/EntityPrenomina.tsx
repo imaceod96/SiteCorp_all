@@ -56,6 +56,7 @@ import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
   PRENOMINA_TYPE_LABELS,
+  ROTATION_HOLIDAY_DAYS_LABEL,
   buildPrenominaFileName,
   buildPrenominaWorkbookBlob,
   canDeletePrenominaPeriod,
@@ -66,6 +67,7 @@ import {
   createPrenominaPeriod,
   deletePrenominaNight,
   deletePrenominaPeriod,
+  fetchAssignmentScheduleModes,
   fetchEntityAnnualHolidays,
   fetchEntityHasRotativoPositions,
   fetchPrenominaEntries,
@@ -81,6 +83,7 @@ import {
   formatMissingRotationPrenominaWarning,
   formatMoney,
   formatMoneyWithCurrency,
+  formatRotationMissingHolidayWarning,
   getHolidaysInMonth,
   isEntryExcludedByExpiredContract,
   isPeriodClosed,
@@ -297,8 +300,19 @@ const EntityPrenomina = () => {
       if (p?.period_type === "HOLIDAY") {
         setNightsByEntry({})
         setRotationSeats([])
-        const holMap = await fetchPrenominaHolidayEntries(periodId)
+        const [holMap, modeMap] = await Promise.all([
+          fetchPrenominaHolidayEntries(periodId),
+          fetchAssignmentScheduleModes(
+            filteredList.map((e) => e.assignment_id || "").filter(Boolean)
+          ),
+        ])
         setHolidayEntriesByWorker(holMap)
+        setEntries(
+          filteredList.map((e) => ({
+            ...e,
+            position_schedule_mode: e.assignment_id ? modeMap[e.assignment_id] ?? "REGULAR" : "REGULAR",
+          }))
+        )
       } else if (p?.period_type === "ROTATION") {
         setHolidayEntriesByWorker({})
         const [nightMap, seats] = await Promise.all([
@@ -737,6 +751,21 @@ const EntityPrenomina = () => {
     )
     return formatMissingRotationPrenominaWarning(hasRotativoPositions, hasRotationForMonth)
   }, [period, periods, hasRotativoPositions])
+
+  const rotationMissingHolidayWarning = React.useMemo(() => {
+    if (!period || period.period_type !== "ROTATION") return null
+    const holidayShiftHours = entries.reduce(
+      (sum, e) => sum + Number(e.real_holiday_hours || 0),
+      0
+    )
+    const hasHolidayForMonth = periods.some(
+      (p) =>
+        p.period_type === "HOLIDAY" &&
+        p.period_year === period.period_year &&
+        p.period_month === period.period_month
+    )
+    return formatRotationMissingHolidayWarning(holidayShiftHours, hasHolidayForMonth)
+  }, [period, periods, entries])
 
   const grandTotal = React.useMemo(
     () => entries.reduce((acc, e) => acc + Number(e.total_payment || 0), 0),
@@ -1267,6 +1296,10 @@ const EntityPrenomina = () => {
               </SiteCorpAlert>
             )}
 
+            {isRotationPeriod && rotationMissingHolidayWarning && (
+              <SiteCorpAlert type="warning">{rotationMissingHolidayWarning}</SiteCorpAlert>
+            )}
+
             {!isHolidayPeriod && !isRotationPeriod && missingHolidayWarning && (
               <SiteCorpAlert type="warning">{missingHolidayWarning}</SiteCorpAlert>
             )}
@@ -1361,7 +1394,9 @@ const EntityPrenomina = () => {
                                       {formatHours(entry.worked_hours)} h pagadas
                                     </div>
                                     <div className="text-[11px] text-muted-foreground">
-                                      Base: {formatHours(baseDays)} d ({formatHours(baseHours)} h)
+                                      {entry.position_schedule_mode === "ROTATIVO"
+                                        ? `${ROTATION_HOLIDAY_DAYS_LABEL} (${formatHours(baseHours)} h)`
+                                        : `Base: ${formatHours(baseDays)} d (${formatHours(baseHours)} h)`}
                                     </div>
                                   </div>
                                 )}
@@ -1369,7 +1404,9 @@ const EntityPrenomina = () => {
                               <TableCell>
                                 {!entry.holiday_worked && !entry.holiday_pay_if_not_worked ? (
                                   <SiteCorpStatusBadge status="neutral">
-                                    No trabajó · Excluido de Excel
+                                    {entry.position_schedule_mode === "ROTATIVO"
+                                      ? "0 h · Sin pago"
+                                      : "No trabajó · Excluido de Excel"}
                                   </SiteCorpStatusBadge>
                                 ) : entry.holiday_worked ? (
                                   <SiteCorpStatusBadge status="success">

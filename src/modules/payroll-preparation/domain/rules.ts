@@ -492,10 +492,22 @@ export function countUncoveredHolidaysInMonth(params: {
   ).length
 }
 
+/** Etiqueta mostrada en lugar de días pagables para puestos ROTATIVO en prenómina de feriados (Fase D). */
+export const ROTATION_HOLIDAY_DAYS_LABEL = "Por horas de turno"
+
 /** Mensaje de aviso no bloqueante cuando la prenómina ordinaria tiene feriados sin prenómina adicional. */
 export function formatMissingHolidayPrenominaWarning(count: number): string | null {
   if (!count || count <= 0) return null
   return `Este mes tiene ${count} feriado(s) que no se pagan aquí. Crea la prenómina de feriados`
+}
+
+/** Aviso no bloqueante en prenómina ROTATION si hay horas de turno en feriados sin prenómina de feriados. */
+export function formatRotationMissingHolidayWarning(
+  holidayShiftHours: number,
+  hasHolidayPeriod: boolean
+): string | null {
+  if (hasHolidayPeriod || Number(holidayShiftHours || 0) <= 0) return null
+  return "Este mes tiene horas de turno en días feriados que se pagan en la prenómina de feriados. Crea la prenómina de feriados correspondiente."
 }
 
 /** Indica si un registro diario de feriado genera pago e inclusión. */

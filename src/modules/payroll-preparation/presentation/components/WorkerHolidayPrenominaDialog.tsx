@@ -19,7 +19,10 @@ import {
   formatMoneyWithCurrency,
   formatTenureLabel,
 } from "@/modules/payroll-preparation/domain/formatters"
-import { computeHolidayConfigPreview } from "@/modules/payroll-preparation/domain/rules"
+import {
+  ROTATION_HOLIDAY_DAYS_LABEL,
+  computeHolidayConfigPreview,
+} from "@/modules/payroll-preparation/domain/rules"
 import type {
   PrenominaHolidayEntry,
   PrenominaPeriod,
@@ -237,7 +240,9 @@ const WorkerHolidayPrenominaDialog: React.FC<WorkerHolidayPrenominaDialogProps> 
                 {multipleHolidays ? "Feriados incluidos en esta prenómina" : "Día feriado incluido"}
               </span>
               <span className="text-xs text-muted-foreground">
-                Horas reales base: {formatHours(totalBaseDays)} d · {formatHours(totalBaseHours)} h
+                {entry.position_schedule_mode === "ROTATIVO"
+                  ? `${ROTATION_HOLIDAY_DAYS_LABEL} · ${formatHours(totalBaseHours)} h`
+                  : `Horas reales base: ${formatHours(totalBaseDays)} d · ${formatHours(totalBaseHours)} h`}
               </span>
             </div>
             {holidayEntries.length === 0 ? (

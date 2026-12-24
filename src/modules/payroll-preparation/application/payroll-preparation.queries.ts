@@ -1,5 +1,6 @@
 import {
   rpcPrenominaClaConfig,
+  selectAssignmentScheduleModes,
   selectEntityAnnualHolidays,
   selectEntityHasRotativoPositions,
   selectPrenominaEntries,
@@ -88,4 +89,9 @@ export const fetchPrenominaRotationSeats = (
 /** Indica si la entidad tiene puestos configurados en modo ROTATIVO. */
 export const fetchEntityHasRotativoPositions = (entityId: string): Promise<boolean> =>
   selectEntityHasRotativoPositions(entityId)
+
+/** Modalidad (REGULAR/ROTATIVO) del puesto asociado a cada asignación. */
+export const fetchAssignmentScheduleModes = (
+  assignmentIds: string[]
+): Promise<Record<string, "REGULAR" | "ROTATIVO">> => selectAssignmentScheduleModes(assignmentIds)
 

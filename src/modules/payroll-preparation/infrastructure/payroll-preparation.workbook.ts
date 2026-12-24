@@ -2,6 +2,7 @@ import type { Workbook } from "exceljs"
 import {
   MONTH_LABELS,
   PRENOMINA_STATUS_LABELS,
+  ROTATION_HOLIDAY_DAYS_LABEL,
   isWorkerIncludedInHolidayExcel,
 } from "../domain/rules"
 import type { PrenominaExportMeta, PrenominaNightEntry, PrenominaWorkerEntry } from "../domain/entities"
@@ -135,13 +136,20 @@ export async function buildPrenominaWorkbookBlob(
       const holidayItems = (holidaysByEntry[entry.id] || []).filter(
         (h) => Number(h.daily_hours) > 0 && (h.worked || h.pay_if_not_worked)
       )
+      const isRotativo = entry.position_schedule_mode === "ROTATIVO"
       const holidaySummary =
         holidayItems.length > 0
-          ? holidayItems
+          ? `${holidayItems
               .map((h) => `${h.holiday_date.slice(8, 10)}/${h.holiday_date.slice(5, 7)} (${h.holiday_name_snapshot})`)
-              .join(", ")
-          : "Feriados del período"
-      const conditionLabel = entry.holiday_worked ? "Sí trabajó" : "No trabajó (pagado)"
+              .join(", ")}${isRotativo ? ` (${ROTATION_HOLIDAY_DAYS_LABEL})` : ""}`
+          : isRotativo
+            ? ROTATION_HOLIDAY_DAYS_LABEL
+            : "Feriados del período"
+      const conditionLabel = entry.holiday_worked
+        ? isRotativo
+          ? `Sí trabajó (${ROTATION_HOLIDAY_DAYS_LABEL})`
+          : "Sí trabajó"
+        : "No trabajó (pagado)"
       const salaryMultLabel = entry.holiday_worked
         ? entry.holiday_payment_multiplier === 2
           ? "Doble (2×)"
