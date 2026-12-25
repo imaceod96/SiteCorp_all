@@ -46,6 +46,9 @@ export async function hireCandidateWithContract(
     compensationComponents: input.specialDocumentRole ? null : input.compensationComponents,
     paymentScheduleText: input.specialDocumentRole ? null : input.paymentScheduleText,
     positionWorkContentId: input.positionWorkContentId ?? null,
+    plazaNumber: input.plazaNumber ?? null,
+    firstShiftDate: input.firstShiftDate ?? null,
+    firstShiftTime: input.firstShiftTime ?? null,
   })
 
   return { ...result, documentWarning: null }
@@ -71,6 +74,9 @@ export async function hireCandidateWithResolution(
     paymentScheduleText: null,
     resolutionDate: input.resolution.resolutionDate,
     positionWorkContentId: input.positionWorkContentId ?? null,
+    plazaNumber: input.plazaNumber ?? null,
+    firstShiftDate: input.firstShiftDate ?? null,
+    firstShiftTime: input.firstShiftTime ?? null,
   })
 
   return { ...result, documentWarning: null }

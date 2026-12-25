@@ -44,7 +44,12 @@ export async function linkMigratedWorker(
   workerId: string,
   positionId: string,
   startDate?: string | null,
-  positionWorkContentId?: string | null
+  positionWorkContentId?: string | null,
+  rotation?: {
+    plazaNumber?: number | null
+    firstShiftDate?: string | null
+    firstShiftTime?: string | null
+  } | null
 ): Promise<WorkerMigrationLinkedWorker> {
-  return rpcLinkWorkerToPosition(workerId, positionId, startDate, positionWorkContentId)
+  return rpcLinkWorkerToPosition(workerId, positionId, startDate, positionWorkContentId, rotation)
 }

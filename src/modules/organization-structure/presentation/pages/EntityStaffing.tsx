@@ -15,6 +15,7 @@ import { MigratedWorkerDialog } from "@/modules/people/presentation/components/M
 import { LinkWorkerToPositionDialog } from "@/modules/people/presentation/components/LinkWorkerToPositionDialog"
 import { FilterBuilder } from "@/shared/components/filter-builder"
 import { useEntityFilters, type EntityFilterDefinition } from "@/modules/organization-structure/presentation/hooks/use-entity-filters"
+import { useEntityPermissions } from "@/modules/access-control/presentation/hooks/use-entity-permissions"
 import {
   ArrowLeft,
   Users,
@@ -27,6 +28,7 @@ import {
   Download,
   Loader2,
   UserPlus,
+  CalendarDays,
 } from "lucide-react"
 import { toRomanNumeral } from "@/utils/roman-numerals"
 import {
@@ -37,6 +39,7 @@ import {
   saveStaffingExcelBlob,
   sumAuthorizedPlazas,
   vacantPlazas,
+  ROTATIVO_SCHEDULE_ENABLED,
   type PositionCapacity,
   type PositionScheduleSegment,
   type SalaryValue,
@@ -103,6 +106,7 @@ const uniqueOptions = (
 const EntityStaffing = () => {
   const entityId = useActiveEntityId()
   const navigate = useNavigate()
+  const { has: hasStaffingPermission } = useEntityPermissions(entityId)
 
   const [positions, setPositions] = React.useState<StaffingPosition[]>([])
   const [segmentsByPosition, setSegmentsByPosition] = React.useState<
@@ -235,6 +239,10 @@ const EntityStaffing = () => {
         monthly_hours: p.monthly_hours,
         break_minutes: p.break_minutes,
         schedule_notes: p.schedule_notes,
+        schedule_mode: p.schedule_mode ?? "REGULAR",
+        shift_start_time: p.shift_start_time ?? null,
+        shift_end_time: p.shift_end_time ?? null,
+        excess_percent: p.excess_percent ?? null,
         schedule_segments: segmentsByPosition[p.id] || [],
         job: p.job
           ? {
@@ -677,10 +685,25 @@ const EntityStaffing = () => {
                                           {vacancies}
                                         </strong>
                                       </span>
-                                      <span className="ml-auto text-xs text-muted-foreground">
-                                        {position.salary !== null
-                                          ? `${formatAmount(position.salary)} CUP`
-                                          : "Salario no configurado"}
+                                      <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                                        {ROTATIVO_SCHEDULE_ENABLED &&
+                                          positions.some(
+                                            p => p.id === position.positionId && (p.schedule_mode ?? "REGULAR") === "ROTATIVO"
+                                          ) && (
+                                            <SiteCorpButton
+                                              variant="outline"
+                                              size="sm"
+                                              onClick={() => navigate(`/staffing/positions/${position.positionId}/shifts`)}
+                                            >
+                                              <CalendarDays className="mr-1.5 h-3.5 w-3.5" />
+                                              Calendario de turnos
+                                            </SiteCorpButton>
+                                          )}
+                                        <span>
+                                          {position.salary !== null
+                                            ? `${formatAmount(position.salary)} CUP`
+                                            : "Salario no configurado"}
+                                        </span>
                                       </span>
                                     </div>
                                   </td>

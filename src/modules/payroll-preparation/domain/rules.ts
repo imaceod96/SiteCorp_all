@@ -39,6 +39,7 @@ export const PRENOMINA_STATUS_LABELS: Record<string, string> = {
 export const PRENOMINA_TYPE_LABELS: Record<PrenominaPeriodType, string> = {
   REGULAR: "Ordinaria",
   HOLIDAY: "Días feriados",
+  ROTATION: "Turnos rotativos",
 }
 
 export const MONTH_LABELS = [
@@ -283,6 +284,7 @@ export function computeMaxWorkedDaysInPeriod(params: {
   activeStartDate?: string | null
   activeEndDate?: string | null
   holidayDates?: string[]
+  weekdayWeights?: Partial<Record<number, number>> | null
 }): number {
   const daysInMonth = getDaysInMonth(params.year, params.month)
   const pad = (n: number) => String(n).padStart(2, "0")
@@ -303,6 +305,23 @@ export function computeMaxWorkedDaysInPeriod(params: {
   const [ey, em, ed] = effEnd.split("-").map(Number)
   const startMs = Date.UTC(sy, sm - 1, sd)
   const endMs = Date.UTC(ey, em - 1, ed)
+
+  if (params.weekdayWeights) {
+    const holidaySet = new Set(params.holidayDates ?? [])
+    let sum = 0
+    const cursor = new Date(startMs)
+    while (cursor.getTime() <= endMs) {
+      const iso = cursor.toISOString().slice(0, 10)
+      if (!holidaySet.has(iso)) {
+        const jsDay = cursor.getUTCDay()
+        const isoDow = jsDay === 0 ? 7 : jsDay
+        sum += Number(params.weekdayWeights[isoDow] ?? 0)
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+    }
+    return Math.round(sum * 100) / 100
+  }
+
   const totalDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000)) + 1
   if (!params.holidayDates || params.holidayDates.length === 0) return totalDays
   const excludedCount = new Set(
@@ -447,6 +466,50 @@ export function canCreateHolidayPrenominaInMonth(
   return getHolidaysInMonth(holidays, year, month).length > 0
 }
 
+/** Cuenta los feriados del mes que aún no tienen prenómina adicional de feriados creada. */
+export function countUncoveredHolidaysInMonth(params: {
+  holidays: EntityAnnualHoliday[]
+  periods: Pick<PrenominaPeriod, "period_type" | "period_year" | "period_month" | "holiday_ids">[]
+  year: number
+  month: number
+}): number {
+  const monthHolidays = getHolidaysInMonth(params.holidays, params.year, params.month)
+  if (monthHolidays.length === 0) return 0
+
+  const holidayPeriods = params.periods.filter(
+    (p) =>
+      p.period_type === "HOLIDAY" &&
+      p.period_year === params.year &&
+      p.period_month === params.month
+  )
+  if (holidayPeriods.length === 0) return monthHolidays.length
+
+  return monthHolidays.filter(
+    (h) =>
+      !holidayPeriods.some(
+        (hp) => !hp.holiday_ids || hp.holiday_ids.length === 0 || hp.holiday_ids.includes(h.id)
+      )
+  ).length
+}
+
+/** Etiqueta mostrada en lugar de días pagables para puestos ROTATIVO en prenómina de feriados (Fase D). */
+export const ROTATION_HOLIDAY_DAYS_LABEL = "Por horas de turno"
+
+/** Mensaje de aviso no bloqueante cuando la prenómina ordinaria tiene feriados sin prenómina adicional. */
+export function formatMissingHolidayPrenominaWarning(count: number): string | null {
+  if (!count || count <= 0) return null
+  return `Este mes tiene ${count} feriado(s) que no se pagan aquí. Crea la prenómina de feriados`
+}
+
+/** Aviso no bloqueante en prenómina ROTATION si hay horas de turno en feriados sin prenómina de feriados. */
+export function formatRotationMissingHolidayWarning(
+  holidayShiftHours: number,
+  hasHolidayPeriod: boolean
+): string | null {
+  if (hasHolidayPeriod || Number(holidayShiftHours || 0) <= 0) return null
+  return "Este mes tiene horas de turno en días feriados que se pagan en la prenómina de feriados. Crea la prenómina de feriados correspondiente."
+}
+
 /** Indica si un registro diario de feriado genera pago e inclusión. */
 export function isHolidayEntryPayable(
   entry: Pick<PrenominaHolidayEntry, "worked" | "pay_if_not_worked"> & { daily_hours?: number | null }
@@ -584,3 +647,253 @@ export function buildStandardCubaHolidaysForYear(year: number): EntityAnnualHoli
     { holiday_date: `${year}-12-31`, name: "Fin de Año", notes: "Feriado nacional" },
   ]
 }
+
+// ---------------------------------------------------------------------------
+// Prenómina de turnos rotativos (Fase C — espejo exacto de las RPC SQL)
+// ---------------------------------------------------------------------------
+
+/** Redondeo decimal half-away-from-zero consistente con numeric de PostgreSQL. */
+const roundHalfUp = (value: number, decimals: number): number => {
+  if (!Number.isFinite(value) || value === 0) return 0
+  const sign = value < 0 ? -1 : 1
+  const factor = 10 ** decimals
+  return (sign * Math.floor(Math.abs(value) * factor + 0.5 + 1e-12)) / factor
+}
+
+export interface RotationEntryPreviewInput {
+  salaryScaleAmount: number | null
+  tenureBaseAmount: number | null
+  academicMonthlyAmount: number | null
+  theoreticalHours: number
+  theoreticalHolidayHours: number
+  realHours: number
+  realHolidayHours: number
+  realNetHoursOverride?: number | null
+  excessPercentDefault?: number
+  excessPercentOverride?: number | null
+  nights?: NightPreview[]
+  cla?: ClaPreview | null
+}
+
+export interface RotationEntryPreview {
+  netTheoreticalHours: number
+  netRealHours: number
+  normalHours: number
+  excessHours: number
+  excessPercentApplied: number
+  hourlyRate: number
+  scaleSalaryPayment: number
+  excessPayment: number
+  tenureHourlyRate: number
+  tenurePayment: number
+  academicHourlyRate: number
+  academicPayment: number
+  claTotalPayment: number
+  nightPayment19_23: number
+  nightPayment23_07: number
+  totalNightPayment: number
+  totalPayment: number
+}
+
+/**
+ * Espejo puro de `public.prenomina_recalc_entry` para `period_type = 'ROTATION'`:
+ * - Descuenta feriados de ambos lados antes de comparar.
+ * - Si existe `realNetHoursOverride`, reemplaza las horas reales netas.
+ * - `valor_hora = round(escala / 190.6, 6)`.
+ * - `normales = min(rn, tn)`, `exceso = max(0, rn - tn)`.
+ * - Antigüedad y categoría académica se pagan SOLO sobre horas normales.
+ */
+export function computeRotationEntryPreview(
+  input: RotationEntryPreviewInput
+): RotationEntryPreview {
+  const netTheoreticalHours = roundHalfUp(
+    Math.max(0, Number(input.theoreticalHours || 0) - Number(input.theoreticalHolidayHours || 0)),
+    2
+  )
+  const netRealHours =
+    input.realNetHoursOverride !== null && input.realNetHoursOverride !== undefined
+      ? roundHalfUp(Math.max(0, Number(input.realNetHoursOverride)), 2)
+      : roundHalfUp(
+          Math.max(0, Number(input.realHours || 0) - Number(input.realHolidayHours || 0)),
+          2
+        )
+  const normalHours = roundHalfUp(Math.min(netRealHours, netTheoreticalHours), 2)
+  const excessHours = roundHalfUp(Math.max(0, netRealHours - netTheoreticalHours), 2)
+  const excessPercentApplied =
+    input.excessPercentOverride !== null && input.excessPercentOverride !== undefined
+      ? Number(input.excessPercentOverride)
+      : Number(input.excessPercentDefault ?? 25)
+
+  const scale = Number(input.salaryScaleAmount || 0)
+  const hourlyRate = scale > 0 ? roundHalfUp(scale / MONTHLY_SALARY_HOURS_DIVISOR, 6) : 0
+  const scaleSalaryPayment = roundHalfUp(normalHours * hourlyRate, 2)
+  const excessPayment = roundHalfUp(
+    excessHours * hourlyRate * (1 + excessPercentApplied / 100),
+    2
+  )
+
+  const tenureBase = Number(input.tenureBaseAmount || 0)
+  const tenureHourlyRate =
+    tenureBase > 0 ? roundHalfUp(tenureBase / MONTHLY_SALARY_HOURS_DIVISOR, 6) : 0
+  const tenurePayment = roundHalfUp(normalHours * tenureHourlyRate, 2)
+
+  const acadBase = Number(input.academicMonthlyAmount || 0)
+  const academicHourlyRate =
+    acadBase > 0 ? roundHalfUp(acadBase / MONTHLY_SALARY_HOURS_DIVISOR, 6) : 0
+  const academicPayment = roundHalfUp(normalHours * academicHourlyRate, 2)
+
+  const nights = input.nights ?? []
+  const nightPayment19_23 = roundHalfUp(
+    nights.reduce((acc, n) => acc + Number(n.payment19_23 || 0), 0),
+    2
+  )
+  const nightPayment23_07 = roundHalfUp(
+    nights.reduce((acc, n) => acc + Number(n.payment23_07 || 0), 0),
+    2
+  )
+  const totalNightPayment = roundHalfUp(nightPayment19_23 + nightPayment23_07, 2)
+  const claTotalPayment = input.cla ? Number(input.cla.totalPayment || 0) : 0
+
+  const totalPayment = roundHalfUp(
+    scaleSalaryPayment +
+      excessPayment +
+      tenurePayment +
+      academicPayment +
+      totalNightPayment +
+      claTotalPayment,
+    2
+  )
+
+  return {
+    netTheoreticalHours,
+    netRealHours,
+    normalHours,
+    excessHours,
+    excessPercentApplied,
+    hourlyRate,
+    scaleSalaryPayment,
+    excessPayment,
+    tenureHourlyRate,
+    tenurePayment,
+    academicHourlyRate,
+    academicPayment,
+    claTotalPayment,
+    nightPayment19_23,
+    nightPayment23_07,
+    totalNightPayment,
+    totalPayment,
+  }
+}
+
+export interface RotationShiftSegment {
+  start: string
+  end: string
+}
+
+/**
+ * Divide un turno en segmentos de hasta 24h (espejo de `prenomina_sync_rotation_nights`
+ * para turnos largos en días de cambio de horario, p.ej. 07:00 → 08:00 del día siguiente = 25h).
+ */
+export function splitRotationShiftSegments(
+  startAtIso: string,
+  endAtIso: string
+): RotationShiftSegment[] {
+  const startMs = Date.parse(startAtIso)
+  const endMs = Date.parse(endAtIso)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return []
+
+  const wallMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/.exec(startAtIso.trim())
+  const baseWallMs = wallMatch
+    ? Date.parse(`${wallMatch[1]}T${wallMatch[2]}:${wallMatch[3]}:00Z`)
+    : startMs
+
+  const fmt = (offsetMs: number) => {
+    const d = new Date(baseWallMs + offsetMs)
+    const hh = String(d.getUTCHours()).padStart(2, "0")
+    const mm = String(d.getUTCMinutes()).padStart(2, "0")
+    return `${hh}:${mm}`
+  }
+
+  const totalMs = endMs - startMs
+  const maxMs = 24 * 60 * 60 * 1000
+  const segments: RotationShiftSegment[] = []
+  let cursor = 0
+  while (cursor < totalMs) {
+    const next = Math.min(cursor + maxMs, totalMs)
+    segments.push({ start: fmt(cursor), end: fmt(next) })
+    cursor = next
+  }
+  return segments
+}
+
+/**
+ * Agrupa segmentos de turnos rotativos por `(start, end)` y devuelve sus vistas previas
+ * de nocturnidad (incluye feriados y turnos >24h partidos).
+ */
+export function computeRotationNightsFromShifts(
+  shifts: Array<{ start_at: string; end_at: string }>
+): Array<{ start: string; end: string; nights: number; preview: NightPreview }> {
+  const map = new Map<string, { start: string; end: string; nights: number }>()
+  for (const s of shifts) {
+    for (const seg of splitRotationShiftSegments(s.start_at, s.end_at)) {
+      const key = `${seg.start}-${seg.end}`
+      const existing = map.get(key)
+      if (existing) {
+        existing.nights += 1
+      } else {
+        map.set(key, { start: seg.start, end: seg.end, nights: 1 })
+      }
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
+    .map((g) => ({
+      ...g,
+      preview: computeNightPreview(g.start, g.end, g.nights),
+    }))
+}
+
+/**
+ * Valida overrides opcionales de porcentaje de exceso y horas reales netas en ROTATION.
+ */
+export function validateRotationOverrides(params: {
+  excessPercentOverride: number | null
+  realNetHoursOverride: number | null
+}): string | null {
+  if (
+    params.excessPercentOverride !== null &&
+    (!Number.isFinite(params.excessPercentOverride) || params.excessPercentOverride < 0)
+  ) {
+    return "El porcentaje de exceso no puede ser negativo"
+  }
+  if (
+    params.realNetHoursOverride !== null &&
+    (!Number.isFinite(params.realNetHoursOverride) || params.realNetHoursOverride < 0)
+  ) {
+    return "Las horas reales no pueden ser negativas"
+  }
+  return null
+}
+
+/**
+ * Calcula el salario escala ponderado por días cuando el valor del grupo cambia dentro del mes
+ * (espejo de `public.prenomina_rotation_weighted_scale_salary`).
+ */
+export function computeWeightedScaleSalary(
+  segments: Array<{ days: number; amount: number }>
+): number {
+  const totalDays = segments.reduce((acc, s) => acc + Number(s.days || 0), 0)
+  if (totalDays <= 0) return 0
+  const weightedSum = segments.reduce(
+    (acc, s) => acc + Number(s.days || 0) * Number(s.amount || 0),
+    0
+  )
+  return roundHalfUp(weightedSum / totalDays, 2)
+}
+
+/** Aviso no bloqueante cuando la entidad tiene puestos rotativos y falta crear la prenómina de turnos del mes. */
+export function formatMissingRotationPrenominaWarning(hasRotativo: boolean, hasRotationPeriod: boolean): string | null {
+  if (!hasRotativo || hasRotationPeriod) return null
+  return "Esta entidad tiene puestos rotativos. Falta crear la prenómina de turnos rotativos de este mes"
+}
+

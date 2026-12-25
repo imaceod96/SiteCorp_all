@@ -5,8 +5,11 @@ import {
   buildStandardCubaHolidaysForYear,
   canCreateHolidayPrenominaInMonth,
   canDeletePrenominaPeriod,
+  computeEntryPreview,
   computeHolidayConfigPreview,
   computeMaxWorkedDaysInPeriod,
+  countUncoveredHolidaysInMonth,
+  formatMissingHolidayPrenominaWarning,
   getDaysInMonth,
   getHolidaysInMonth,
   isEntryExcludedByExpiredContract,
@@ -798,3 +801,163 @@ describe("Calendario anual y Prenómina de días feriados", () => {
     expect(holTotalRow?.getCell(12).value).toBe(5826.45)
   })
 })
+
+describe("Punto 4.3 — Prenómina ordinaria excluye feriados y avisa si falta prenómina de feriados", () => {
+  it("calcula Mayo 2026 (3,812.00 CUP, lun-vie 8h, 1ro de mayo feriado): 20 d, 160 h, 3,200 / 3,360 / 3,520 CUP", () => {
+    const monFriWeights = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0 }
+
+    // Mayo 2026 sin feriados: 21 días lun-vie
+    const withoutHolidays = computeMaxWorkedDaysInPeriod({
+      year: 2026,
+      month: 5,
+      weekdayWeights: monFriWeights,
+    })
+    expect(withoutHolidays).toBe(21)
+
+    // Con 2026-05-01 excluido en ordinaria: 20 días -> 160 h -> 3,200.00 CUP
+    const ordinaryDays = computeMaxWorkedDaysInPeriod({
+      year: 2026,
+      month: 5,
+      holidayDates: ["2026-05-01"],
+      weekdayWeights: monFriWeights,
+    })
+    expect(ordinaryDays).toBe(20)
+
+    const ordinary = computeEntryPreview(3812, 0, 8, ordinaryDays, [])
+    expect(ordinary.hourlyRate).toBe(20)
+    expect(ordinary.workedHours).toBe(160)
+    expect(ordinary.scaleSalaryPayment).toBe(3200)
+    expect(ordinary.totalPayment).toBe(3200)
+
+    // Feriado no trabajado y pagado normal (1x): +160.00 -> 3,360.00 CUP
+    const holidayNotWorkedPaid = computeHolidayConfigPreview({
+      salaryScaleAmount: 3812,
+      tenureBaseAmount: 0,
+      dayHoursList: [{ dayWeight: 1, dailyHours: 8 }],
+      config: {
+        worked: false,
+        payIfNotWorked: true,
+        paymentMultiplier: 1,
+        payTenure: false,
+        tenureMultiplier: 1,
+      },
+    })
+    expect(holidayNotWorkedPaid.totalPayment).toBe(160)
+    expect(Number((ordinary.totalPayment + holidayNotWorkedPaid.totalPayment).toFixed(2))).toBe(3360)
+
+    // Feriado trabajado (2x): +320.00 -> 3,520.00 CUP
+    const holidayWorked = computeHolidayConfigPreview({
+      salaryScaleAmount: 3812,
+      tenureBaseAmount: 0,
+      dayHoursList: [{ dayWeight: 1, dailyHours: 8 }],
+      config: {
+        worked: true,
+        payIfNotWorked: false,
+        paymentMultiplier: 2,
+        payTenure: false,
+        tenureMultiplier: 2,
+      },
+    })
+    expect(holidayWorked.totalPayment).toBe(320)
+    expect(Number((ordinary.totalPayment + holidayWorked.totalPayment).toFixed(2))).toBe(3520)
+  })
+
+  it("cuenta feriados descubiertos y formatea aviso no bloqueante de prenómina de feriados", () => {
+    const mayHolidays: EntityAnnualHoliday[] = [
+      {
+        id: "h-may-1",
+        company_client_id: "c1",
+        organization_entity_id: "e1",
+        holiday_date: "2026-05-01",
+        holiday_year: 2026,
+        name: "Día de los Trabajadores",
+        notes: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "h-may-2",
+        company_client_id: "c1",
+        organization_entity_id: "e1",
+        holiday_date: "2026-05-15",
+        holiday_year: 2026,
+        name: "Feriado adicional",
+        notes: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ]
+
+    expect(
+      countUncoveredHolidaysInMonth({
+        holidays: mayHolidays,
+        periods: [{ period_type: "REGULAR", period_year: 2026, period_month: 5, holiday_ids: null }],
+        year: 2026,
+        month: 5,
+      })
+    ).toBe(2)
+
+    expect(formatMissingHolidayPrenominaWarning(2)).toBe(
+      "Este mes tiene 2 feriado(s) que no se pagan aquí. Crea la prenómina de feriados"
+    )
+
+    // Si existe prenómina de feriados que cubre solo h-may-1, queda 1 descubierto
+    expect(
+      countUncoveredHolidaysInMonth({
+        holidays: mayHolidays,
+        periods: [
+          { period_type: "REGULAR", period_year: 2026, period_month: 5, holiday_ids: null },
+          { period_type: "HOLIDAY", period_year: 2026, period_month: 5, holiday_ids: ["h-may-1"] },
+        ],
+        year: 2026,
+        month: 5,
+      })
+    ).toBe(1)
+
+    // Si cubre todos (holiday_ids null o ambos IDs), pasa a 0
+    expect(
+      countUncoveredHolidaysInMonth({
+        holidays: mayHolidays,
+        periods: [
+          { period_type: "HOLIDAY", period_year: 2026, period_month: 5, holiday_ids: null },
+        ],
+        year: 2026,
+        month: 5,
+      })
+    ).toBe(0)
+    expect(formatMissingHolidayPrenominaWarning(0)).toBeNull()
+  })
+
+  it("mantiene paridad de la migración 20261223000001 y excluye feriados en UPDATE, INSERT y upsert_inputs", () => {
+    const supabaseSql = fs.readFileSync(
+      path.resolve("supabase/migrations/20261223000001_regular_prenomina_exclude_holidays.sql"),
+      "utf8"
+    )
+    const dbSql = fs.readFileSync(
+      path.resolve("src/db/migrations/20261223000001_regular_prenomina_exclude_holidays.sql"),
+      "utf8"
+    )
+    expect(supabaseSql).toBe(dbSql)
+
+    // 4 exclusiones en prenomina_refresh_workers (UPDATE win + UPDATE ab + INSERT win + INSERT ab)
+    // + 1 exclusión en prenomina_upsert_inputs = 5 exclusiones por fecha g.d::date
+    const holidayRefs = supabaseSql.match(/h\.holiday_date = g\.d::date/g) || []
+    expect(holidayRefs.length).toBe(5)
+    expect(supabaseSql).toContain("WHERE status = 'BORRADOR'")
+    expect(supabaseSql).toContain("COALESCE(period_type, 'REGULAR') = 'REGULAR'")
+
+    const dialogSrc = fs.readFileSync(
+      path.resolve("src/modules/payroll-preparation/presentation/components/WorkerPrenominaDialog.tsx"),
+      "utf8"
+    )
+    expect(dialogSrc).toContain("holidayDates")
+
+    const pageSrc = fs.readFileSync(
+      path.resolve("src/modules/payroll-preparation/presentation/pages/EntityPrenomina.tsx"),
+      "utf8"
+    )
+    expect(pageSrc).toContain("formatMissingHolidayPrenominaWarning")
+    expect(pageSrc).toContain("holidayDates={holidayDatesInPeriodMonth}")
+  })
+})
+

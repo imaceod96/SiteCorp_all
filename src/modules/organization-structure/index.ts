@@ -17,6 +17,7 @@
 export type { OccupationalCategory } from "./domain/entities"
 export type { PreparationLevel } from "./domain/entities"
 export type { WeekDay } from "./domain/entities"
+export type { PositionScheduleMode } from "./domain/entities"
 export type { PositionScheduleSegment } from "./domain/entities"
 export type { PositionWorkInfo } from "./domain/entities"
 
@@ -38,6 +39,14 @@ export type { SaveAreaInput } from "./domain/entities"
 export type { SaveJobInput } from "./domain/entities"
 export type { SavePositionInput } from "./domain/entities"
 
+// --- Transición de modalidad REGULAR <-> ROTATIVO (A8 / A9) ---
+export type {
+  WorkerFirstShiftInput,
+  PositionModeTransitionWorker,
+  PositionModeTransitionDraftPeriod,
+  PositionModeTransitionImpact,
+} from "./domain/entities"
+
 // --- Escalas, grupos y valores salariales: entidades ---
 export type { SalaryScale } from "./domain/entities"
 export type { SalaryScaleScope } from "./domain/entities"
@@ -52,7 +61,15 @@ export type { SalaryScaleWithGroups } from "./domain/entities"
 export { NO_OCCUPATIONAL_CATEGORY_LABEL } from "./infrastructure/catalogs.repository"
 export { NO_PREPARATION_LEVEL_LABEL } from "./infrastructure/catalogs.repository"
 export { NO_WORK_INFO_LABEL } from "./domain/rules"
-export { WEEK_DAYS } from "./domain/rules"
+export {
+  DEFAULT_EXCESS_PERCENT,
+  POSITION_SCHEDULE_MODES,
+  ROTATIVO_HOURS_LABEL,
+  ROTATIVO_SCHEDULE_ENABLED,
+  SCHEDULE_MODE_LABELS,
+  WEEK_DAYS,
+  getAvailableScheduleModes,
+} from "./domain/rules"
 
 // --- Funciones de formato (puras) ---
 export {
@@ -62,6 +79,8 @@ export {
   formatHoursValue,
   formatDayRange,
   formatScheduleSummary,
+  formatShiftScheduleText,
+  formatPositionScheduleSummary,
   formatScheduleByDay,
   formatJornada,
   formatBreak,
@@ -88,17 +107,29 @@ export {
 } from "./domain/jobs.rules"
 
 // --- Reglas puras de puestos ---
-export type { PositionFormValidation, ScheduledWeeklyHoursSummary } from "./domain/positions.rules"
+export type {
+  PositionFormValidation,
+  RotationVersionEntry,
+  ScheduledWeeklyHoursSummary,
+} from "./domain/positions.rules"
 export {
   MAX_AUTHORIZED_QUANTITY,
   addDraftScheduleSegments,
+  addIsoDays,
   calculateScheduledWeeklyHours,
+  computeNextShiftDates,
+  computeShiftDurationHours,
+  computeTheoreticalPlazaForDate,
   getScheduleWeeklyHoursWarning,
+  isTimeWithinShiftWindow,
   normalizeScheduleTime,
   parseNullableNumber,
   positionSaveErrorMessage,
   positionSchedulePayload,
+  proposeFirstFreePlaza,
+  proposePlazaForFirstShiftDate,
   removeScheduleSegment,
+  resolveOvernightShiftRealDate,
   sortPositionsByHierarchyOrder,
   sortScheduleSegments,
   validatePositionInput,
@@ -166,8 +197,17 @@ export {
 } from "./infrastructure/schedule.repository"
 
 // --- Puestos: jerarquía (Área → Cargo → Puesto) ---
-export type { PositionHierarchyEntry } from "./infrastructure/positions.repository"
-export { fetchEntityPositionHierarchy } from "./infrastructure/positions.repository"
+export type {
+  PositionHierarchyEntry,
+  PositionRotationGuardData,
+  PositionRotationOccupiedWorker,
+} from "./infrastructure/positions.repository"
+export {
+  fetchEntityPositionHierarchy,
+  fetchPositionModeTransitionImpact,
+  fetchPositionRotationGuardData,
+  fetchPositionRotationVersions,
+} from "./infrastructure/positions.repository"
 
 // --- Funciones / contenido de trabajo por puesto (1:N) ---
 export type {
@@ -404,3 +444,37 @@ export {
   validateEntityLogoFile,
 } from "./infrastructure/entity-logo.repository"
 export { EntityLogoManager } from "./presentation/components/EntityLogoManager"
+
+// --- Calendario de turnos rotativos (Fase B) ---
+export type {
+  CalendarWarning,
+  GeneratedShiftRow,
+  PlazaMonthSummary,
+  RotationAssignmentSpec,
+  RotationCalendarDay,
+  RotationCalendarResponse,
+  RotationCalendarShift,
+  RotationCalendarWorker,
+  RotationManualShiftSpec,
+  RotationMedicalCertSpec,
+  RotationVacationSpec,
+  RotationVersionSpec,
+  VacationRotationImpactItem,
+} from "./domain/rotation-calendar.rules"
+export {
+  computePositionMonthHours,
+  computeShiftBounds,
+  computeTheoreticalPlazaOn,
+  getRotationVersionOn,
+  isWorkerAbsentForShift,
+  overlapHoursInRange,
+  shiftCrossesMidnight,
+  simulatePositionRotation,
+} from "./domain/rotation-calendar.rules"
+export {
+  assignPositionShiftManual,
+  fetchPositionRotationCalendar,
+  revertPositionShiftToAuto,
+  swapPositionShifts,
+} from "./infrastructure/rotation-calendar.repository"
+export { PositionShiftCalendar } from "./presentation/pages/PositionShiftCalendar"

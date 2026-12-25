@@ -1,0 +1,3076 @@
+-- =============================================================================
+-- Rollback de 20261224000001_position_schedule_modes_v2.sql
+-- =============================================================================
+-- Deja la base de datos en el estado exacto del commit 93eedb8
+-- (con 20261223000001 y 20261223000002 aplicados).
+-- =============================================================================
+
+BEGIN;
+
+-- 1. Verificar que no existan puestos ROTATIVO incompatibles con el esquema 93eedb8
+DO $$
+DECLARE
+  v_rotativo_list text;
+BEGIN
+  SELECT string_agg(
+    format('%s (id=%s, entidad=%s)', name, id, organization_entity_id),
+    ', '
+    ORDER BY organization_entity_id, name, id
+  )
+  INTO v_rotativo_list
+  FROM public.organization_positions
+  WHERE schedule_mode = 'ROTATIVO';
+
+  IF v_rotativo_list IS NOT NULL THEN
+    RAISE EXCEPTION 'No se puede revertir 20261224000001 mientras existan puestos ROTATIVO sin shift_hours/rotation_start_date de 93eedb8: %', v_rotativo_list;
+  END IF;
+END $$;
+
+-- 2. Eliminar tabla, índices, columnas y funciones nuevas de Fase A
+DROP TABLE IF EXISTS public.position_rotation_versions CASCADE;
+
+DROP FUNCTION IF EXISTS public.update_assignment_first_shift(uuid, integer, date, time without time zone) CASCADE;
+DROP FUNCTION IF EXISTS public.ensure_position_rotation_version_on_first_shift(uuid, date, integer) CASCADE;
+DROP FUNCTION IF EXISTS public.compute_theoretical_plaza(uuid, date) CASCADE;
+DROP FUNCTION IF EXISTS public.position_rotation_versions_before_write() CASCADE;
+DROP FUNCTION IF EXISTS public.get_position_mode_transition_impact(uuid) CASCADE;
+DROP FUNCTION IF EXISTS public.validate_rotation_assignment_fields(uuid, date, integer, date, time without time zone, uuid, boolean, date) CASCADE;
+DROP FUNCTION IF EXISTS public.is_time_within_shift_window(time without time zone, time without time zone, time without time zone) CASCADE;
+DROP FUNCTION IF EXISTS public.compute_shift_duration_hours(time without time zone, time without time zone) CASCADE;
+DROP FUNCTION IF EXISTS public.is_rotativo_schedule_enabled() CASCADE;
+
+DROP INDEX IF EXISTS public.idx_wpa_position_plaza;
+DROP INDEX IF EXISTS public.idx_wpa_position_first_shift_date;
+
+ALTER TABLE public.worker_position_assignments
+  DROP CONSTRAINT IF EXISTS wpa_plaza_number_positive_check,
+  DROP CONSTRAINT IF EXISTS wpa_first_shift_pair_check,
+  DROP COLUMN IF EXISTS plaza_number,
+  DROP COLUMN IF EXISTS first_shift_date,
+  DROP COLUMN IF EXISTS first_shift_time;
+
+-- 3. Restaurar columnas y restricciones de public.organization_positions al estado 93eedb8
+ALTER TABLE public.organization_positions
+  DROP CONSTRAINT IF EXISTS organization_positions_schedule_mode_check,
+  DROP CONSTRAINT IF EXISTS organization_positions_excess_percent_check,
+  DROP CONSTRAINT IF EXISTS organization_positions_shift_fields_check,
+  DROP CONSTRAINT IF EXISTS organization_positions_shift_hours_check;
+
+ALTER TABLE public.organization_positions
+  DROP COLUMN IF EXISTS excess_percent,
+  ADD COLUMN IF NOT EXISTS shift_hours numeric,
+  ADD COLUMN IF NOT EXISTS rotation_start_date date;
+
+ALTER TABLE public.organization_positions
+  ADD CONSTRAINT organization_positions_schedule_mode_check
+  CHECK (schedule_mode IN ('REGULAR', 'ROTATIVO', 'IRREGULAR'));
+
+ALTER TABLE public.organization_positions
+  ADD CONSTRAINT organization_positions_shift_hours_check
+  CHECK (shift_hours IS NULL OR shift_hours > 0);
+
+ALTER TABLE public.organization_positions
+  ADD CONSTRAINT organization_positions_shift_fields_check
+  CHECK (
+    schedule_mode = 'REGULAR'
+    OR (
+      schedule_mode = 'ROTATIVO'
+      AND shift_hours IS NOT NULL AND shift_hours > 0
+      AND shift_start_time IS NOT NULL
+      AND shift_end_time IS NOT NULL
+      AND rotation_start_date IS NOT NULL
+    )
+    OR (
+      schedule_mode = 'IRREGULAR'
+      AND shift_hours IS NOT NULL AND shift_hours > 0
+      AND shift_start_time IS NOT NULL
+      AND shift_end_time IS NOT NULL
+    )
+  );
+
+-- 4. Eliminar las firmas nuevas de las RPCs cuya firma cambió en Fase A
+DROP FUNCTION IF EXISTS public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, time without time zone, time without time zone, numeric, boolean, jsonb, date);
+DROP FUNCTION IF EXISTS public.change_worker_position(uuid, uuid, date, text, text, boolean, date, text, uuid, text, boolean, date, uuid, uuid, integer, date, time without time zone);
+DROP FUNCTION IF EXISTS public.hire_candidate(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid, integer, date, time without time zone);
+DROP FUNCTION IF EXISTS public.link_worker_to_position(uuid, uuid, date, uuid, integer, date, time without time zone);
+DROP FUNCTION IF EXISTS public.reincorporate_worker(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid, integer, date, time without time zone);
+DROP FUNCTION IF EXISTS public.create_worker_pluriemploy(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, uuid, integer, date, time without time zone);
+DROP FUNCTION IF EXISTS public.create_worker_with_position(uuid, jsonb, uuid, date, uuid, date, date, uuid, text[], date, text, uuid, jsonb, text, uuid, integer, date, time without time zone);
+
+-- 5. Restaurar definiciones exactas de funciones al estado del commit 93eedb8
+
+-- --- format_position_schedule_text (desde 20261223000002_position_schedule_modes.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.format_position_schedule_text(p_position_id uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pos public.organization_positions%ROWTYPE;
+  v_mode text;
+  v_hours_num numeric;
+  v_hours_text text;
+  v_start_label text;
+  v_end_label text;
+  v_next_day text;
+  v_mode_label text;
+  v_result text := NULL;
+  v_part text;
+  r record;
+BEGIN
+  SELECT * INTO v_pos
+  FROM public.organization_positions
+  WHERE id = p_position_id;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  v_mode := COALESCE(v_pos.schedule_mode, 'REGULAR');
+
+  IF v_mode IN ('ROTATIVO', 'IRREGULAR') THEN
+    IF v_pos.shift_start_time IS NULL OR v_pos.shift_end_time IS NULL THEN
+      RETURN NULL;
+    END IF;
+
+    v_mode_label := CASE WHEN v_mode = 'ROTATIVO' THEN 'Turno rotativo' ELSE 'Turno irregular' END;
+    v_hours_num := COALESCE(v_pos.shift_hours, v_pos.daily_hours);
+    v_hours_text := CASE
+      WHEN v_hours_num IS NOT NULL
+        THEN ' de ' || public.format_hours_text(v_hours_num) ||
+             CASE WHEN v_hours_num = 1 THEN ' hora' ELSE ' horas' END || ','
+      ELSE ''
+    END;
+    v_start_label := to_char(v_pos.shift_start_time, 'HH24:MI');
+    v_end_label := to_char(v_pos.shift_end_time, 'HH24:MI');
+    v_next_day := CASE WHEN v_pos.shift_end_time <= v_pos.shift_start_time THEN ' del día siguiente' ELSE '' END;
+
+    RETURN v_mode_label || v_hours_text || ' de ' || v_start_label || ' a ' || v_end_label || v_next_day || ', según calendario de turnos';
+  END IF;
+
+  FOR r IN
+    SELECT to_char(min(a.start_time), 'HH24:MI') AS start_label,
+           to_char(min(a.end_time), 'HH24:MI') AS end_label,
+           array_agg(DISTINCT a.day_of_week) AS days,
+           bool_or(COALESCE(a.crosses_midnight, false)) AS crosses,
+           min(a.day_of_week) AS first_day
+    FROM public.position_schedule_segments a
+    WHERE a.position_id = p_position_id
+    GROUP BY a.start_time, a.end_time
+    ORDER BY min(a.day_of_week), min(a.start_time)
+  LOOP
+    v_part := public.format_day_set(r.days) || ' ' || r.start_label || '–' || r.end_label ||
+              CASE WHEN r.crosses THEN ' (+1 día)' ELSE '' END;
+    v_result := concat_ws(' · ', v_result, v_part);
+  END LOOP;
+
+  RETURN nullif(v_result, '');
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.format_position_schedule_text(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.format_position_schedule_text(uuid) TO authenticated, service_role;
+
+-- --- save_position_with_schedule (desde 20261223000002_position_schedule_modes.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.save_position_with_schedule(
+  p_entity_id uuid,
+  p_position_id uuid,
+  p_job_id uuid,
+  p_name text,
+  p_description text,
+  p_authorized_quantity integer,
+  p_work_location text,
+  p_daily_hours numeric,
+  p_weekly_hours numeric,
+  p_monthly_hours numeric,
+  p_break_minutes integer,
+  p_schedule_notes text,
+  p_segments jsonb DEFAULT '[]'::jsonb,
+  p_work_content text DEFAULT NULL,
+  p_schedule_mode text DEFAULT 'REGULAR',
+  p_shift_hours numeric DEFAULT NULL,
+  p_shift_start_time time DEFAULT NULL,
+  p_shift_end_time time DEFAULT NULL,
+  p_rotation_start_date date DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_entity_exists boolean := false;
+  v_job public.organization_jobs%ROWTYPE;
+  v_jobcard jsonb;
+  v_pos_id uuid;
+  v_next_order integer := 1;
+  v_name text := nullif(btrim(coalesce(p_name, '')), '');
+  v_location text := nullif(btrim(coalesce(p_work_location, '')), '');
+  v_notes text := nullif(btrim(coalesce(p_schedule_notes, '')), '');
+  v_work_content text := nullif(btrim(coalesce(p_work_content, '')), '');
+  v_mode text := upper(btrim(coalesce(p_schedule_mode, 'REGULAR')));
+  v_shift_hours numeric := p_shift_hours;
+  v_shift_start time := p_shift_start_time;
+  v_shift_end time := p_shift_end_time;
+  v_rotation_start date := p_rotation_start_date;
+  v_seg_count integer := 0;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+  IF to_regprocedure('public.assert_password_change_allowed()') IS NOT NULL THEN
+    PERFORM public.assert_password_change_allowed();
+  END IF;
+  IF p_entity_id IS NULL THEN
+    RAISE EXCEPTION 'La entidad es obligatoria';
+  END IF;
+  IF NOT public.can_access_entity(p_entity_id, 'staffing.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para gestionar la estructura de puestos de esta entidad';
+  END IF;
+
+  SELECT true INTO v_entity_exists
+  FROM public.organization_entities
+  WHERE id = p_entity_id;
+  IF NOT COALESCE(v_entity_exists, false) THEN
+    RAISE EXCEPTION 'La entidad seleccionada no existe';
+  END IF;
+
+  IF p_job_id IS NULL THEN
+    RAISE EXCEPTION 'El cargo es obligatorio';
+  END IF;
+  SELECT * INTO v_job
+  FROM public.organization_jobs
+  WHERE id = p_job_id
+    AND organization_entity_id = p_entity_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El cargo seleccionado no pertenece a esta entidad';
+  END IF;
+
+  v_jobcard := public.validate_job_contract_readiness(p_job_id);
+  IF NOT COALESCE((v_jobcard ->> 'ready')::boolean, false) THEN
+    RAISE EXCEPTION '%', public.format_contract_readiness_message(
+      v_jobcard -> 'missing',
+      'No se puede guardar el puesto porque el cargo está incompleto.'
+    );
+  END IF;
+
+  IF v_name IS NULL THEN
+    RAISE EXCEPTION 'El nombre del puesto es obligatorio';
+  END IF;
+  IF p_authorized_quantity IS NULL OR p_authorized_quantity < 1 THEN
+    RAISE EXCEPTION 'La cantidad autorizada de plazas debe ser mayor o igual a 1';
+  END IF;
+  IF v_location IS NULL THEN
+    RAISE EXCEPTION 'El lugar de trabajo es obligatorio';
+  END IF;
+  IF p_daily_hours IS NULL OR p_daily_hours <= 0
+     OR p_weekly_hours IS NULL OR p_weekly_hours <= 0
+     OR p_monthly_hours IS NULL OR p_monthly_hours <= 0 THEN
+    RAISE EXCEPTION 'La jornada es obligatoria: horas diarias, semanales y mensuales deben ser mayores que 0';
+  END IF;
+  IF p_break_minutes IS NULL OR p_break_minutes < 0 THEN
+    RAISE EXCEPTION 'El tiempo de descanso es obligatorio';
+  END IF;
+
+  IF v_mode NOT IN ('REGULAR', 'ROTATIVO', 'IRREGULAR') THEN
+    RAISE EXCEPTION 'La modalidad de horario no es válida';
+  END IF;
+
+  IF p_segments IS NOT NULL AND jsonb_typeof(p_segments) = 'array' THEN
+    v_seg_count := jsonb_array_length(p_segments);
+  END IF;
+
+  IF v_mode = 'REGULAR' THEN
+    IF v_seg_count = 0 AND v_notes IS NULL THEN
+      RAISE EXCEPTION 'El horario es obligatorio: añade segmentos de horario o una descripción';
+    END IF;
+    v_shift_hours := NULL;
+    v_shift_start := NULL;
+    v_shift_end := NULL;
+    v_rotation_start := NULL;
+  ELSE
+    IF v_shift_hours IS NULL OR v_shift_hours <= 0 THEN
+      RAISE EXCEPTION 'Las horas del turno son obligatorias y deben ser mayores que 0';
+    END IF;
+    IF v_shift_start IS NULL OR v_shift_end IS NULL THEN
+      RAISE EXCEPTION 'La hora de inicio y la hora de fin del turno son obligatorias';
+    END IF;
+    IF v_mode = 'ROTATIVO' AND v_rotation_start IS NULL THEN
+      RAISE EXCEPTION 'La fecha de inicio de rotación es obligatoria para turnos rotativos';
+    END IF;
+    IF v_mode = 'IRREGULAR' THEN
+      v_rotation_start := NULL;
+    END IF;
+  END IF;
+
+  IF p_position_id IS NOT NULL THEN
+    UPDATE public.organization_positions
+    SET job_id = p_job_id,
+        name = v_name,
+        description = nullif(btrim(coalesce(p_description, '')), ''),
+        work_content = v_work_content,
+        authorized_quantity = p_authorized_quantity,
+        work_location = v_location,
+        daily_hours = p_daily_hours,
+        weekly_hours = p_weekly_hours,
+        monthly_hours = p_monthly_hours,
+        break_minutes = p_break_minutes,
+        schedule_notes = v_notes,
+        schedule_mode = v_mode,
+        shift_hours = v_shift_hours,
+        shift_start_time = v_shift_start,
+        shift_end_time = v_shift_end,
+        rotation_start_date = v_rotation_start,
+        updated_at = now()
+    WHERE id = p_position_id
+      AND organization_entity_id = p_entity_id
+    RETURNING id INTO v_pos_id;
+
+    IF v_pos_id IS NULL THEN
+      RAISE EXCEPTION 'Puesto no encontrado en esta entidad';
+    END IF;
+  ELSE
+    SELECT COALESCE(MAX(position_order), 0) + 1
+      INTO v_next_order
+      FROM public.organization_positions
+     WHERE organization_entity_id = p_entity_id
+       AND job_id = p_job_id;
+
+    INSERT INTO public.organization_positions (
+      organization_entity_id,
+      job_id,
+      name,
+      description,
+      work_content,
+      position_order,
+      authorized_quantity,
+      work_location,
+      daily_hours,
+      weekly_hours,
+      monthly_hours,
+      break_minutes,
+      schedule_notes,
+      schedule_mode,
+      shift_hours,
+      shift_start_time,
+      shift_end_time,
+      rotation_start_date,
+      is_active
+    ) VALUES (
+      p_entity_id,
+      p_job_id,
+      v_name,
+      nullif(btrim(coalesce(p_description, '')), ''),
+      v_work_content,
+      v_next_order,
+      p_authorized_quantity,
+      v_location,
+      p_daily_hours,
+      p_weekly_hours,
+      p_monthly_hours,
+      p_break_minutes,
+      v_notes,
+      v_mode,
+      v_shift_hours,
+      v_shift_start,
+      v_shift_end,
+      v_rotation_start,
+      true
+    )
+    RETURNING id INTO v_pos_id;
+  END IF;
+
+  DELETE FROM public.position_schedule_segments
+  WHERE position_id = v_pos_id;
+
+  IF v_mode = 'REGULAR' AND v_seg_count > 0 THEN
+    INSERT INTO public.position_schedule_segments (
+      organization_entity_id,
+      position_id,
+      day_of_week,
+      start_time,
+      end_time,
+      crosses_midnight,
+      display_order
+    )
+    SELECT
+      p_entity_id,
+      v_pos_id,
+      (seg ->> 'day_of_week')::integer,
+      (seg ->> 'start_time')::time,
+      (seg ->> 'end_time')::time,
+      COALESCE(
+        NULLIF(seg ->> 'crosses_midnight', '')::boolean,
+        (seg ->> 'end_time')::time < (seg ->> 'start_time')::time
+      ),
+      COALESCE((seg ->> 'display_order')::integer, ord::integer)
+    FROM jsonb_array_elements(p_segments) WITH ORDINALITY AS t(seg, ord);
+  END IF;
+
+  RETURN v_pos_id;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, numeric, time, time, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_position_with_schedule(uuid, uuid, uuid, text, text, integer, text, numeric, numeric, numeric, integer, text, jsonb, text, text, numeric, time, time, date) TO authenticated, service_role;
+
+-- --- validate_position_contract_readiness (desde 20261223000002_position_schedule_modes.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.validate_position_contract_readiness(p_position_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_pos public.organization_positions%ROWTYPE;
+  v_missing jsonb := '[]'::jsonb;
+  v_section text := 'Puesto';
+  v_job jsonb;
+  v_has_schedule boolean;
+  v_mode text;
+BEGIN
+  IF auth.uid() IS NULL AND coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  SELECT * INTO v_pos FROM public.organization_positions WHERE id = p_position_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ready', false, 'missing', jsonb_build_array(
+      jsonb_build_object('code','position','label','Puesto','source','position','sourceId',p_position_id,'section',v_section)));
+  END IF;
+
+  IF coalesce(auth.role(), '') <> 'service_role' AND NOT (
+    public.can_access_entity(v_pos.organization_entity_id,'staffing.view')
+          OR public.can_access_entity(v_pos.organization_entity_id,'staffing.manage')
+          OR public.can_access_entity(v_pos.organization_entity_id,'workers.view')
+          OR public.can_access_entity(v_pos.organization_entity_id,'workers.manage')) THEN
+    RAISE EXCEPTION 'No tiene permiso para consultar este puesto';
+  END IF;
+
+  v_job := public.validate_job_contract_readiness(v_pos.job_id);
+  v_missing := v_missing || (v_job->'missing');
+
+  IF nullif(btrim(coalesce(v_pos.name,'')),'') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','position.name','label','Nombre del puesto','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF v_pos.authorized_quantity IS NULL OR v_pos.authorized_quantity < 1 THEN
+    v_missing := v_missing || jsonb_build_object('code','position.authorized_quantity','label','Cantidad autorizada','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF nullif(btrim(coalesce(v_pos.work_location,'')),'') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','position.work_location','label','Lugar de trabajo','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF v_pos.daily_hours IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','schedule.daily_hours','label','Horas diarias','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF v_pos.weekly_hours IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','schedule.weekly_hours','label','Horas semanales','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF v_pos.monthly_hours IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','schedule.monthly_hours','label','Horas mensuales','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+  IF v_pos.break_minutes IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('code','schedule.break','label','Descanso','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+
+  v_mode := COALESCE(v_pos.schedule_mode, 'REGULAR');
+  IF v_mode = 'ROTATIVO' THEN
+    v_has_schedule := v_pos.shift_start_time IS NOT NULL
+      AND v_pos.shift_end_time IS NOT NULL
+      AND v_pos.shift_hours IS NOT NULL AND v_pos.shift_hours > 0
+      AND v_pos.rotation_start_date IS NOT NULL;
+  ELSIF v_mode = 'IRREGULAR' THEN
+    v_has_schedule := v_pos.shift_start_time IS NOT NULL
+      AND v_pos.shift_end_time IS NOT NULL
+      AND v_pos.shift_hours IS NOT NULL AND v_pos.shift_hours > 0;
+  ELSE
+    v_has_schedule := EXISTS (SELECT 1 FROM public.position_schedule_segments s WHERE s.position_id = p_position_id)
+                      OR nullif(btrim(coalesce(v_pos.schedule_notes,'')),'') IS NOT NULL;
+  END IF;
+
+  IF NOT v_has_schedule THEN
+    v_missing := v_missing || jsonb_build_object('code','schedule.text','label','Horario','source','position','sourceId',p_position_id,'section',v_section);
+  END IF;
+
+  RETURN jsonb_build_object('ready', jsonb_array_length(v_missing) = 0, 'missing', v_missing);
+END $function$;
+
+REVOKE ALL ON FUNCTION public.validate_position_contract_readiness(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.validate_position_contract_readiness(uuid) TO authenticated, service_role;
+
+-- --- contract_formalized_conditions (desde 20261202000001_retribution_desc_anexo14b_tenure_half_saturday.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.contract_formalized_conditions(p_contract_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_contract public.employment_contracts%ROWTYPE;
+  v_addendum record;
+  v_change record;
+  v_area_name text;
+  v_job_name text;
+  v_position_name text;
+  v_position_code text;
+  v_category text;
+  v_work_location text;
+  v_daily_hours numeric;
+  v_weekly_hours numeric;
+  v_monthly_hours numeric;
+  v_break_minutes integer;
+  v_work_schedule text;
+  v_jornada text;
+  v_group_id uuid;
+  v_group_sequence integer;
+  v_salary numeric;
+  v_currency text;
+  v_payment_id uuid;
+  v_payment_name text;
+  v_payment_schedule text;
+  v_additional text := 'No aplica';
+  v_abnormal text := 'No aplica';
+  v_other text := 'No aplica';
+  v_total numeric;
+  v_components jsonb;
+  v_applied jsonb := '[]'::jsonb;
+  v_last_number integer;
+  v_changed boolean := false;
+  v_override_code text;
+  v_override_break integer;
+BEGIN
+  IF auth.uid() IS NULL AND coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  SELECT * INTO v_contract FROM public.employment_contracts WHERE id = p_contract_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Contrato no encontrado';
+  END IF;
+
+  IF coalesce(auth.role(), '') <> 'service_role' AND NOT (
+    public.can_access_entity(v_contract.organization_entity_id, 'workers.view')
+          OR public.can_access_entity(v_contract.organization_entity_id, 'workers.manage')) THEN
+    RAISE EXCEPTION 'No tiene permiso para consultar este contrato';
+  END IF;
+
+  v_area_name := v_contract.area_name_snapshot;
+  v_job_name := v_contract.job_name_snapshot;
+  v_position_name := v_contract.position_name_snapshot;
+  v_position_code := v_contract.position_code_snapshot;
+  v_category := v_contract.occupational_category_snapshot;
+  v_work_location := v_contract.work_location_snapshot;
+  v_work_schedule := v_contract.work_schedule_snapshot;
+  v_daily_hours := v_contract.daily_hours_snapshot;
+  v_weekly_hours := v_contract.weekly_hours_snapshot;
+  v_monthly_hours := v_contract.monthly_hours_snapshot;
+  v_break_minutes := v_contract.break_minutes_snapshot;
+
+  v_jornada := COALESCE(
+    v_contract.work_jornada_snapshot,
+    concat_ws(' · ',
+      CASE WHEN v_daily_hours IS NOT NULL THEN public.format_hours_text(v_daily_hours) || ' h/día' END,
+      CASE WHEN v_weekly_hours IS NOT NULL THEN public.format_hours_text(v_weekly_hours) || ' h/semana' END,
+      CASE WHEN v_monthly_hours IS NOT NULL THEN public.format_hours_text(v_monthly_hours) || ' h/mes' END
+    )
+  );
+
+  v_group_id := v_contract.salary_group_id;
+  SELECT sequence_number INTO v_group_sequence FROM public.salary_groups WHERE id = v_group_id;
+  v_salary := v_contract.salary_amount;
+  v_currency := COALESCE(v_contract.salary_currency_code, 'CUP');
+
+  v_payment_id := v_contract.payment_method_id;
+  IF v_payment_id IS NOT NULL THEN
+    SELECT name INTO v_payment_name FROM public.payment_methods WHERE id = v_payment_id;
+  END IF;
+
+  v_payment_schedule := nullif(btrim(coalesce(v_contract.payment_schedule_text, '')), '');
+
+  v_components := public.contract_retribution_components(p_contract_id);
+  SELECT 
+    COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'ADDITIONAL_PAYMENT'), ''), 'No aplica'),
+    COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'ABNORMAL_CONDITIONS'), ''), 'No aplica'),
+    COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'OTHER'), ''), 'No aplica')
+  INTO v_additional, v_abnormal, v_other
+  FROM jsonb_array_elements(v_components);
+
+  v_total := COALESCE(v_contract.salary_amount, 0);
+
+  FOR v_addendum IN
+    SELECT a.id, a.addendum_number, a.effective_date
+    FROM public.contract_addendums a
+    WHERE a.employment_contract_id = p_contract_id
+      AND a.status = 'FORMALIZED'
+    ORDER BY a.effective_date, a.addendum_number NULLS FIRST, a.created_at
+  LOOP
+    v_changed := true;
+    v_last_number := v_addendum.addendum_number;
+    v_applied := v_applied || jsonb_build_array(jsonb_build_object(
+      'addendum_id', v_addendum.id,
+      'addendum_number', v_addendum.addendum_number,
+      'effective_date', v_addendum.effective_date
+    ));
+
+    IF EXISTS (SELECT 1 FROM public.employment_contract_compensation_components cc WHERE cc.addendum_id = v_addendum.id) THEN
+      SELECT 
+        COALESCE(NULLIF(string_agg(btrim(cc.description), ', ' ORDER BY cc.display_order, cc.description) FILTER (WHERE upper(btrim(cc.component_type)) = 'ADDITIONAL_PAYMENT'), ''), 'No aplica'),
+        COALESCE(NULLIF(string_agg(btrim(cc.description), ', ' ORDER BY cc.display_order, cc.description) FILTER (WHERE upper(btrim(cc.component_type)) = 'ABNORMAL_CONDITIONS'), ''), 'No aplica'),
+        COALESCE(NULLIF(string_agg(btrim(cc.description), ', ' ORDER BY cc.display_order, cc.description) FILTER (WHERE upper(btrim(cc.component_type)) = 'OTHER'), ''), 'No aplica')
+      INTO v_additional, v_abnormal, v_other
+      FROM public.employment_contract_compensation_components cc
+      WHERE cc.addendum_id = v_addendum.id;
+    END IF;
+
+    FOR v_change IN
+      SELECT c.field_code, c.new_value, c.new_display_value, c.new_reference_id
+      FROM public.employment_contract_addendum_changes c
+      WHERE c.addendum_id = v_addendum.id
+      ORDER BY c.display_order
+    LOOP
+      CASE v_change.field_code
+        WHEN 'AREA' THEN v_area_name := v_change.new_value;
+        WHEN 'JOB' THEN v_job_name := v_change.new_value;
+        WHEN 'POSITION' THEN v_position_name := v_change.new_value;
+        WHEN 'OCCUPATIONAL_CATEGORY' THEN v_category := v_change.new_value;
+        WHEN 'SALARY_GROUP' THEN
+          v_group_sequence := nullif(v_change.new_value, '')::integer;
+          v_group_id := COALESCE(v_change.new_reference_id, v_group_id);
+        WHEN 'SALARY' THEN
+          v_salary := nullif(v_change.new_value, '')::numeric;
+          IF v_change.new_display_value ~ ' [A-Z]{3}$' THEN
+            v_currency := right(v_change.new_display_value, 3);
+          END IF;
+        WHEN 'WORK_LOCATION' THEN v_work_location := v_change.new_value;
+        WHEN 'DAILY_HOURS' THEN v_daily_hours := nullif(v_change.new_value, '')::numeric;
+        WHEN 'WEEKLY_HOURS' THEN v_weekly_hours := nullif(v_change.new_value, '')::numeric;
+        WHEN 'MONTHLY_HOURS' THEN v_monthly_hours := nullif(v_change.new_value, '')::numeric;
+        WHEN 'WORK_SCHEDULE' THEN v_work_schedule := v_change.new_value;
+        WHEN 'PAYMENT_METHOD' THEN
+          v_payment_id := v_change.new_reference_id;
+          SELECT name INTO v_payment_name FROM public.payment_methods WHERE id = v_payment_id;
+        WHEN 'PAYMENT_SCHEDULE' THEN
+          v_payment_schedule := nullif(btrim(coalesce(v_change.new_value, '')), '');
+        WHEN 'ADDITIONAL_PAYMENT' THEN 
+          IF v_change.new_value IS NOT NULL AND v_change.new_value !~ '^[0-9]+(\.[0-9]+)?$' THEN
+            v_additional := v_change.new_value;
+          END IF;
+        WHEN 'ABNORMAL_CONDITIONS' THEN 
+          IF v_change.new_value IS NOT NULL AND v_change.new_value !~ '^[0-9]+(\.[0-9]+)?$' THEN
+            v_abnormal := v_change.new_value;
+          END IF;
+        WHEN 'OTHER_PAYMENT' THEN 
+          IF v_change.new_value IS NOT NULL AND v_change.new_value !~ '^[0-9]+(\.[0-9]+)?$' THEN
+            v_other := v_change.new_value;
+          END IF;
+        WHEN 'TOTAL_COMPENSATION' THEN NULL;
+        ELSE NULL;
+      END CASE;
+    END LOOP;
+
+    v_jornada := concat_ws(' · ',
+      CASE WHEN v_daily_hours IS NOT NULL THEN public.format_hours_text(v_daily_hours) || ' h/día' END,
+      CASE WHEN v_weekly_hours IS NOT NULL THEN public.format_hours_text(v_weekly_hours) || ' h/semana' END,
+      CASE WHEN v_monthly_hours IS NOT NULL THEN public.format_hours_text(v_monthly_hours) || ' h/mes' END
+    );
+  END LOOP;
+
+  SELECT NULL::text, pos.break_minutes INTO v_override_code, v_override_break
+  FROM public.contract_addendums a
+  JOIN public.employment_contract_addendum_changes c ON c.addendum_id = a.id
+  JOIN public.organization_positions pos ON pos.id = c.new_reference_id
+  WHERE a.employment_contract_id = p_contract_id
+    AND a.status = 'FORMALIZED'
+    AND c.field_code = 'POSITION'
+    AND c.new_reference_id IS NOT NULL
+  ORDER BY a.effective_date DESC, a.addendum_number DESC NULLS LAST, a.created_at DESC
+  LIMIT 1;
+
+  IF FOUND THEN
+    v_position_code := v_override_code;
+    v_break_minutes := v_override_break;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'employment_contract_id', p_contract_id,
+    'worker_id', v_contract.worker_id,
+    'organization_entity_id', v_contract.organization_entity_id,
+    'contract_start_date', v_contract.start_date,
+    'contract_end_date', v_contract.end_date,
+    'contract_type_id', v_contract.contract_type_id,
+    'has_formalized_addendums', v_changed,
+    'applied_addendums', v_applied,
+    'last_addendum_number', v_last_number,
+    'area_name', v_area_name,
+    'job_name', v_job_name,
+    'position_name', v_position_name,
+    'position_code', v_position_code,
+    'occupational_category', v_category,
+    'work_location', v_work_location,
+    'work_schedule', v_work_schedule,
+    'daily_hours', v_daily_hours,
+    'weekly_hours', v_weekly_hours,
+    'monthly_hours', v_monthly_hours,
+    'break_minutes', v_break_minutes,
+    'jornada', nullif(v_jornada, ''),
+    'salary_group_id', v_group_id,
+    'salary_group_sequence', v_group_sequence,
+    'salary_amount', v_salary,
+    'currency_code', v_currency,
+    'payment_method_id', v_payment_id,
+    'payment_method_name', v_payment_name,
+    'payment_schedule', v_payment_schedule,
+    'additional_payment', v_additional,
+    'abnormal_conditions', v_abnormal,
+    'other_payment', v_other,
+    'total_compensation', v_salary,
+    'components', v_components
+  );
+END $function$;
+
+REVOKE EXECUTE ON FUNCTION public.contract_formalized_conditions(uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public.contract_formalized_conditions(uuid) TO authenticated, service_role;
+
+-- --- get_contract_document_data (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.get_contract_document_data(p_contract_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_contract public.employment_contracts%ROWTYPE;
+  v_type public.employment_contract_types%ROWTYPE;
+  v_worker public.workers%ROWTYPE;
+  v_formalized jsonb;
+  v_work_content text;
+BEGIN
+  IF auth.uid() IS NULL AND coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  SELECT * INTO v_contract FROM public.employment_contracts WHERE id = p_contract_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Contrato no encontrado';
+  END IF;
+
+  IF coalesce(auth.role(), '') <> 'service_role'
+     AND NOT (public.can_access_entity(v_contract.organization_entity_id, 'workers.view')
+              OR public.can_access_entity(v_contract.organization_entity_id, 'workers.manage')) THEN
+    RAISE EXCEPTION 'No tiene permiso para consultar este contrato';
+  END IF;
+
+  SELECT * INTO v_worker FROM public.workers WHERE id = v_contract.worker_id;
+  SELECT * INTO v_type FROM public.employment_contract_types WHERE id = v_contract.contract_type_id;
+
+  v_formalized := public.contract_formalized_conditions(p_contract_id);
+  SELECT COALESCE(
+    nullif(btrim(coalesce(pwc.work_content, '')), ''),
+    (
+      SELECT nullif(btrim(coalesce(pwc2.work_content, '')), '')
+      FROM public.position_work_contents pwc2
+      WHERE pwc2.position_id = wpa.position_id
+        AND pwc2.is_active = true
+      ORDER BY pwc2.created_at ASC, pwc2.id ASC
+      LIMIT 1
+    ),
+    nullif(btrim(coalesce(op.work_content, '')), '')
+  )
+  INTO v_work_content
+  FROM public.worker_position_assignments wpa
+  LEFT JOIN public.position_work_contents pwc ON pwc.id = wpa.position_work_content_id
+  LEFT JOIN public.organization_positions op ON op.id = wpa.position_id
+  WHERE wpa.id = v_contract.assignment_id;
+
+  RETURN jsonb_build_object(
+    'document_type', 'CONTRACT',
+    'contract_id', p_contract_id,
+    'contract_type_code', v_type.code,
+    'contract_type_name', v_type.name,
+    'entity', jsonb_build_object(
+      'name', v_contract.entity_name_snapshot,
+      'organism', v_contract.entity_organism_snapshot,
+      'branch', v_contract.entity_branch_snapshot,
+      'labor_code', v_contract.entity_labor_code_snapshot,
+      'address', v_contract.entity_address_snapshot,
+      'province', v_contract.entity_province_snapshot,
+      'municipality', v_contract.entity_municipality_snapshot,
+      'revolution_year', v_contract.revolution_year_snapshot
+    ),
+    'representative', jsonb_build_object(
+      'name', v_contract.representative_name_snapshot,
+      'position', v_contract.representative_position_snapshot
+    ),
+    'worker', jsonb_build_object(
+      'full_name', nullif(btrim(concat_ws(' ', v_worker.first_name, v_worker.first_surname, v_worker.second_surname)), ''),
+      'identification', nullif(btrim(coalesce(v_worker.identification, '')), ''),
+      'birth_date', v_worker.birth_date,
+      'profession', COALESCE(nullif(btrim(coalesce(v_contract.profession_or_trade_snapshot, '')), ''),
+                             nullif(btrim(coalesce(v_worker.profession_or_trade, '')), '')),
+      'address', nullif(btrim(coalesce(v_worker.address, '')), ''),
+      'province', nullif(btrim(coalesce(v_worker.province, '')), ''),
+      'municipality', nullif(btrim(coalesce(v_worker.municipality, '')), '')
+    ),
+    'job', jsonb_build_object(
+      'name', v_formalized->'job_name',
+      'occupational_category', v_formalized->'occupational_category',
+      'salary_group_sequence', v_formalized->'salary_group_sequence'
+    ),
+    'position', jsonb_build_object(
+      'name', v_formalized->'position_name',
+      'code', v_formalized->'position_code',
+      'work_location', v_formalized->'work_location',
+      'work_content', to_jsonb(v_work_content)
+    ),
+    'schedule', jsonb_build_object(
+      'daily_hours', v_formalized->'daily_hours',
+      'weekly_hours', v_formalized->'weekly_hours',
+      'monthly_hours', v_formalized->'monthly_hours',
+      'break_minutes', v_formalized->'break_minutes',
+      'text', COALESCE(v_formalized->'work_schedule', v_formalized->'jornada')
+    ),
+    'contract', jsonb_build_object(
+      'type_name', v_type.name,
+      'type_code', v_type.code,
+      'start_date', v_contract.start_date,
+      'end_date', v_contract.end_date,
+      'signature_date', v_contract.signature_date,
+      'signature_place', v_contract.signature_place,
+      'payment_method', v_formalized->'payment_method_name',
+      'payment_schedule', to_jsonb(COALESCE(nullif(btrim(v_formalized->>'payment_schedule'), ''), 'Mensual'))
+    ),
+    'compensation', jsonb_build_object(
+      'base_salary', v_formalized->'salary_amount',
+      'additional_payments', to_jsonb(COALESCE(nullif(btrim(v_formalized->>'additional_payment'), ''), 'No aplica')),
+      'abnormal_conditions_payments', to_jsonb(COALESCE(nullif(btrim(v_formalized->>'abnormal_conditions'), ''), 'No aplica')),
+      'other_payments', to_jsonb(COALESCE(nullif(btrim(v_formalized->>'other_payment'), ''), 'No aplica')),
+      'total', v_formalized->'total_compensation',
+      'currency', v_formalized->'currency_code'
+    ),
+    'formalized_addendums', COALESCE(v_formalized->'applied_addendums', '[]'::jsonb)
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.get_contract_document_data(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_contract_document_data(uuid) TO authenticated, service_role;
+
+-- --- validate_contract_document_data (desde 20261116000004_qa_round4f.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.validate_contract_document_data(p_contract_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_data jsonb;
+  v_type_code text;
+  v_missing jsonb := '[]'::jsonb;
+  v_auth_entity uuid;
+BEGIN
+  IF auth.uid() IS NULL AND coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  SELECT c.organization_entity_id INTO v_auth_entity
+  FROM public.employment_contracts c WHERE c.id = p_contract_id;
+
+  IF coalesce(auth.role(), '') <> 'service_role'
+     AND v_auth_entity IS NOT NULL
+     AND NOT (public.can_access_entity(v_auth_entity, NULL)
+              OR public.has_platform_permission('salary.manage')) THEN
+    RAISE EXCEPTION 'Permiso denegado: sin autoridad sobre el contrato';
+  END IF;
+
+  v_data := public.get_contract_document_data(p_contract_id);
+  v_type_code := v_data->'contract'->>'type_code';
+
+  IF nullif(btrim(coalesce(v_data->'representative'->>'name', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'representative.name', 'label', 'Representante de la entidad');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'representative'->>'position', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'representative.position', 'label', 'Cargo del representante');
+  END IF;
+
+  IF nullif(btrim(coalesce(v_data->'entity'->>'name', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.name', 'label', 'Nombre de la entidad');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'organism', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.organism', 'label', 'Organismo al que pertenece');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'address', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.address', 'label', 'Dirección de la entidad');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'province', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.province', 'label', 'Provincia de la entidad');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'municipality', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.municipality', 'label', 'Municipio de la entidad');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'branch', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.branch', 'label', 'Rama');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'labor_code', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.labor_code', 'label', 'Código de identificación laboral');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'entity'->>'revolution_year', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'entity.revolution_year', 'label', 'Año de la Revolución');
+  END IF;
+
+  IF nullif(btrim(coalesce(v_data->'worker'->>'full_name', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.full_name', 'label', 'Nombre del trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'worker'->>'identification', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.identification', 'label', 'Carné de identidad');
+  END IF;
+  IF (v_data->'worker'->>'birth_date') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.birth_date', 'label', 'Fecha de nacimiento');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'worker'->>'profession', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.profession', 'label', 'Profesión u oficio');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'worker'->>'address', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.address', 'label', 'Dirección del trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'worker'->>'province', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.province', 'label', 'Provincia del trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'worker'->>'municipality', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'worker.municipality', 'label', 'Municipio del trabajador');
+  END IF;
+
+  IF nullif(btrim(coalesce(v_data->'job'->>'name', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'job.name', 'label', 'Cargo');
+  END IF;
+  IF (v_data->'job'->>'salary_group_sequence') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'job.salary_group', 'label', 'Grupo salarial');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'job'->>'occupational_category', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'job.occupational_category', 'label', 'Categoría ocupacional');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'position'->>'name', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'position.name', 'label', 'Puesto de trabajo');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'position'->>'work_location', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'position.work_location', 'label', 'Lugar de trabajo');
+  END IF;
+
+  IF (v_data->'compensation'->>'base_salary') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'compensation.base_salary', 'label', 'Salario');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'contract'->>'payment_method', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'contract.payment_method', 'label', 'Forma de pago');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'contract'->>'payment_schedule', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'contract.payment_schedule', 'label', 'Día / momento de pago');
+  END IF;
+
+  IF (v_data->'contract'->>'start_date') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'contract.start_date', 'label', 'Fecha de inicio');
+  END IF;
+  IF nullif(btrim(coalesce(v_data->'contract'->>'signature_place', '')), '') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'contract.signature_place', 'label', 'Lugar de firma');
+  END IF;
+  IF (v_data->'contract'->>'signature_date') IS NULL THEN
+    v_missing := v_missing || jsonb_build_object('key', 'contract.signature_date', 'label', 'Fecha de firma');
+  END IF;
+
+  IF v_type_code = 'DETERMINADO' THEN
+    IF (v_data->'contract'->>'end_date') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'contract.end_date', 'label', 'Fecha de fin (contrato determinado)');
+    END IF;
+  ELSIF v_type_code = 'INDETERMINADO' THEN
+    IF (v_data->'schedule'->>'daily_hours') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'schedule.daily_hours', 'label', 'Horas diarias');
+    END IF;
+    IF (v_data->'schedule'->>'weekly_hours') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'schedule.weekly_hours', 'label', 'Horas semanales');
+    END IF;
+    IF (v_data->'schedule'->>'monthly_hours') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'schedule.monthly_hours', 'label', 'Horas mensuales');
+    END IF;
+    IF nullif(btrim(coalesce(v_data->'schedule'->>'text', '')), '') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'schedule.text', 'label', 'Horario');
+    END IF;
+    IF (v_data->'schedule'->>'break_minutes') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'schedule.break', 'label', 'Descanso');
+    END IF;
+    IF (v_data->'compensation'->>'total') IS NULL THEN
+      v_missing := v_missing || jsonb_build_object('key', 'compensation.total', 'label', 'Total contractual');
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'document_type', 'CONTRACT',
+    'contract_type_code', v_type_code,
+    'ready', jsonb_array_length(v_missing) = 0,
+    'missing', v_missing
+  );
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.validate_contract_document_data(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.validate_contract_document_data(uuid) TO authenticated, service_role;
+
+-- --- create_contract_addendum (desde 20261202000001_retribution_desc_anexo14b_tenure_half_saturday.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.create_contract_addendum(
+  p_worker_id uuid,
+  p_changes jsonb,
+  p_reason_code text default null,
+  p_reason text default null,
+  p_effective_date date default null,
+  p_notes text default null,
+  p_source_type text default null,
+  p_source_id uuid default null,
+  p_salary_history_id uuid default null,
+  p_addendum_type text default null,
+  p_signature_date date default null,
+  p_signature_place text default null,
+  p_representative_assignment_id uuid default null,
+  p_require_formalized boolean default false,
+  p_components jsonb default null,
+  p_total_before numeric default null,
+  p_total_after numeric default null,
+  p_target_contract_id uuid default null
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_worker public.workers%ROWTYPE;
+  v_contract public.employment_contracts%ROWTYPE;
+  v_conditions jsonb;
+  v_existing public.contract_addendums%ROWTYPE;
+  v_addendum_id uuid;
+  v_item jsonb;
+  v_field text;
+  v_code text;
+  v_before numeric;
+  v_after numeric;
+  v_salary numeric;
+  v_prev_additional text;
+  v_prev_abnormal text;
+  v_prev_other text;
+  v_new_additional text;
+  v_new_abnormal text;
+  v_new_other text;
+  v_components_count integer := 0;
+  v_checklist jsonb;
+  v_blocking text[];
+  v_status text;
+  v_type text;
+  v_number integer;
+  v_prev_payment uuid;
+  v_currency text;
+  v_today date := public.cuba_current_date();
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  IF p_worker_id IS NULL THEN
+    RAISE EXCEPTION 'El trabajador es obligatorio';
+  END IF;
+
+  SELECT * INTO v_worker FROM public.workers WHERE id = p_worker_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Trabajador no encontrado';
+  END IF;
+
+  IF NOT public.can_access_entity(v_worker.organization_entity_id, 'workers.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para gestionar anexos de esta entidad';
+  END IF;
+
+  IF p_target_contract_id IS NOT NULL THEN
+    SELECT * INTO v_contract FROM public.employment_contracts
+    WHERE id = public.resolve_worker_target_contract(p_worker_id, p_target_contract_id)
+    FOR UPDATE;
+  ELSE
+    SELECT * INTO v_contract FROM public.employment_contracts
+    WHERE worker_id = p_worker_id AND is_current = true
+    ORDER BY start_date DESC
+    LIMIT 1
+    FOR UPDATE;
+  END IF;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El trabajador no tiene un contrato vigente sobre el que formalizar el anexo';
+  END IF;
+
+  IF p_source_type IS NOT NULL AND p_source_id IS NOT NULL THEN
+    SELECT * INTO v_existing FROM public.contract_addendums
+    WHERE employment_contract_id = v_contract.id
+      AND source_type = p_source_type
+      AND source_id = p_source_id;
+
+    IF FOUND THEN
+      RETURN jsonb_build_object(
+        'status', 'ALREADY_EXISTS',
+        'addendum_id', v_existing.id,
+        'addendum_number', v_existing.addendum_number,
+        'addendum_status', v_existing.status,
+        'total_after', v_existing.total_after
+      );
+    END IF;
+  END IF;
+
+  IF p_changes IS NULL OR jsonb_typeof(p_changes) <> 'array' OR jsonb_array_length(p_changes) = 0 THEN
+    RAISE EXCEPTION 'Un anexo debe contener al menos un cambio de condiciones';
+  END IF;
+
+  v_code := nullif(btrim(coalesce(p_reason_code, '')), '');
+
+  IF p_source_type IN ('MANUAL', 'MANUAL_COMPENSATION_CHANGE') THEN
+    FOR v_item IN SELECT value FROM jsonb_array_elements(p_changes)
+    LOOP
+      v_field := upper(btrim(coalesce(v_item->>'field_code', '')));
+      IF v_field IN ('AREA', 'JOB', 'POSITION', 'SALARY_GROUP', 'SALARY', 'OCCUPATIONAL_CATEGORY') THEN
+        RAISE EXCEPTION 'El campo % no puede modificarse desde un anexo manual: use Cambiar de puesto o la escala salarial', v_field;
+      END IF;
+    END LOOP;
+  END IF;
+
+  v_type := CASE
+    WHEN p_addendum_type IS NOT NULL THEN p_addendum_type
+    WHEN v_code = 'SALARY_CHANGE' THEN 'SALARY_CHANGE_ADDENDUM'
+    ELSE 'CONTRACT_VARIATION_ADDENDUM'
+  END;
+
+  IF v_type NOT IN ('SALARY_CHANGE_ADDENDUM', 'CONTRACT_VARIATION_ADDENDUM') THEN
+    RAISE EXCEPTION 'El tipo de anexo no es válido';
+  END IF;
+
+  v_conditions := public.contract_formalized_conditions(v_contract.id);
+  v_salary := nullif(v_conditions->>'salary_amount', '')::numeric;
+  v_prev_additional := COALESCE(nullif(btrim(v_conditions->>'additional_payment'), ''), 'No aplica');
+  v_prev_abnormal := COALESCE(nullif(btrim(v_conditions->>'abnormal_conditions'), ''), 'No aplica');
+  v_prev_other := COALESCE(nullif(btrim(v_conditions->>'other_payment'), ''), 'No aplica');
+  v_prev_payment := nullif(v_conditions->>'payment_method_id', '')::uuid;
+  v_currency := COALESCE(nullif(v_conditions->>'currency_code', ''), 'CUP');
+
+  IF p_components IS NOT NULL AND jsonb_typeof(p_components) = 'array' THEN
+    SELECT 
+      COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'ADDITIONAL_PAYMENT'), ''), 'No aplica'),
+      COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'ABNORMAL_CONDITIONS'), ''), 'No aplica'),
+      COALESCE(NULLIF(string_agg(btrim(value->>'description'), ', ' ORDER BY (value->>'display_order')::int, value->>'description') FILTER (WHERE upper(btrim(value->>'component_type')) = 'OTHER'), ''), 'No aplica')
+    INTO v_new_additional, v_new_abnormal, v_new_other
+    FROM jsonb_array_elements(p_components);
+
+    v_before := COALESCE(v_salary, 0);
+    v_after := COALESCE(v_salary, 0);
+  ELSE
+    v_before := p_total_before;
+    v_after := p_total_after;
+  END IF;
+
+  INSERT INTO public.contract_addendums (
+    company_client_id, organization_entity_id, worker_id, employment_contract_id,
+    addendum_type, document_type_id, status, effective_date,
+    reason_code, reason, notes, source_type, source_id, salary_history_id,
+    total_before, total_after, currency_code, created_by
+  ) VALUES (
+    v_worker.company_client_id, v_worker.organization_entity_id, p_worker_id, v_contract.id,
+    v_type, 'CONTRACT_ADDENDUM', 'PENDING_TEMPLATE',
+    COALESCE(p_effective_date, v_today),
+    v_code,
+    nullif(btrim(coalesce(p_reason, '')), ''),
+    nullif(btrim(coalesce(p_notes, '')), ''),
+    nullif(btrim(coalesce(p_source_type, '')), ''),
+    p_source_id,
+    p_salary_history_id,
+    v_before,
+    v_after,
+    v_currency,
+    auth.uid()
+  ) RETURNING id INTO v_addendum_id;
+
+  v_number := public.assign_addendum_number(v_addendum_id);
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_changes)
+  LOOP
+    v_field := upper(btrim(coalesce(v_item->>'field_code', '')));
+    IF v_field = '' THEN
+      RAISE EXCEPTION 'Cada cambio del anexo necesita un código de campo';
+    END IF;
+
+    INSERT INTO public.employment_contract_addendum_changes (
+      company_client_id, organization_entity_id, addendum_id, field_code,
+      old_value, new_value, old_display_value, new_display_value,
+      old_reference_id, new_reference_id, display_order
+    ) VALUES (
+      v_worker.company_client_id, v_worker.organization_entity_id, v_addendum_id, v_field,
+      v_item->>'old_value',
+      v_item->>'new_value',
+      COALESCE(nullif(btrim(coalesce(v_item->>'old_display_value','')), ''), v_item->>'old_value'),
+      COALESCE(nullif(btrim(coalesce(v_item->>'new_display_value','')), ''), v_item->>'new_value'),
+      nullif(v_item->>'old_reference_id','')::uuid,
+      nullif(v_item->>'new_reference_id','')::uuid,
+      COALESCE((v_item->>'display_order')::integer, 0) + 1
+    );
+  END LOOP;
+
+  IF p_components IS NOT NULL AND jsonb_typeof(p_components) = 'array' THEN
+    FOR v_item IN SELECT value FROM jsonb_array_elements(p_components)
+    LOOP
+      v_field := upper(btrim(coalesce(v_item->>'component_type', '')));
+      IF v_field NOT IN ('ADDITIONAL_PAYMENT', 'ABNORMAL_CONDITIONS', 'OTHER') THEN
+        RAISE EXCEPTION 'El tipo del concepto retributivo no es válido';
+      END IF;
+      IF btrim(coalesce(v_item->>'description', '')) = '' THEN
+        RAISE EXCEPTION 'Cada concepto retributivo necesita una descripción';
+      END IF;
+
+      v_components_count := v_components_count + 1;
+
+      INSERT INTO public.employment_contract_compensation_components (
+        employment_contract_id, addendum_id, component_type, description, amount, display_order
+      ) VALUES (
+        v_contract.id, v_addendum_id, v_field,
+        btrim(v_item->>'description'),
+        0,
+        COALESCE((v_item->>'display_order')::integer, v_components_count)
+      );
+    END LOOP;
+
+    DELETE FROM public.employment_contract_addendum_changes
+    WHERE addendum_id = v_addendum_id
+      AND field_code IN ('ADDITIONAL_PAYMENT', 'ABNORMAL_CONDITIONS', 'OTHER_PAYMENT', 'TOTAL_COMPENSATION');
+
+    IF v_prev_additional IS DISTINCT FROM v_new_additional THEN
+      INSERT INTO public.employment_contract_addendum_changes (
+        company_client_id, organization_entity_id, addendum_id, field_code,
+        old_value, new_value, old_display_value, new_display_value, display_order
+      ) VALUES (
+        v_worker.company_client_id, v_worker.organization_entity_id, v_addendum_id, 'ADDITIONAL_PAYMENT',
+        v_prev_additional, v_new_additional, v_prev_additional, v_new_additional, 13
+      );
+    END IF;
+
+    IF v_prev_abnormal IS DISTINCT FROM v_new_abnormal THEN
+      INSERT INTO public.employment_contract_addendum_changes (
+        company_client_id, organization_entity_id, addendum_id, field_code,
+        old_value, new_value, old_display_value, new_display_value, display_order
+      ) VALUES (
+        v_worker.company_client_id, v_worker.organization_entity_id, v_addendum_id, 'ABNORMAL_CONDITIONS',
+        v_prev_abnormal, v_new_abnormal, v_prev_abnormal, v_new_abnormal, 14
+      );
+    END IF;
+
+    IF v_prev_other IS DISTINCT FROM v_new_other THEN
+      INSERT INTO public.employment_contract_addendum_changes (
+        company_client_id, organization_entity_id, addendum_id, field_code,
+        old_value, new_value, old_display_value, new_display_value, display_order
+      ) VALUES (
+        v_worker.company_client_id, v_worker.organization_entity_id, v_addendum_id, 'OTHER_PAYMENT',
+        v_prev_other, v_new_other, v_prev_other, v_new_other, 15
+      );
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.employment_contract_addendum_changes WHERE addendum_id = v_addendum_id) THEN
+    RAISE EXCEPTION 'El anexo no contiene cambios reales de condiciones';
+  END IF;
+
+  UPDATE public.contract_addendums SET
+    signature_date = p_signature_date,
+    signature_place = nullif(btrim(coalesce(p_signature_place, '')), ''),
+    updated_at = now()
+  WHERE id = v_addendum_id;
+
+  PERFORM public.capture_addendum_party_snapshot(
+    v_addendum_id,
+    p_representative_assignment_id,
+    COALESCE(p_signature_date, COALESCE(p_effective_date, v_today))
+  );
+
+  UPDATE public.contract_addendums SET
+    payment_method_id = (
+      SELECT c.new_reference_id FROM public.employment_contract_addendum_changes c
+      WHERE c.addendum_id = v_addendum_id AND c.field_code = 'PAYMENT_METHOD'
+    ),
+    previous_payment_method_id = CASE
+      WHEN EXISTS (SELECT 1 FROM public.employment_contract_addendum_changes c
+                   WHERE c.addendum_id = v_addendum_id AND c.field_code = 'PAYMENT_METHOD')
+      THEN v_prev_payment
+      ELSE NULL
+    END,
+    updated_at = now()
+  WHERE id = v_addendum_id;
+
+  v_checklist := public.pending_addendum_checklist(v_addendum_id);
+  v_blocking := ARRAY(SELECT jsonb_array_elements_text(v_checklist->'blocking'));
+  v_blocking := array_remove(v_blocking, NULL);
+
+  IF array_length(v_blocking, 1) IS NULL THEN
+    UPDATE public.contract_addendums
+    SET status = 'FORMALIZED', formalized_by = auth.uid(), formalized_at = now(), updated_at = now()
+    WHERE id = v_addendum_id;
+    v_status := 'FORMALIZED';
+  ELSE
+    IF p_require_formalized THEN
+      RAISE EXCEPTION 'No se puede formalizar el anexo. Datos pendientes: %',
+        array_to_string(v_blocking, ' · ');
+    END IF;
+    v_status := 'PENDING_TEMPLATE';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'status', 'CREATED',
+    'addendum_id', v_addendum_id,
+    'addendum_number', v_number,
+    'addendum_status', v_status,
+    'employment_contract_id', v_contract.id,
+    'changes', (SELECT count(*) FROM public.employment_contract_addendum_changes WHERE addendum_id = v_addendum_id),
+    'components', v_components_count,
+    'total_before', v_before,
+    'total_after', v_after,
+    'pending', to_jsonb(v_blocking)
+  );
+END;
+$function$;
+
+-- --- change_worker_position (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.change_worker_position(p_worker_id uuid, p_new_position_id uuid, p_effective_date date, p_reason text DEFAULT NULL::text, p_notes text DEFAULT NULL::text, p_create_addendum boolean DEFAULT true, p_signature_date date DEFAULT NULL::date, p_signature_place text DEFAULT NULL::text, p_representative_assignment_id uuid DEFAULT NULL::uuid, p_reason_code text DEFAULT NULL::text, p_require_formalized boolean DEFAULT false, p_resolution_date date DEFAULT NULL::date, p_target_assignment_id uuid DEFAULT NULL::uuid, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_today date := public.cuba_current_date();
+  v_is_future boolean := false;
+  v_worker public.workers%rowtype;
+  v_current public.worker_position_assignments%rowtype;
+  v_position public.organization_positions%rowtype;
+  v_job public.organization_jobs%rowtype;
+  v_is_principal boolean := false;
+  v_resolution_id uuid := null;
+  v_occupied integer;
+  v_new_assignment_id uuid;
+  v_contract_id uuid;
+  v_group_id uuid;
+  v_scale_id uuid;
+  v_value_id uuid;
+  v_amount numeric;
+  v_currency text;
+  v_previous_salary numeric;
+  v_old_group uuid;
+  v_old_amount numeric;
+  v_old_seq integer;
+  v_history_id uuid;
+  v_preview jsonb;
+  v_changes jsonb;
+  v_addendum jsonb := null;
+  v_skipped text := null;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  IF p_effective_date IS NULL THEN
+    RAISE EXCEPTION 'La fecha efectiva es obligatoria';
+  END IF;
+
+  v_is_future := (p_effective_date > v_today);
+
+  SELECT * INTO v_worker FROM public.workers WHERE id = p_worker_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Trabajador no encontrado';
+  END IF;
+
+  IF NOT public.can_access_entity(v_worker.organization_entity_id, 'workers.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para gestionar trabajadores en esta entidad';
+  END IF;
+
+  IF v_worker.employment_status <> 'active' THEN
+    RAISE EXCEPTION 'El trabajador no está activo';
+  END IF;
+
+  SELECT * INTO v_current FROM public.worker_position_assignments
+  WHERE id = public.resolve_worker_target_assignment(p_worker_id, p_target_assignment_id)
+  FOR UPDATE;
+
+  IF v_current.position_id = p_new_position_id THEN
+    RAISE EXCEPTION 'El trabajador ya ocupa el puesto seleccionado';
+  END IF;
+
+  IF p_effective_date <= v_current.start_date THEN
+    RAISE EXCEPTION 'La fecha efectiva debe ser posterior al inicio del puesto actual';
+  END IF;
+
+  SELECT ctx.salary_group_id, ctx.amount INTO v_old_group, v_old_amount
+  FROM public.position_salary_context(v_current.position_id, p_effective_date) ctx;
+  IF v_old_group IS NOT NULL THEN
+    SELECT sg.sequence_number INTO v_old_seq FROM public.salary_groups sg WHERE sg.id = v_old_group;
+  END IF;
+
+  SELECT * INTO v_position FROM public.organization_positions WHERE id = p_new_position_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El puesto seleccionado no existe';
+  END IF;
+
+  IF v_position.organization_entity_id <> v_worker.organization_entity_id THEN
+    RAISE EXCEPTION 'El puesto seleccionado no pertenece a la entidad del trabajador';
+  END IF;
+
+  IF NOT v_position.is_active THEN
+    RAISE EXCEPTION 'El puesto seleccionado no está activo';
+  END IF;
+
+  SELECT * INTO v_job FROM public.organization_jobs WHERE id = v_position.job_id;
+  v_is_principal := coalesce(v_job.is_principal_specialist, false);
+
+  SELECT count(*) INTO v_occupied
+  FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  WHERE a.position_id = p_new_position_id
+    AND a.is_current = true
+    AND (a.end_date IS NULL OR a.end_date >= v_today)
+    AND w.employment_status = 'active';
+
+  IF v_occupied >= v_position.authorized_quantity THEN
+    RAISE EXCEPTION 'El puesto seleccionado ya no tiene vacantes disponibles';
+  END IF;
+
+  SELECT id INTO v_contract_id
+  FROM public.employment_contracts
+  WHERE assignment_id = v_current.id AND is_current = true
+  ORDER BY start_date DESC LIMIT 1;
+
+  v_preview := public.position_change_preview(
+    p_worker_id, p_new_position_id, p_effective_date, v_current.id
+  );
+  v_changes := coalesce(v_preview->'changes', '[]'::jsonb);
+
+  IF v_is_future THEN
+    -- Si la fecha efectiva es futura: la asignación actual sigue siendo la vigente hoy
+    -- (`is_current = true`) con `end_date = p_effective_date - 1`, y la nueva asignación
+    -- queda programada (`is_current = false`) hasta que llegue `p_effective_date`.
+    UPDATE public.worker_position_assignments
+    SET end_date = p_effective_date - 1,
+        is_current = true,
+        updated_at = now()
+    WHERE id = v_current.id;
+
+    INSERT INTO public.worker_position_assignments (
+      worker_id, position_id, start_date, end_date, is_current, position_work_content_id
+    )
+    VALUES (
+      p_worker_id, p_new_position_id, p_effective_date, NULL, false, p_position_work_content_id
+    )
+    RETURNING id INTO v_new_assignment_id;
+  ELSE
+    UPDATE public.worker_position_assignments
+    SET end_date = p_effective_date - 1,
+        is_current = false,
+        updated_at = now()
+    WHERE id = v_current.id;
+
+    INSERT INTO public.worker_position_assignments (
+      worker_id, position_id, start_date, end_date, is_current, position_work_content_id
+    )
+    VALUES (
+      p_worker_id, p_new_position_id, p_effective_date, NULL, true, p_position_work_content_id
+    )
+    RETURNING id INTO v_new_assignment_id;
+
+    IF v_contract_id IS NOT NULL THEN
+      UPDATE public.employment_contracts
+      SET assignment_id = v_new_assignment_id, updated_at = now()
+      WHERE id = v_contract_id;
+
+      UPDATE public.worker_vacations
+      SET assignment_id = v_new_assignment_id, updated_at = now()
+      WHERE worker_id = p_worker_id AND assignment_id = v_current.id;
+
+      UPDATE public.worker_vacation_movements
+      SET assignment_id = v_new_assignment_id
+      WHERE worker_id = p_worker_id AND assignment_id = v_current.id;
+    END IF;
+  END IF;
+
+  INSERT INTO public.worker_employment_movements (
+    worker_id, movement_type, previous_assignment_id, new_assignment_id,
+    effective_date, reason, notes, created_by
+  ) VALUES (
+    p_worker_id, 'CAMBIO_PUESTO', v_current.id, v_new_assignment_id,
+    p_effective_date,
+    nullif(btrim(coalesce(p_reason, '')), ''),
+    nullif(btrim(coalesce(p_notes, '')), ''),
+    auth.uid()
+  );
+
+  SELECT ctx.salary_group_id, ctx.salary_scale_id, ctx.salary_group_value_id, ctx.amount, ctx.currency_code
+  INTO v_group_id, v_scale_id, v_value_id, v_amount, v_currency
+  FROM public.position_salary_context(p_new_position_id, p_effective_date) ctx;
+
+  IF v_amount IS NOT NULL THEN
+    v_previous_salary := public.worker_last_recorded_salary(p_worker_id, p_effective_date);
+    IF v_previous_salary IS DISTINCT FROM v_amount THEN
+      v_history_id := public.record_worker_salary_event(
+        p_worker_id, v_contract_id, v_new_assignment_id,
+        v_group_id, v_scale_id, v_value_id,
+        v_previous_salary, v_amount, v_currency, p_effective_date,
+        'POSITION_CHANGE', p_reason
+      );
+    END IF;
+  END IF;
+
+  IF v_is_principal THEN
+    v_resolution_id := (public.create_worker_resolution(
+      p_worker_id, v_new_assignment_id, p_new_position_id,
+      coalesce(p_resolution_date, p_effective_date),
+      p_representative_assignment_id, null, 'MOVEMENT'
+    )->>'resolution_id')::uuid;
+    v_skipped := 'PRINCIPAL_SPECIALIST';
+  ELSIF p_create_addendum AND jsonb_array_length(v_changes) > 0 THEN
+    IF v_contract_id IS NULL THEN
+      v_skipped := 'NO_CONTRACT';
+    ELSE
+      v_addendum := public.create_contract_addendum(
+        p_worker_id, v_changes,
+        coalesce(nullif(btrim(coalesce(p_reason_code, '')), ''), 'POSITION_CHANGE'),
+        coalesce(nullif(btrim(coalesce(p_reason, '')), ''), 'Cambio de puesto'),
+        p_effective_date, p_notes, 'POSITION_CHANGE', v_new_assignment_id, v_history_id,
+        'CONTRACT_VARIATION_ADDENDUM', p_signature_date, p_signature_place,
+        p_representative_assignment_id, p_require_formalized, null,
+        (v_preview->>'total_before')::numeric, (v_preview->>'total_after')::numeric, v_contract_id
+      );
+    END IF;
+  END IF;
+
+  PERFORM public.create_payroll_movement(
+    p_worker_id, 'REUBICACION', p_effective_date,
+    v_current.position_id, p_new_position_id, v_new_assignment_id, v_new_assignment_id,
+    v_old_amount, v_old_seq, v_amount, null
+  );
+
+  RETURN jsonb_build_object(
+    'previous_assignment_id', v_current.id,
+    'new_assignment_id', v_new_assignment_id,
+    'effective_date', p_effective_date,
+    'scheduled_future', v_is_future,
+    'employment_contract_id', v_contract_id,
+    'salary_history_id', v_history_id,
+    'changes', v_changes,
+    'has_contractual_changes', jsonb_array_length(v_changes) > 0,
+    'is_principal_specialist', v_is_principal,
+    'resolution_id', v_resolution_id,
+    'addendum_skipped', v_skipped,
+    'addendum', v_addendum
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.change_worker_position(uuid, uuid, date, text, text, boolean, date, text, uuid, text, boolean, date, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.change_worker_position(uuid, uuid, date, text, text, boolean, date, text, uuid, text, boolean, date, uuid, uuid) TO authenticated, service_role;
+
+-- --- hire_candidate (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.hire_candidate(p_candidate_id uuid, p_position_id uuid, p_hire_date date, p_contract_type_id uuid DEFAULT NULL::uuid, p_contract_start_date date DEFAULT NULL::date, p_contract_end_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text, p_representative_assignment_id uuid DEFAULT NULL::uuid, p_signature_date date DEFAULT NULL::date, p_signature_place text DEFAULT NULL::text, p_payment_method_id uuid DEFAULT NULL::uuid, p_compensation_components jsonb DEFAULT NULL::jsonb, p_payment_schedule_text text DEFAULT NULL::text, p_resolution_date date DEFAULT NULL::date, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_candidate public.candidates%ROWTYPE;
+  v_pos public.organization_positions%ROWTYPE;
+  v_entity public.organization_entities%ROWTYPE;
+  v_job public.organization_jobs%ROWTYPE;
+  v_oc public.occupational_categories%ROWTYPE;
+  v_contract_type public.employment_contract_types%ROWTYPE;
+  v_existing_worker public.workers%ROWTYPE;
+  v_is_principal boolean := false;
+  v_is_cuadro boolean := false;
+  v_is_reincorporation boolean := false;
+  v_worker_id uuid;
+  v_code text;
+  v_i int;
+  v_assignment_id uuid;
+  v_contract_id uuid := NULL;
+  v_resolution_id uuid := NULL;
+  v_res jsonb;
+  v_conditions jsonb;
+  v_active_count integer;
+  v_contract_start date;
+  v_last_end date;
+  v_readiness jsonb;
+  v_msg text;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  IF p_hire_date IS NULL THEN
+    RAISE EXCEPTION 'La fecha de incorporación es obligatoria';
+  END IF;
+
+  SELECT * INTO v_candidate FROM public.candidates WHERE id = p_candidate_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Candidato no encontrado';
+  END IF;
+
+  SELECT * INTO v_pos FROM public.organization_positions WHERE id = p_position_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Puesto no encontrado';
+  END IF;
+
+  IF NOT COALESCE(v_pos.is_active, true) THEN
+    RAISE EXCEPTION 'El puesto seleccionado no está activo';
+  END IF;
+
+  SELECT * INTO v_entity FROM public.organization_entities WHERE id = v_pos.organization_entity_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La entidad del puesto no existe o no está activa';
+  END IF;
+
+  IF v_candidate.company_client_id IS DISTINCT FROM v_entity.company_client_id THEN
+    RAISE EXCEPTION 'El candidato no pertenece al cliente del puesto seleccionado';
+  END IF;
+
+  IF NOT (
+    public.can_access_entity(v_pos.organization_entity_id, 'hiring.manage')
+    OR public.can_access_entity(v_pos.organization_entity_id, 'workers.manage')
+  ) THEN
+    RAISE EXCEPTION 'Permiso denegado para contratar en esta entidad';
+  END IF;
+
+  IF coalesce(btrim(v_candidate.first_name), '') = ''
+     OR coalesce(btrim(v_candidate.first_surname), '') = ''
+     OR coalesce(btrim(v_candidate.identification), '') = '' THEN
+    RAISE EXCEPTION 'Nombre, primer apellido y carné de identidad del candidato son obligatorios';
+  END IF;
+
+  SELECT * INTO v_job FROM public.organization_jobs WHERE id = v_pos.job_id;
+  IF FOUND AND v_job.occupational_category_id IS NOT NULL THEN
+    SELECT * INTO v_oc FROM public.occupational_categories WHERE id = v_job.occupational_category_id;
+  END IF;
+  v_is_principal := COALESCE(v_job.is_principal_specialist, false);
+  v_is_cuadro := COALESCE(v_job.is_cuadro, false)
+    OR upper(btrim(COALESCE(v_oc.code, ''))) IN ('CUADRO', 'CUADRO_DIRECTIVO');
+
+  -- Vacantes vigentes hoy
+  SELECT COUNT(*) INTO v_active_count
+  FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  WHERE a.position_id = p_position_id
+    AND a.is_current = true
+    AND a.start_date <= public.cuba_current_date()
+    AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    AND w.employment_status = 'active'
+    AND w.company_client_id = v_entity.company_client_id;
+
+  IF v_active_count >= v_pos.authorized_quantity THEN
+    RAISE EXCEPTION 'El puesto seleccionado no tiene vacantes disponibles';
+  END IF;
+
+  -- Reincorporación vs Nuevo Trabajador (por worker_id vinculado o por CI en el cliente)
+  IF v_candidate.worker_id IS NOT NULL THEN
+    SELECT * INTO v_existing_worker
+    FROM public.workers w
+    WHERE w.id = v_candidate.worker_id
+    FOR UPDATE;
+  END IF;
+
+  IF v_existing_worker.id IS NULL AND nullif(btrim(coalesce(v_candidate.identification, '')), '') IS NOT NULL THEN
+    SELECT * INTO v_existing_worker
+    FROM public.workers w
+    WHERE w.company_client_id = v_entity.company_client_id
+      AND btrim(w.identification) = btrim(v_candidate.identification)
+    ORDER BY CASE WHEN w.employment_status = 'active' THEN 0 ELSE 1 END, w.created_at DESC
+    LIMIT 1
+    FOR UPDATE;
+  END IF;
+
+  IF v_existing_worker.id IS NOT NULL THEN
+    IF v_existing_worker.employment_status = 'active' THEN
+      RAISE EXCEPTION 'Este candidato ya es un trabajador activo';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM public.worker_position_assignments a
+      WHERE a.worker_id = v_existing_worker.id
+        AND a.is_current = true
+        AND a.start_date <= public.cuba_current_date()
+        AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    ) THEN
+      RAISE EXCEPTION 'El trabajador ya tiene un puesto actual asignado';
+    END IF;
+
+    SELECT max(a.end_date) INTO v_last_end
+    FROM public.worker_position_assignments a
+    WHERE a.worker_id = v_existing_worker.id;
+
+    IF v_last_end IS NOT NULL AND p_hire_date <= v_last_end THEN
+      RAISE EXCEPTION 'La fecha de reincorporación debe ser posterior al fin del período laboral anterior (%)',
+        to_char(v_last_end, 'DD/MM/YYYY');
+    END IF;
+  END IF;
+
+  -- Validación previa según modalidad: Especialista Principal (Resolución), Cuadro (sin contrato/firma) o Contrato estándar
+  IF v_is_principal THEN
+    v_readiness := public.validate_resolution_readiness(
+      p_candidate_id,
+      v_existing_worker.id,
+      p_position_id,
+      COALESCE(p_resolution_date, p_hire_date),
+      p_representative_assignment_id
+    );
+    IF NOT (v_readiness->>'ready')::boolean THEN
+      v_msg := public.format_contract_readiness_message(v_readiness->'missing', 'No se puede completar la Resolución.');
+      RAISE EXCEPTION '%', COALESCE(v_msg, 'No se puede completar la Resolución: faltan datos obligatorios.');
+    END IF;
+  ELSIF NOT v_is_cuadro THEN
+    IF p_contract_type_id IS NULL THEN
+      RAISE EXCEPTION 'El tipo de contrato es obligatorio';
+    END IF;
+
+    SELECT * INTO v_contract_type
+    FROM public.employment_contract_types
+    WHERE id = p_contract_type_id AND is_active = true;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'El tipo de contrato seleccionado no es válido';
+    END IF;
+
+    v_contract_start := COALESCE(p_contract_start_date, p_hire_date);
+    IF v_contract_start IS NULL THEN
+      RAISE EXCEPTION 'La fecha de inicio del contrato es obligatoria';
+    END IF;
+    IF v_contract_type.code = 'DETERMINADO' AND p_contract_end_date IS NULL THEN
+      RAISE EXCEPTION 'El contrato por tiempo determinado requiere una fecha de fin';
+    END IF;
+    IF p_contract_end_date IS NOT NULL AND p_contract_end_date <= v_contract_start THEN
+      RAISE EXCEPTION 'La fecha de fin del contrato debe ser posterior a su inicio';
+    END IF;
+
+    v_readiness := public.validate_hiring_readiness(
+      p_candidate_id,
+      v_existing_worker.id,
+      p_position_id,
+      p_signature_date,
+      p_contract_type_id,
+      p_signature_place,
+      p_payment_method_id,
+      p_representative_assignment_id,
+      v_contract_start,
+      p_contract_end_date
+    );
+    IF NOT (v_readiness->>'ready')::boolean THEN
+      v_msg := public.format_contract_readiness_message(v_readiness->'missing');
+      RAISE EXCEPTION '%', COALESCE(v_msg, 'No se puede realizar la contratación: faltan datos obligatorios.');
+    END IF;
+  END IF;
+
+  -- Crear o reactivar trabajador
+  IF v_existing_worker.id IS NOT NULL THEN
+    v_worker_id := v_existing_worker.id;
+    v_is_reincorporation := true;
+
+    UPDATE public.workers
+    SET employment_status = 'active',
+        organization_entity_id = v_pos.organization_entity_id,
+        has_masters_degree = COALESCE(has_masters_degree, false) OR COALESCE(v_candidate.has_masters_degree, false),
+        has_doctorate_degree = COALESCE(has_doctorate_degree, false) OR COALESCE(v_candidate.has_doctorate_degree, false),
+        updated_at = now()
+    WHERE id = v_worker_id;
+
+    UPDATE public.employment_contracts
+    SET is_current = false,
+        updated_at = now()
+    WHERE worker_id = v_worker_id AND is_current = true;
+  ELSE
+    v_worker_id := NULL;
+    FOR v_i IN 1..5 LOOP
+      v_code := 'TRB-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+      BEGIN
+        INSERT INTO public.workers (
+          company_client_id, organization_entity_id, code,
+          first_name, first_surname, second_surname,
+          identification, birth_date, gender_id, marital_status_id,
+          education_level_id, specialty, skin_color_id,
+          has_masters_degree, has_doctorate_degree,
+          profession_or_trade, address, province,
+          municipality, phone, email,
+          hire_date, employment_status, origin
+        ) VALUES (
+          v_entity.company_client_id, v_pos.organization_entity_id, v_code,
+          v_candidate.first_name, v_candidate.first_surname, v_candidate.second_surname,
+          v_candidate.identification, v_candidate.birth_date, v_candidate.gender_id, v_candidate.marital_status_id,
+          v_candidate.education_level_id, v_candidate.specialty, v_candidate.skin_color_id,
+          COALESCE(v_candidate.has_masters_degree, false), COALESCE(v_candidate.has_doctorate_degree, false),
+          v_candidate.profession_or_trade, v_candidate.address, v_candidate.province,
+          v_candidate.municipality, v_candidate.phone, v_candidate.email,
+          p_hire_date, 'active', 'HIRING'
+        )
+        RETURNING id INTO v_worker_id;
+        EXIT;
+      EXCEPTION WHEN unique_violation THEN
+        IF SQLERRM LIKE '%workers_tenant_code_unique%' THEN
+          v_worker_id := NULL;
+        ELSE
+          RAISE;
+        END IF;
+      END;
+    END LOOP;
+
+    IF v_worker_id IS NULL THEN
+      RAISE EXCEPTION 'No se pudo generar un código único de trabajador. Inténtalo de nuevo.';
+    END IF;
+  END IF;
+
+  -- Sincronizar licencias de conducción (alta nueva y reincorporación desde candidato)
+  INSERT INTO public.worker_driving_license_categories (worker_id, driving_license_category_id)
+  SELECT v_worker_id, cdl.driving_license_category_id
+  FROM public.candidate_driving_license_categories cdl
+  WHERE cdl.candidate_id = p_candidate_id
+  ON CONFLICT (worker_id, driving_license_category_id) DO NOTHING;
+
+  -- Asignación de puesto
+  INSERT INTO public.worker_position_assignments (
+    worker_id, position_id, start_date, end_date, is_current, position_work_content_id
+  ) VALUES (
+    v_worker_id, p_position_id, p_hire_date, NULL, true, p_position_work_content_id
+  )
+  RETURNING id INTO v_assignment_id;
+
+  -- Documento / Contrato según modalidad
+  IF v_is_principal THEN
+    v_res := public.create_worker_resolution(
+      v_worker_id,
+      v_assignment_id,
+      p_position_id,
+      COALESCE(p_resolution_date, p_hire_date),
+      p_representative_assignment_id,
+      NULL,
+      CASE WHEN v_is_reincorporation THEN 'MOVEMENT' ELSE 'HIRE' END
+    );
+    v_resolution_id := (v_res->>'resolution_id')::uuid;
+  ELSIF NOT v_is_cuadro AND p_contract_type_id IS NOT NULL THEN
+    INSERT INTO public.employment_contracts (
+      company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
+      start_date, end_date, is_current
+    ) VALUES (
+      v_entity.company_client_id, v_pos.organization_entity_id, v_worker_id, v_assignment_id, p_contract_type_id,
+      v_contract_start, p_contract_end_date, true
+    )
+    RETURNING id INTO v_contract_id;
+
+    PERFORM public.capture_contract_salary_snapshot(
+      v_contract_id,
+      CASE WHEN v_is_reincorporation THEN 'REINCORPORATION' ELSE 'INITIAL_CONTRACT' END,
+      v_contract_start,
+      p_notes
+    );
+    PERFORM public.capture_contract_party_snapshot(
+      v_contract_id,
+      p_representative_assignment_id,
+      COALESCE(p_signature_date, v_contract_start, public.cuba_current_date())
+    );
+    v_conditions := public.apply_contract_conditions(
+      v_contract_id,
+      p_signature_date,
+      p_signature_place,
+      p_payment_method_id,
+      p_compensation_components,
+      p_representative_assignment_id,
+      nullif(btrim(coalesce(p_payment_schedule_text, '')), '')
+    );
+  END IF;
+
+  -- Bitácora laboral
+  INSERT INTO public.worker_employment_movements (
+    worker_id, movement_type, previous_assignment_id, new_assignment_id,
+    previous_contract_id, new_contract_id, effective_date, reason, notes, created_by
+  ) VALUES (
+    v_worker_id,
+    CASE WHEN v_is_reincorporation THEN 'REINCORPORACION' ELSE 'ALTA' END,
+    NULL,
+    v_assignment_id,
+    NULL,
+    v_contract_id,
+    p_hire_date,
+    COALESCE(v_contract_type.name, v_job.name, v_pos.name, 'Contratación inicial'),
+    nullif(btrim(coalesce(p_notes, '')), ''),
+    auth.uid()
+  );
+
+  -- Movimiento de nómina ALTA
+  PERFORM public.create_payroll_movement(
+    v_worker_id,
+    'ALTA',
+    p_hire_date,
+    p_position_id,
+    NULL,
+    v_assignment_id,
+    v_assignment_id,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    'Movimiento de nómina de alta en plantilla'
+  );
+
+  -- Transferir documentos de candidato si existen (usa cd.original_file_name)
+  INSERT INTO public.worker_documents (
+    organization_entity_id, worker_id, document_type_id, file_name, storage_path, mime_type, file_size, description, source, uploaded_by
+  )
+  SELECT
+    v_pos.organization_entity_id, v_worker_id, cd.document_type_id, cd.original_file_name, cd.storage_path, cd.mime_type, cd.file_size, cd.description, 'TRANSFERRED_FROM_CANDIDATE', cd.uploaded_by
+  FROM public.candidate_documents cd
+  WHERE cd.candidate_id = p_candidate_id
+    AND NOT EXISTS (
+      SELECT 1 FROM public.worker_documents wd
+      WHERE wd.worker_id = v_worker_id AND wd.document_type_id = cd.document_type_id
+    );
+
+  -- Vincular el candidato al trabajador creado/reincorporado (sin eliminar su ficha histórica)
+  UPDATE public.candidates
+  SET worker_id = v_worker_id,
+      organization_entity_id = v_pos.organization_entity_id,
+      updated_at = now()
+  WHERE id = p_candidate_id;
+
+  RETURN jsonb_build_object(
+    'worker_id', v_worker_id,
+    'assignment_id', v_assignment_id,
+    'contract_id', v_contract_id,
+    'resolution_id', v_resolution_id,
+    'is_cuadro', v_is_cuadro,
+    'is_principal_specialist', v_is_principal,
+    'total_compensation_snapshot', CASE WHEN v_conditions IS NOT NULL THEN v_conditions->'total_compensation_snapshot' ELSE NULL END
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.hire_candidate(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.hire_candidate(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid) TO authenticated, service_role;
+
+-- --- link_worker_to_position (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.link_worker_to_position(p_worker_id uuid, p_position_id uuid, p_start_date date DEFAULT NULL::date, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+    v_worker public.workers%ROWTYPE;
+    v_position public.organization_positions%ROWTYPE;
+    v_occ integer;
+    v_assignment_id uuid;
+    v_start date;
+BEGIN
+    SELECT *
+    INTO v_worker
+    FROM public.workers
+    WHERE id = p_worker_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Trabajador no encontrado';
+    END IF;
+
+    IF NOT public.can_access_entity(v_worker.organization_entity_id, 'workers.manage') THEN
+        RAISE EXCEPTION 'No tiene permiso para gestionar trabajadores en esta entidad';
+    END IF;
+
+    IF v_worker.employment_status <> 'active' THEN
+        RAISE EXCEPTION 'Solo se pueden vincular trabajadores activos';
+    END IF;
+
+    -- No inventar historial: solo se admite una vinculación inicial.
+    IF EXISTS (
+        SELECT 1
+        FROM public.worker_position_assignments a
+        WHERE a.worker_id = p_worker_id
+          AND a.is_current = true AND a.start_date <= public.cuba_current_date() AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    ) THEN
+        RAISE EXCEPTION 'El trabajador ya tiene un puesto actual asignado';
+    END IF;
+
+    -- %ROWTYPE requiere cargar la fila completa con correspondencia exacta.
+    SELECT op.*
+    INTO v_position
+    FROM public.organization_positions op
+    WHERE op.id = p_position_id
+      AND op.organization_entity_id = v_worker.organization_entity_id
+      AND op.is_active = true;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Puesto no encontrado, inactivo o de otra entidad';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_occ
+    FROM public.worker_position_assignments a
+    JOIN public.workers w ON w.id = a.worker_id
+    WHERE a.position_id = v_position.id
+      AND a.is_current = true AND a.start_date <= public.cuba_current_date() AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+      AND w.employment_status = 'active';
+
+    IF v_occ >= v_position.authorized_quantity THEN
+        RAISE EXCEPTION 'El puesto no tiene plazas disponibles (capacidad: %, ocupadas: %)',
+            v_position.authorized_quantity, v_occ;
+    END IF;
+
+    -- La vinculación no modifica la fecha histórica de incorporación.
+    v_start := COALESCE(p_start_date, public.cuba_current_date());
+    IF v_start < v_worker.hire_date THEN
+        v_start := v_worker.hire_date;
+    END IF;
+
+    INSERT INTO public.worker_position_assignments (
+        worker_id,
+        position_id,
+        start_date,
+        end_date,
+        is_current,
+        position_work_content_id
+    )
+    VALUES (p_worker_id, v_position.id, v_start, NULL, true, p_position_work_content_id)
+    RETURNING id INTO v_assignment_id;
+
+    RETURN jsonb_build_object(
+        'assignment_id', v_assignment_id,
+        'position_id', v_position.id,
+        'position_name', v_position.name,
+        'start_date', v_start
+    );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.link_worker_to_position(uuid, uuid, date, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.link_worker_to_position(uuid, uuid, date, uuid) TO authenticated, service_role;
+
+-- --- reincorporate_worker (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.reincorporate_worker(p_worker_id uuid, p_new_position_id uuid, p_reincorporation_date date, p_contract_type_id uuid DEFAULT NULL::uuid, p_contract_start_date date DEFAULT NULL::date, p_contract_end_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text, p_representative_assignment_id uuid DEFAULT NULL::uuid, p_signature_date date DEFAULT NULL::date, p_signature_place text DEFAULT NULL::text, p_payment_method_id uuid DEFAULT NULL::uuid, p_compensation_components jsonb DEFAULT NULL::jsonb, p_payment_schedule_text text DEFAULT NULL::text, p_resolution_date date DEFAULT NULL::date, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_worker public.workers%ROWTYPE;
+  v_position public.organization_positions%ROWTYPE;
+  v_job public.organization_jobs%ROWTYPE;
+  v_oc public.occupational_categories%ROWTYPE;
+  v_is_principal boolean := false;
+  v_is_cuadro boolean := false;
+  v_resolution_id uuid := NULL;
+  v_res jsonb;
+  v_contract_type public.employment_contract_types%ROWTYPE;
+  v_occupied integer;
+  v_new_assignment_id uuid;
+  v_contract_id uuid;
+  v_contract_start date;
+  v_last_end date;
+  v_conditions jsonb;
+  v_readiness jsonb;
+  v_msg text;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+  IF p_reincorporation_date IS NULL THEN
+    RAISE EXCEPTION 'La fecha de reincorporación es obligatoria';
+  END IF;
+  IF p_new_position_id IS NULL THEN
+    RAISE EXCEPTION 'El puesto es obligatorio';
+  END IF;
+
+  SELECT * INTO v_worker FROM public.workers WHERE id = p_worker_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Trabajador no encontrado';
+  END IF;
+  IF NOT public.can_access_entity(v_worker.organization_entity_id, 'workers.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para gestionar trabajadores de esta entidad';
+  END IF;
+  IF v_worker.employment_status = 'active' THEN
+    RAISE EXCEPTION 'El trabajador ya está activo';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.worker_position_assignments
+    WHERE worker_id = p_worker_id
+      AND is_current = true
+      AND start_date <= public.cuba_current_date()
+      AND (end_date IS NULL OR end_date >= public.cuba_current_date())
+  ) THEN
+    RAISE EXCEPTION 'El trabajador ya tiene un puesto actual asignado';
+  END IF;
+
+  SELECT * INTO v_position FROM public.organization_positions WHERE id = p_new_position_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El puesto seleccionado no existe';
+  END IF;
+  IF v_position.organization_entity_id <> v_worker.organization_entity_id THEN
+    RAISE EXCEPTION 'El puesto seleccionado no pertenece a la entidad del trabajador';
+  END IF;
+  IF NOT v_position.is_active THEN
+    RAISE EXCEPTION 'El puesto seleccionado no está activo';
+  END IF;
+
+  SELECT * INTO v_job FROM public.organization_jobs WHERE id = v_position.job_id;
+  IF FOUND AND v_job.occupational_category_id IS NOT NULL THEN
+    SELECT * INTO v_oc FROM public.occupational_categories WHERE id = v_job.occupational_category_id;
+  END IF;
+  v_is_principal := COALESCE(v_job.is_principal_specialist, false);
+  v_is_cuadro := COALESCE(v_job.is_cuadro, false)
+    OR upper(btrim(COALESCE(v_oc.code, ''))) IN ('CUADRO', 'CUADRO_DIRECTIVO');
+
+  SELECT max(end_date) INTO v_last_end
+  FROM public.worker_position_assignments
+  WHERE worker_id = p_worker_id;
+  IF v_last_end IS NOT NULL AND p_reincorporation_date <= v_last_end THEN
+    RAISE EXCEPTION 'La fecha de reincorporación debe ser posterior al fin del período laboral anterior (%)',
+      to_char(v_last_end, 'DD/MM/YYYY');
+  END IF;
+
+  SELECT COUNT(*) INTO v_occupied
+  FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  WHERE a.position_id = p_new_position_id
+    AND a.is_current = true
+    AND a.start_date <= public.cuba_current_date()
+    AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    AND w.employment_status = 'active';
+  IF v_occupied >= v_position.authorized_quantity THEN
+    RAISE EXCEPTION 'El puesto seleccionado ya no tiene vacantes disponibles';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.workers w
+    WHERE w.company_client_id = v_worker.company_client_id
+      AND w.identification = v_worker.identification
+      AND w.employment_status = 'active'
+      AND w.id <> p_worker_id
+  ) THEN
+    RAISE EXCEPTION 'Ya existe otro trabajador activo con ese carné de identidad en este workspace';
+  END IF;
+
+  IF v_is_principal THEN
+    v_readiness := public.validate_resolution_readiness(
+      NULL, p_worker_id, p_new_position_id,
+      coalesce(p_resolution_date, p_reincorporation_date),
+      p_representative_assignment_id
+    );
+    IF NOT (v_readiness->>'ready')::boolean THEN
+      v_msg := public.format_contract_readiness_message(v_readiness->'missing', 'No se puede completar la Resolución.');
+      RAISE EXCEPTION '%', COALESCE(v_msg, 'No se puede completar la Resolución: faltan datos obligatorios.');
+    END IF;
+
+    UPDATE public.workers
+    SET employment_status = 'active', updated_at = now()
+    WHERE id = p_worker_id;
+
+    UPDATE public.employment_contracts
+    SET is_current = false, updated_at = now()
+    WHERE worker_id = p_worker_id AND is_current = true;
+
+    INSERT INTO public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current, position_work_content_id)
+    VALUES (p_worker_id, p_new_position_id, p_reincorporation_date, NULL, true, p_position_work_content_id)
+    RETURNING id INTO v_new_assignment_id;
+
+    INSERT INTO public.worker_employment_movements (
+      worker_id, movement_type, previous_assignment_id, new_assignment_id,
+      effective_date, reason, notes, created_by
+    ) VALUES (
+      p_worker_id, 'REINCORPORACION', NULL, v_new_assignment_id,
+      p_reincorporation_date, v_job.name, nullif(btrim(coalesce(p_notes, '')), ''), auth.uid()
+    );
+
+    v_res := public.create_worker_resolution(
+      p_worker_id, v_new_assignment_id, p_new_position_id,
+      coalesce(p_resolution_date, p_reincorporation_date),
+      p_representative_assignment_id, NULL, 'MOVEMENT'
+    );
+    v_resolution_id := (v_res->>'resolution_id')::uuid;
+
+    RETURN jsonb_build_object(
+      'worker_id', p_worker_id,
+      'assignment_id', v_new_assignment_id,
+      'contract_id', NULL,
+      'effective_date', p_reincorporation_date,
+      'is_principal_specialist', true,
+      'is_cuadro', false,
+      'resolution_id', v_resolution_id
+    );
+  END IF;
+
+  IF v_is_cuadro THEN
+    UPDATE public.workers
+    SET employment_status = 'active', updated_at = now()
+    WHERE id = p_worker_id;
+
+    UPDATE public.employment_contracts
+    SET is_current = false, updated_at = now()
+    WHERE worker_id = p_worker_id AND is_current = true;
+
+    INSERT INTO public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current, position_work_content_id)
+    VALUES (p_worker_id, p_new_position_id, p_reincorporation_date, NULL, true, p_position_work_content_id)
+    RETURNING id INTO v_new_assignment_id;
+
+    INSERT INTO public.worker_employment_movements (
+      worker_id, movement_type, previous_assignment_id, new_assignment_id,
+      effective_date, reason, notes, created_by
+    ) VALUES (
+      p_worker_id, 'REINCORPORACION', NULL, v_new_assignment_id,
+      p_reincorporation_date, COALESCE(v_job.name, v_position.name, 'Reincorporación de Cuadro'),
+      nullif(btrim(coalesce(p_notes, '')), ''), auth.uid()
+    );
+
+    PERFORM public.create_payroll_movement(
+      p_worker_id,
+      'ALTA',
+      p_reincorporation_date,
+      p_new_position_id,
+      NULL,
+      v_new_assignment_id,
+      v_new_assignment_id,
+      NULL,
+      NULL,
+      NULL,
+      NULL,
+      'Movimiento de nómina de alta por reincorporación'
+    );
+
+    RETURN jsonb_build_object(
+      'worker_id', p_worker_id,
+      'assignment_id', v_new_assignment_id,
+      'contract_id', NULL,
+      'effective_date', p_reincorporation_date,
+      'is_principal_specialist', false,
+      'is_cuadro', true,
+      'resolution_id', NULL
+    );
+  END IF;
+
+  IF p_contract_type_id IS NULL THEN
+    RAISE EXCEPTION 'El tipo de contrato es obligatorio';
+  END IF;
+  SELECT * INTO v_contract_type FROM public.employment_contract_types
+  WHERE id = p_contract_type_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El tipo de contrato seleccionado no es válido';
+  END IF;
+
+  v_contract_start := coalesce(p_contract_start_date, p_reincorporation_date);
+  IF v_contract_start IS NULL THEN
+    RAISE EXCEPTION 'La fecha de inicio del contrato es obligatoria';
+  END IF;
+  IF v_contract_type.code = 'DETERMINADO' AND p_contract_end_date IS NULL THEN
+    RAISE EXCEPTION 'El contrato por tiempo determinado requiere una fecha de fin';
+  END IF;
+  IF p_contract_end_date IS NOT NULL AND p_contract_end_date <= v_contract_start THEN
+    RAISE EXCEPTION 'La fecha de fin del contrato debe ser posterior a su inicio';
+  END IF;
+
+  v_readiness := public.validate_hiring_readiness(
+    NULL, p_worker_id, p_new_position_id, p_signature_date, p_contract_type_id,
+    p_signature_place, p_payment_method_id, p_representative_assignment_id,
+    v_contract_start, p_contract_end_date
+  );
+  IF NOT (v_readiness->>'ready')::boolean THEN
+    v_msg := public.format_contract_readiness_message(v_readiness->'missing');
+    RAISE EXCEPTION '%', COALESCE(v_msg, 'No se puede reincorporar: faltan datos obligatorios.');
+  END IF;
+
+  UPDATE public.workers
+  SET employment_status = 'active', updated_at = now()
+  WHERE id = p_worker_id;
+
+  UPDATE public.employment_contracts
+  SET is_current = false, updated_at = now()
+  WHERE worker_id = p_worker_id AND is_current = true;
+
+  INSERT INTO public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current, position_work_content_id)
+  VALUES (p_worker_id, p_new_position_id, p_reincorporation_date, NULL, true, p_position_work_content_id)
+  RETURNING id INTO v_new_assignment_id;
+
+  INSERT INTO public.employment_contracts (
+    company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
+    start_date, end_date, is_current
+  ) VALUES (
+    v_worker.company_client_id, v_worker.organization_entity_id, p_worker_id, v_new_assignment_id,
+    p_contract_type_id, v_contract_start, p_contract_end_date, true
+  ) RETURNING id INTO v_contract_id;
+
+  PERFORM public.capture_contract_salary_snapshot(v_contract_id, 'REINCORPORATION', v_contract_start, p_notes);
+  PERFORM public.capture_contract_party_snapshot(
+    v_contract_id, p_representative_assignment_id, coalesce(p_signature_date, v_contract_start)
+  );
+  v_conditions := public.apply_contract_conditions(
+    v_contract_id, p_signature_date, p_signature_place, p_payment_method_id,
+    p_compensation_components, p_representative_assignment_id,
+    nullif(btrim(coalesce(p_payment_schedule_text, '')), '')
+  );
+
+  INSERT INTO public.worker_employment_movements (
+    worker_id, movement_type, previous_assignment_id, new_assignment_id,
+    effective_date, reason, notes, created_by
+  ) VALUES (
+    p_worker_id, 'REINCORPORACION', NULL, v_new_assignment_id,
+    p_reincorporation_date, v_contract_type.name,
+    nullif(btrim(coalesce(p_notes, '')), ''), auth.uid()
+  );
+
+  RETURN jsonb_build_object(
+    'worker_id', p_worker_id,
+    'assignment_id', v_new_assignment_id,
+    'contract_id', v_contract_id,
+    'effective_date', p_reincorporation_date,
+    'is_principal_specialist', false,
+    'is_cuadro', false,
+    'total_compensation_snapshot', v_conditions->'total_compensation_snapshot'
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.reincorporate_worker(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.reincorporate_worker(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, date, uuid) TO authenticated, service_role;
+
+-- --- create_worker_pluriemploy (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.create_worker_pluriemploy(p_worker_id uuid, p_position_id uuid, p_hire_date date, p_contract_type_id uuid, p_contract_start_date date DEFAULT NULL::date, p_contract_end_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text, p_representative_assignment_id uuid DEFAULT NULL::uuid, p_signature_date date DEFAULT NULL::date, p_signature_place text DEFAULT NULL::text, p_payment_method_id uuid DEFAULT NULL::uuid, p_compensation_components jsonb DEFAULT NULL::jsonb, p_payment_schedule_text text DEFAULT NULL::text, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+declare
+  v_worker public.workers%rowtype;
+  v_position public.organization_positions%rowtype;
+  v_job public.organization_jobs%rowtype;
+  v_contract_type public.employment_contract_types%rowtype;
+  v_active_contracts integer;
+  v_occupied integer;
+  v_contract_start date;
+  v_new_assignment_id uuid;
+  v_contract_id uuid;
+  v_conditions jsonb;
+  v_movement_id uuid;
+  v_readiness jsonb;
+  v_msg text;
+begin
+  if auth.uid() is null then
+    raise exception 'No autenticado';
+  end if;
+
+  if p_position_id is null then
+    raise exception 'El segundo puesto es obligatorio';
+  end if;
+
+  if p_hire_date is null then
+    raise exception 'La fecha de incorporación al segundo puesto es obligatoria';
+  end if;
+
+  select * into v_worker from public.workers where id = p_worker_id for update;
+  if not found then
+    raise exception 'Trabajador no encontrado';
+  end if;
+
+  if not public.can_access_entity(v_worker.organization_entity_id, 'workers.manage') then
+    raise exception 'No tiene permiso para gestionar trabajadores de esta entidad';
+  end if;
+
+  if v_worker.employment_status <> 'active' then
+    raise exception 'El trabajador no está activo';
+  end if;
+
+  select count(*) into v_active_contracts
+  from public.employment_contracts
+  where worker_id = p_worker_id and is_current = true;
+
+  if v_active_contracts = 0 then
+    raise exception 'El trabajador no tiene un contrato activo: use la contratación normal';
+  end if;
+
+  if v_active_contracts >= 2 then
+    raise exception 'El trabajador ya tiene 2 contratos activos: no se puede crear un tercero';
+  end if;
+
+  select * into v_position from public.organization_positions where id = p_position_id for update;
+  if not found then
+    raise exception 'El puesto seleccionado no existe';
+  end if;
+
+  if v_position.organization_entity_id <> v_worker.organization_entity_id then
+    raise exception 'El puesto seleccionado no pertenece a la entidad del trabajador';
+  end if;
+
+  if not v_position.is_active then
+    raise exception 'El puesto seleccionado no está activo';
+  end if;
+
+  if exists (
+    select 1 from public.worker_position_assignments a
+    where a.worker_id = p_worker_id
+      and a.position_id = p_position_id
+      AND a.is_current = true AND a.start_date <= public.cuba_current_date() AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+  ) then
+    raise exception 'El trabajador ya ocupa el puesto seleccionado';
+  end if;
+
+  select * into v_job from public.organization_jobs where id = v_position.job_id;
+
+  if coalesce(v_job.is_principal_specialist, false) then
+    raise exception 'El segundo puesto pertenece a un Cargo Especialista Principal (Resolución); Pluriempleo sólo admite puestos con contrato laboral';
+  end if;
+
+  select count(*) into v_occupied
+  from public.worker_position_assignments a
+  join public.workers w on w.id = a.worker_id
+  where a.position_id = p_position_id
+    AND a.is_current = true AND a.start_date <= public.cuba_current_date() AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    and w.employment_status = 'active';
+
+  if v_occupied >= v_position.authorized_quantity then
+    raise exception 'El puesto seleccionado ya no tiene vacantes disponibles';
+  end if;
+
+  if p_contract_type_id is null then
+    raise exception 'El tipo de contrato es obligatorio';
+  end if;
+
+  select * into v_contract_type from public.employment_contract_types
+  where id = p_contract_type_id and is_active = true;
+  if not found then
+    raise exception 'El tipo de contrato seleccionado no es válido';
+  end if;
+
+  v_contract_start := coalesce(p_contract_start_date, p_hire_date);
+
+  if v_contract_type.code = 'DETERMINADO' and p_contract_end_date is null then
+    raise exception 'El contrato por tiempo determinado requiere una fecha de fin';
+  end if;
+
+  if p_contract_end_date is not null and p_contract_end_date <= v_contract_start then
+    raise exception 'La fecha de fin del contrato debe ser posterior a su inicio';
+  end if;
+
+  v_readiness := public.validate_hiring_readiness(
+    null, p_worker_id, p_position_id, p_signature_date, p_contract_type_id,
+    p_signature_place, p_payment_method_id, p_representative_assignment_id,
+    v_contract_start, p_contract_end_date
+  );
+  if not (v_readiness->>'ready')::boolean then
+    v_msg := public.format_contract_readiness_message(v_readiness->'missing');
+    raise exception '%', coalesce(
+      v_msg, 'No se puede realizar la contratación por Pluriempleo: faltan datos obligatorios.'
+    );
+  end if;
+
+  insert into public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current, position_work_content_id)
+  values (p_worker_id, p_position_id, p_hire_date, null, true, p_position_work_content_id)
+  returning id into v_new_assignment_id;
+
+  insert into public.employment_contracts (
+    company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
+    start_date, end_date, is_current
+  ) values (
+    v_worker.company_client_id, v_worker.organization_entity_id, p_worker_id, v_new_assignment_id,
+    p_contract_type_id, v_contract_start, p_contract_end_date, true
+  ) returning id into v_contract_id;
+
+  perform public.capture_contract_salary_snapshot(
+    v_contract_id, 'INITIAL_CONTRACT', v_contract_start, null
+  );
+  perform public.capture_contract_party_snapshot(
+    v_contract_id, p_representative_assignment_id, coalesce(p_signature_date, v_contract_start)
+  );
+
+  v_conditions := public.apply_contract_conditions(
+    v_contract_id, p_signature_date, p_signature_place, p_payment_method_id,
+    p_compensation_components, p_representative_assignment_id,
+    nullif(btrim(coalesce(p_payment_schedule_text, '')), '')
+  );
+
+  insert into public.worker_employment_movements (
+    worker_id, movement_type, previous_assignment_id, new_assignment_id,
+    previous_contract_id, new_contract_id, effective_date, reason, notes, created_by
+  ) values (
+    p_worker_id, 'PLURIEMPLEO', null, v_new_assignment_id,
+    null, v_contract_id, p_hire_date,
+    coalesce(nullif(btrim(coalesce(v_job.name, '')), ''), 'Pluriempleo'),
+    nullif(btrim(coalesce(p_notes, '')), ''), auth.uid()
+  );
+
+  v_movement_id := public.create_payroll_movement(
+    p_worker_id    => p_worker_id,
+    p_event_type   => 'ALTA',
+    p_effective_date => p_hire_date,
+    p_old_position_id => p_position_id,
+    p_new_position_id => null,
+    p_assignment_id  => v_new_assignment_id,
+    p_event_id       => v_new_assignment_id
+  );
+
+  return jsonb_build_object(
+    'worker_id', p_worker_id,
+    'assignment_id', v_new_assignment_id,
+    'contract_id', v_contract_id,
+    'movement_id', v_movement_id,
+    'effective_date', p_hire_date,
+    'total_compensation_snapshot', v_conditions->'total_compensation_snapshot'
+  );
+end $function$;
+
+REVOKE ALL ON FUNCTION public.create_worker_pluriemploy(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_worker_pluriemploy(uuid, uuid, date, uuid, date, date, text, uuid, date, text, uuid, jsonb, text, uuid) TO authenticated, service_role;
+
+-- --- create_worker_with_position (desde 20261204000003_position_work_contents_catalog.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.create_worker_with_position(p_entity_id uuid, p_worker jsonb, p_position_id uuid, p_hire_date date DEFAULT cuba_current_date(), p_contract_type_id uuid DEFAULT NULL::uuid, p_contract_start_date date DEFAULT NULL::date, p_contract_end_date date DEFAULT NULL::date, p_representative_assignment_id uuid DEFAULT NULL::uuid, p_driving_license_category_ids text[] DEFAULT NULL::text[], p_signature_date date DEFAULT NULL::date, p_signature_place text DEFAULT NULL::text, p_payment_method_id uuid DEFAULT NULL::uuid, p_compensation_components jsonb DEFAULT NULL::jsonb, p_payment_schedule_text text DEFAULT NULL::text, p_position_work_content_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+  v_tenant_id uuid;
+  v_position public.organization_positions%ROWTYPE;
+  v_job public.organization_jobs%ROWTYPE;
+  v_oc public.occupational_categories%ROWTYPE;
+  v_is_cuadro boolean := false;
+  v_worker_id uuid;
+  v_assignment_id uuid;
+  v_contract_id uuid;
+  v_contract_type public.employment_contract_types%ROWTYPE;
+  v_code text;
+  v_i int;
+  v_occupied int;
+  v_hire_date date := COALESCE(p_hire_date, public.cuba_current_date());
+  v_contract_start date;
+  v_licenses integer := 0;
+  v_conditions jsonb;
+  v_poscard jsonb;
+  v_person_missing jsonb := '[]'::jsonb;
+  v_all_missing jsonb;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+  IF NOT public.can_access_entity(p_entity_id, 'workers.manage') THEN
+    RAISE EXCEPTION 'No tiene permiso para gestionar trabajadores de esta entidad';
+  END IF;
+
+  SELECT company_client_id INTO v_tenant_id FROM public.organization_entities
+  WHERE id = p_entity_id AND is_active = true;
+  IF v_tenant_id IS NULL THEN
+    RAISE EXCEPTION 'La entidad no existe o no está activa';
+  END IF;
+
+  IF coalesce(btrim(p_worker->>'first_name'), '') = ''
+     OR coalesce(btrim(p_worker->>'first_surname'), '') = ''
+     OR coalesce(btrim(p_worker->>'identification'), '') = '' THEN
+    RAISE EXCEPTION 'Nombre, primer apellido y carné de identidad son obligatorios';
+  END IF;
+  IF nullif(btrim(coalesce(p_worker->>'birth_date', '')), '') IS NULL THEN
+    v_person_missing := v_person_missing || jsonb_build_object('code','worker.birth_date','label','Fecha de nacimiento','source','worker','sourceId',NULL,'section','Trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(p_worker->>'profession_or_trade', '')), '') IS NULL THEN
+    v_person_missing := v_person_missing || jsonb_build_object('code','worker.profession','label','Profesión u oficio','source','worker','sourceId',NULL,'section','Trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(p_worker->>'address', '')), '') IS NULL THEN
+    v_person_missing := v_person_missing || jsonb_build_object('code','worker.address','label','Dirección particular','source','worker','sourceId',NULL,'section','Trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(p_worker->>'province', '')), '') IS NULL THEN
+    v_person_missing := v_person_missing || jsonb_build_object('code','worker.province','label','Provincia','source','worker','sourceId',NULL,'section','Trabajador');
+  END IF;
+  IF nullif(btrim(coalesce(p_worker->>'municipality', '')), '') IS NULL THEN
+    v_person_missing := v_person_missing || jsonb_build_object('code','worker.municipality','label','Municipio','source','worker','sourceId',NULL,'section','Trabajador');
+  END IF;
+  IF v_hire_date IS NULL THEN
+    RAISE EXCEPTION 'La fecha de incorporación es obligatoria';
+  END IF;
+
+  SELECT * INTO v_position FROM public.organization_positions
+  WHERE id = p_position_id AND organization_entity_id = p_entity_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El puesto seleccionado no es válido o no está activo en esta entidad';
+  END IF;
+
+  SELECT * INTO v_job FROM public.organization_jobs WHERE id = v_position.job_id;
+  IF FOUND AND v_job.occupational_category_id IS NOT NULL THEN
+    SELECT * INTO v_oc FROM public.occupational_categories WHERE id = v_job.occupational_category_id;
+  END IF;
+  v_is_cuadro := COALESCE(v_job.is_cuadro, false)
+    OR upper(btrim(COALESCE(v_oc.code, ''))) IN ('CUADRO', 'CUADRO_DIRECTIVO');
+
+  IF v_is_cuadro THEN
+    v_all_missing := v_person_missing;
+  ELSE
+    v_poscard := public.validate_position_contract_readiness(p_position_id);
+    v_all_missing := COALESCE(v_poscard->'missing', '[]'::jsonb) || v_person_missing;
+  END IF;
+
+  IF jsonb_array_length(v_all_missing) > 0 THEN
+    RAISE EXCEPTION '%', public.format_contract_readiness_message(
+      v_all_missing,
+      CASE WHEN v_is_cuadro
+        THEN 'No se puede crear el trabajador: faltan datos obligatorios.'
+        ELSE 'No se puede crear el trabajador: faltan datos contractuales obligatorios.'
+      END
+    );
+  END IF;
+
+  SELECT COUNT(*) INTO v_occupied FROM public.worker_position_assignments a
+  JOIN public.workers w ON w.id = a.worker_id
+  WHERE a.position_id = p_position_id
+    AND a.is_current = true
+    AND a.start_date <= public.cuba_current_date()
+    AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+    AND w.employment_status = 'active'
+    AND w.company_client_id = v_tenant_id;
+  IF v_occupied >= v_position.authorized_quantity THEN
+    RAISE EXCEPTION 'No quedan vacantes disponibles para este puesto (capacidad alcanzada: %)', v_position.authorized_quantity;
+  END IF;
+
+  IF NOT v_is_cuadro AND p_contract_type_id IS NOT NULL THEN
+    SELECT * INTO v_contract_type FROM public.employment_contract_types
+    WHERE id = p_contract_type_id AND is_active = true;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'El tipo de contrato seleccionado no es válido';
+    END IF;
+    v_contract_start := coalesce(p_contract_start_date, v_hire_date, public.cuba_current_date());
+    IF v_contract_start IS NULL THEN
+      RAISE EXCEPTION 'La fecha de inicio del contrato es obligatoria';
+    END IF;
+    IF v_contract_type.code = 'DETERMINADO' AND p_contract_end_date IS NULL THEN
+      RAISE EXCEPTION 'El contrato por tiempo determinado requiere una fecha de fin';
+    END IF;
+    IF p_contract_end_date IS NOT NULL AND p_contract_end_date <= v_contract_start THEN
+      RAISE EXCEPTION 'La fecha de fin del contrato debe ser posterior a su inicio';
+    END IF;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.workers w
+    WHERE w.company_client_id = v_tenant_id
+      AND w.identification = btrim(p_worker->>'identification')
+      AND w.employment_status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'Ya existe un trabajador activo con ese carné de identidad en este workspace';
+  END IF;
+
+  v_worker_id := NULL;
+  FOR v_i IN 1..5 LOOP
+    v_code := 'TRB-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+    BEGIN
+      INSERT INTO public.workers (
+        company_client_id, organization_entity_id, code,
+        first_name, first_surname, second_surname, identification, birth_date,
+        gender_id, marital_status_id, education_level_id, specialty, skin_color_id,
+        has_masters_degree, has_doctorate_degree,
+        profession_or_trade,
+        address, province, municipality, phone, email,
+        hire_date, employment_status
+      ) VALUES (
+        v_tenant_id, p_entity_id, v_code,
+        btrim(p_worker->>'first_name'), btrim(p_worker->>'first_surname'),
+        nullif(btrim(p_worker->>'second_surname'), ''),
+        btrim(p_worker->>'identification'),
+        nullif(p_worker->>'birth_date', '')::date,
+        nullif(p_worker->>'gender_id', ''),
+        nullif(p_worker->>'marital_status_id', ''),
+        nullif(p_worker->>'education_level_id', ''),
+        nullif(btrim(p_worker->>'specialty'), ''),
+        nullif(p_worker->>'skin_color_id', ''),
+        coalesce((p_worker->>'has_masters_degree')::boolean, false),
+        coalesce((p_worker->>'has_doctorate_degree')::boolean, false),
+        nullif(btrim(p_worker->>'profession_or_trade'), ''),
+        nullif(btrim(p_worker->>'address'), ''),
+        nullif(btrim(p_worker->>'province'), ''),
+        nullif(btrim(p_worker->>'municipality'), ''),
+        nullif(btrim(p_worker->>'phone'), ''),
+        nullif(btrim(p_worker->>'email'), ''),
+        v_hire_date, 'active'
+      ) RETURNING id INTO v_worker_id;
+      EXIT;
+    EXCEPTION WHEN unique_violation THEN
+      IF SQLERRM LIKE '%workers_tenant_ci_active_unique%' THEN
+        RAISE EXCEPTION 'Ya existe un trabajador activo con ese carné de identidad en este workspace';
+      ELSIF SQLERRM LIKE '%workers_tenant_code_unique%' THEN
+        v_worker_id := NULL;
+      ELSE
+        RAISE;
+      END IF;
+    END;
+  END LOOP;
+
+  IF v_worker_id IS NULL THEN
+    RAISE EXCEPTION 'No se pudo generar un código único de trabajador. Inténtalo de nuevo.';
+  END IF;
+
+  IF p_driving_license_category_ids IS NOT NULL THEN
+    INSERT INTO public.worker_driving_license_categories (worker_id, driving_license_category_id)
+    SELECT v_worker_id, c.id
+    FROM (
+      SELECT DISTINCT category_id
+      FROM unnest(p_driving_license_category_ids) AS category_id
+      WHERE category_id IS NOT NULL AND btrim(category_id) <> ''
+    ) sel
+    JOIN public.driving_license_categories c ON c.id = sel.category_id
+    ON CONFLICT (worker_id, driving_license_category_id) DO NOTHING;
+    GET DIAGNOSTICS v_licenses = ROW_COUNT;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current, position_work_content_id)
+    VALUES (v_worker_id, p_position_id, v_hire_date, NULL, true, p_position_work_content_id)
+    RETURNING id INTO v_assignment_id;
+  EXCEPTION WHEN unique_violation THEN
+    IF SQLERRM LIKE '%wpa_current_per_worker_unique%' THEN
+      RAISE EXCEPTION 'El trabajador ya tiene un puesto actual asignado';
+    ELSE
+      RAISE;
+    END IF;
+  END;
+
+  IF NOT v_is_cuadro AND p_contract_type_id IS NOT NULL THEN
+    INSERT INTO public.employment_contracts (
+      company_client_id, organization_entity_id, worker_id, assignment_id, contract_type_id,
+      start_date, end_date, is_current
+    ) VALUES (
+      v_tenant_id, p_entity_id, v_worker_id, v_assignment_id, p_contract_type_id,
+      v_contract_start, p_contract_end_date, true
+    ) RETURNING id INTO v_contract_id;
+  END IF;
+
+  IF v_contract_id IS NOT NULL THEN
+    PERFORM public.capture_contract_salary_snapshot(v_contract_id, 'INITIAL_CONTRACT', v_contract_start, NULL);
+    PERFORM public.capture_contract_party_snapshot(
+      v_contract_id, p_representative_assignment_id, coalesce(p_signature_date, v_contract_start, public.cuba_current_date())
+    );
+    v_conditions := public.apply_contract_conditions(
+      v_contract_id, p_signature_date, p_signature_place, p_payment_method_id,
+      p_compensation_components, p_representative_assignment_id,
+      nullif(btrim(coalesce(p_payment_schedule_text, '')), '')
+    );
+  END IF;
+
+  INSERT INTO public.worker_employment_movements (
+    worker_id,
+    movement_type,
+    previous_assignment_id,
+    new_assignment_id,
+    previous_contract_id,
+    new_contract_id,
+    effective_date,
+    reason,
+    notes,
+    created_by
+  ) VALUES (
+    v_worker_id,
+    'ALTA',
+    NULL,
+    v_assignment_id,
+    NULL,
+    v_contract_id,
+    v_hire_date,
+    COALESCE(v_contract_type.name, v_job.name, v_position.name, 'Incorporación inicial'),
+    NULL,
+    auth.uid()
+  );
+
+  IF v_is_cuadro THEN
+    PERFORM public.create_payroll_movement(
+      v_worker_id,
+      'ALTA',
+      v_hire_date,
+      p_position_id,
+      NULL,
+      v_assignment_id,
+      v_assignment_id,
+      NULL,
+      NULL,
+      NULL,
+      NULL,
+      'Movimiento de nómina de alta en plantilla'
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'worker_id', v_worker_id,
+    'code', v_code,
+    'assignment_id', v_assignment_id,
+    'contract_id', v_contract_id,
+    'is_cuadro', v_is_cuadro,
+    'driving_licenses', v_licenses,
+    'total_compensation_snapshot', CASE WHEN v_conditions IS NOT NULL THEN v_conditions->'total_compensation_snapshot' ELSE NULL END
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.create_worker_with_position(uuid, jsonb, uuid, date, uuid, date, date, uuid, text[], date, text, uuid, jsonb, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_worker_with_position(uuid, jsonb, uuid, date, uuid, date, date, uuid, text[], date, text, uuid, jsonb, text, uuid) TO authenticated, service_role;
+
+-- --- migration_create_worker (desde 20261116000004_qa_round4f.sql en 93eedb8) ---
+CREATE OR REPLACE FUNCTION public.migration_create_worker(p_entity_id uuid, p_row jsonb, p_batch_id text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth'
+AS $function$
+DECLARE
+    v_tenant_id uuid;
+    v_entity_name text;
+    v_worker_id uuid;
+    v_code text;
+    v_assignment_id uuid;
+    v_contract_id uuid;
+    v_position public.organization_positions%rowtype;
+    v_occ integer;
+    v_ident text;
+    v_start date;
+    v_balance numeric;
+    v_cutoff date;
+    v_contract jsonb;
+    v_rep public.organization_representative_assignments%rowtype;
+    v_scale_id uuid;
+    v_group_id uuid;
+    v_group_seq integer;
+    v_attempt integer;
+    v_contract_type_code text;
+    v_contract_start date;
+    v_contract_end date;
+BEGIN
+    v_position := NULL;
+    v_rep := NULL;
+
+    IF NOT public.can_access_entity(p_entity_id, 'workers.manage') THEN
+        RAISE EXCEPTION 'No tiene permiso para gestionar trabajadores en esta entidad';
+    END IF;
+
+    SELECT company_client_id, name INTO v_tenant_id, v_entity_name
+    FROM public.organization_entities
+    WHERE id = p_entity_id AND is_active = true;
+    IF v_tenant_id IS NULL THEN
+        RAISE EXCEPTION 'La entidad no existe o no está activa';
+    END IF;
+
+    v_ident := NULLIF(btrim(COALESCE(p_row ->> 'identification', '')), '');
+    IF v_ident IS NULL THEN
+        RAISE EXCEPTION 'El carné de identidad es obligatorio';
+    END IF;
+    IF NULLIF(btrim(COALESCE(p_row ->> 'first_name', '')), '') IS NULL THEN
+        RAISE EXCEPTION 'El nombre es obligatorio';
+    END IF;
+    IF NULLIF(btrim(COALESCE(p_row ->> 'first_surname', '')), '') IS NULL THEN
+        RAISE EXCEPTION 'El primer apellido es obligatorio';
+    END IF;
+
+    v_start := NULLIF(btrim(COALESCE(p_row ->> 'employment_start_date', '')), '')::date;
+    IF v_start IS NULL THEN
+        RAISE EXCEPTION 'La fecha de incorporación es obligatoria';
+    END IF;
+    IF v_start > public.cuba_current_date() THEN
+        RAISE EXCEPTION 'La fecha de incorporación no puede ser futura';
+    END IF;
+
+    IF NULLIF(btrim(COALESCE(p_row ->> 'position_id', '')), '') IS NOT NULL THEN
+        SELECT op.id, op.authorized_quantity, op.job_id
+        INTO v_position
+        FROM public.organization_positions op
+        WHERE op.id = (p_row ->> 'position_id')::uuid
+          AND op.organization_entity_id = p_entity_id
+          AND op.is_active = true;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Puesto no encontrado o inactivo en esta entidad';
+        END IF;
+
+        SELECT COUNT(*) INTO v_occ
+        FROM public.worker_position_assignments a
+        JOIN public.workers w ON w.id = a.worker_id
+        WHERE a.position_id = v_position.id
+          AND a.is_current = true AND a.start_date <= public.cuba_current_date() AND (a.end_date IS NULL OR a.end_date >= public.cuba_current_date())
+          AND w.employment_status = 'active';
+
+        IF v_occ >= v_position.authorized_quantity THEN
+            RAISE EXCEPTION 'El puesto no tiene plazas disponibles (capacidad: %, ocupadas: %)',
+                v_position.authorized_quantity, v_occ;
+        END IF;
+    END IF;
+
+    FOR v_attempt IN 1..5 LOOP
+        v_code := 'TRB-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+        BEGIN
+            INSERT INTO public.workers (
+                company_client_id, organization_entity_id, code,
+                first_name, first_surname, second_surname, identification, birth_date,
+                gender_id, marital_status_id, education_level_id, specialty, skin_color_id,
+                profession_or_trade, address, province, municipality, phone, email,
+                hire_date, employment_start_date, employment_status,
+                origin, migrated_at, migration_batch_id
+            ) VALUES (
+                v_tenant_id, p_entity_id, v_code,
+                btrim(p_row ->> 'first_name'),
+                btrim(p_row ->> 'first_surname'),
+                NULLIF(btrim(COALESCE(p_row ->> 'second_surname', '')), ''),
+                v_ident,
+                NULLIF(btrim(COALESCE(p_row ->> 'birth_date', '')), '')::date,
+                NULLIF(btrim(COALESCE(p_row ->> 'gender_id', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'marital_status_id', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'education_level_id', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'specialty', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'skin_color_id', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'profession_or_trade', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'address', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'province', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'municipality', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'phone', '')), ''),
+                NULLIF(btrim(COALESCE(p_row ->> 'email', '')), ''),
+                v_start, v_start, 'active',
+                'MIGRATION', now(), p_batch_id
+            ) RETURNING id INTO v_worker_id;
+            EXIT;
+        EXCEPTION WHEN unique_violation THEN
+            IF SQLERRM LIKE '%workers_tenant_code_unique%' THEN
+                v_worker_id := NULL;
+            ELSE
+                RAISE;
+            END IF;
+        END;
+    END LOOP;
+    IF v_worker_id IS NULL THEN
+        RAISE EXCEPTION 'No se pudo generar un código único de trabajador. Inténtalo de nuevo.';
+    END IF;
+
+    IF jsonb_typeof(p_row -> 'driving_license_category_ids') = 'array' THEN
+        INSERT INTO public.worker_driving_license_categories (worker_id, driving_license_category_id)
+        SELECT DISTINCT v_worker_id, d.id
+        FROM jsonb_array_elements_text(p_row -> 'driving_license_category_ids') AS c
+        JOIN public.driving_license_categories d ON d.id = btrim(c)
+        WHERE NULLIF(btrim(c), '') IS NOT NULL
+        ON CONFLICT DO NOTHING;
+    END IF;
+
+    IF v_position.id IS NOT NULL THEN
+        INSERT INTO public.worker_position_assignments (worker_id, position_id, start_date, end_date, is_current)
+        VALUES (
+            v_worker_id,
+            v_position.id,
+            COALESCE(NULLIF(btrim(COALESCE(p_row ->> 'assignment_start_date', '')), '')::date, v_start),
+            NULL,
+            true
+        )
+        RETURNING id INTO v_assignment_id;
+    END IF;
+
+    v_contract := p_row -> 'contract';
+    IF v_assignment_id IS NOT NULL
+       AND v_contract IS NOT NULL
+       AND jsonb_typeof(v_contract) = 'object'
+       AND NULLIF(btrim(COALESCE(v_contract ->> 'contract_type_id', '')), '') IS NOT NULL THEN
+
+        v_contract_start := NULLIF(btrim(COALESCE(v_contract ->> 'start_date', '')), '')::date;
+        v_contract_end := NULLIF(btrim(COALESCE(v_contract ->> 'end_date', '')), '')::date;
+        IF v_contract_start IS NULL THEN
+            RAISE EXCEPTION 'El contrato migrado requiere fecha de inicio';
+        END IF;
+
+        SELECT code INTO v_contract_type_code
+        FROM public.employment_contract_types
+        WHERE id = (v_contract ->> 'contract_type_id')::uuid AND is_active = true;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Tipo de contrato no encontrado o inactivo';
+        END IF;
+        IF v_contract_type_code = 'DETERMINADO' AND v_contract_end IS NULL THEN
+            RAISE EXCEPTION 'El contrato por tiempo determinado requiere una fecha de fin';
+        END IF;
+        IF v_contract_end IS NOT NULL AND v_contract_end <= v_contract_start THEN
+            RAISE EXCEPTION 'La fecha de fin del contrato debe ser posterior a su inicio';
+        END IF;
+
+        SELECT j.salary_group_id, sg.sequence_number
+        INTO v_group_id, v_group_seq
+        FROM public.organization_positions op
+        JOIN public.organization_jobs j ON j.id = op.job_id
+        LEFT JOIN public.salary_groups sg ON sg.id = j.salary_group_id
+        WHERE op.id = v_position.id;
+
+        v_scale_id := public.resolve_salary_scale_for_entity(p_entity_id);
+
+        IF NULLIF(btrim(COALESCE(v_contract ->> 'representative_assignment_id', '')), '') IS NOT NULL THEN
+            SELECT ora.person_name, rp.title
+            INTO v_rep
+            FROM public.organization_representative_assignments ora
+            JOIN public.organization_representative_positions rp
+              ON rp.id = ora.representative_position_id
+            WHERE ora.id = (v_contract ->> 'representative_assignment_id')::uuid
+              AND ora.organization_entity_id = p_entity_id;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Representante no válido para esta entidad';
+            END IF;
+        END IF;
+
+        INSERT INTO public.employment_contracts (
+            company_client_id, organization_entity_id, worker_id, assignment_id,
+            contract_type_id, start_date, end_date, is_current,
+            salary_group_id, salary_scale_id, salary_amount, salary_currency_code,
+            salary_effective_date, salary_captured_at, salary_snapshot_status,
+            representative_assignment_id, representative_name_snapshot,
+            representative_position_snapshot, representative_captured_at,
+            entity_name_snapshot,
+            signature_date, signature_place, payment_method_id, payment_schedule_text,
+            total_compensation_snapshot, conditions_captured_at
+        ) VALUES (
+            v_tenant_id, p_entity_id, v_worker_id, v_assignment_id,
+            (v_contract ->> 'contract_type_id')::uuid, v_contract_start, v_contract_end, true,
+            v_group_id, v_scale_id,
+            NULLIF(btrim(COALESCE(v_contract ->> 'salary_amount', '')), '')::numeric,
+            COALESCE(NULLIF(btrim(COALESCE(v_contract ->> 'salary_currency', '')), ''), 'CUP'),
+            v_contract_start, now(), 'CAPTURED',
+            (v_contract ->> 'representative_assignment_id')::uuid,
+            v_rep.person_name, v_rep.title, now(),
+            v_entity_name,
+            NULLIF(btrim(COALESCE(v_contract ->> 'signature_date', '')), '')::date,
+            NULLIF(btrim(COALESCE(v_contract ->> 'signature_place', '')), ''),
+            NULLIF(btrim(COALESCE(v_contract ->> 'payment_method_id', '')), '')::uuid,
+            NULLIF(btrim(COALESCE(v_contract ->> 'payment_schedule_text', '')), ''),
+            NULLIF(btrim(COALESCE(v_contract ->> 'salary_amount', '')), '')::numeric,
+            now()
+        ) RETURNING id INTO v_contract_id;
+
+        IF NULLIF(btrim(COALESCE(v_contract ->> 'salary_amount', '')), '') IS NOT NULL THEN
+            PERFORM public.record_worker_salary_event(
+                v_worker_id, v_contract_id, v_assignment_id,
+                v_group_id, v_scale_id, NULL,
+                NULL,
+                (v_contract ->> 'salary_amount')::numeric,
+                COALESCE(NULLIF(btrim(COALESCE(v_contract ->> 'salary_currency', '')), ''), 'CUP'),
+                v_contract_start,
+                'INITIAL_CONTRACT',
+                'Contrato migrado (estado inicial)'
+            );
+        END IF;
+    END IF;
+
+    IF NULLIF(btrim(COALESCE(p_row ->> 'initial_vacation_balance', '')), '') IS NOT NULL THEN
+        v_balance := (p_row ->> 'initial_vacation_balance')::numeric;
+        v_cutoff := COALESCE(
+            NULLIF(btrim(COALESCE(p_row ->> 'vacation_cutoff_date', '')), '')::date,
+            v_start
+        );
+        IF v_balance < 0 OR v_balance > 24 THEN
+            RAISE EXCEPTION 'El saldo inicial de vacaciones debe estar entre 0 y 24 días';
+        END IF;
+
+        INSERT INTO public.worker_vacation_movements (
+            company_client_id, organization_entity_id, worker_id,
+            movement_type, amount, calculated_amount, effective_date,
+            description, created_by
+        ) VALUES (
+            v_tenant_id, p_entity_id, v_worker_id,
+            'INITIAL_BALANCE', round(v_balance, 4), round(v_balance, 4), v_cutoff,
+            format('Saldo inicial a %s', to_char(v_cutoff, 'DD/MM/YYYY')), auth.uid()
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'worker_id', v_worker_id,
+        'code', v_code,
+        'assignment_id', v_assignment_id,
+        'contract_id', v_contract_id
+    );
+END;
+$function$
+;
+
+COMMIT;

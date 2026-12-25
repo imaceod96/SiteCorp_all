@@ -1,4 +1,5 @@
-import type { PositionScheduleSegment } from "./entities"
+import type { PositionScheduleMode, PositionScheduleSegment } from "./entities"
+import { DEFAULT_EXCESS_PERCENT, ROTATIVO_SCHEDULE_ENABLED } from "./rules"
 
 /**
  * Puestos — reglas puras del formulario.
@@ -108,6 +109,225 @@ export function positionSchedulePayload(segments: PositionScheduleSegment[]): {
   }))
 }
 
+/**
+ * Calcula las horas del turno entre hora de inicio y fin. Si end <= start
+ * (p. ej. 19:00 → 19:00 o 20:00 → 08:00), suma 24h del día siguiente.
+ */
+export function computeShiftDurationHours(startTime: string, endTime: string): number | null {
+  const start = timeToMinutes(startTime)
+  const end = timeToMinutes(endTime)
+  if (start === null || end === null) return null
+  const minutes = end > start ? end - start : 24 * 60 - start + end
+  return roundHours(minutes / 60)
+}
+
+/**
+ * Valida si una hora (`HH:MM` o `HH:MM:SS`) está dentro de la ventana del turno
+ * `[shiftStart, shiftEnd]`. Espejo de `public.is_time_within_shift_window`.
+ */
+export function isTimeWithinShiftWindow(
+  time: string | null | undefined,
+  shiftStart: string | null | undefined,
+  shiftEnd: string | null | undefined
+): boolean {
+  if (!time || !shiftStart || !shiftEnd) return false
+  const t = timeToMinutes(time)
+  const s = timeToMinutes(shiftStart)
+  const e = timeToMinutes(shiftEnd)
+  if (t === null || s === null || e === null) return false
+  if (s === e) return true
+  if (s < e) return t >= s && t < e
+  return t >= s || t < e
+}
+
+/** Suma `days` días calendario a una fecha ISO `YYYY-MM-DD`. */
+export function addIsoDays(isoDate: string, days: number): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim())
+  if (!match) return null
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  if (Number.isNaN(dt.getTime())) return null
+  dt.setUTCDate(dt.getUTCDate() + days)
+  return dt.toISOString().slice(0, 10)
+}
+
+/**
+ * Propone la primera plaza libre entre `1..authorizedQuantity`.
+ * Si todas están ocupadas, devuelve `null`.
+ */
+export function proposeFirstFreePlaza(
+  authorizedQuantity: number,
+  occupiedPlazas: Iterable<number | null | undefined>
+): number | null {
+  const used = new Set<number>()
+  for (const plaza of occupiedPlazas) {
+    if (typeof plaza === "number" && Number.isInteger(plaza) && plaza >= 1) {
+      used.add(plaza)
+    }
+  }
+  const max = Math.max(0, Math.floor(authorizedQuantity))
+  for (let p = 1; p <= max; p += 1) {
+    if (!used.has(p)) return p
+  }
+  return null
+}
+
+/**
+ * Calcula las próximas `count` fechas teóricas de turno a partir del primer turno
+ * y el número de plazas autorizadas (paso = `authorizedQuantity` días).
+ */
+export function computeNextShiftDates(
+  firstShiftDate: string | null | undefined,
+  authorizedQuantity: number,
+  count = 5
+): string[] {
+  if (!firstShiftDate || !Number.isFinite(authorizedQuantity) || authorizedQuantity < 1) {
+    return []
+  }
+  const step = Math.floor(authorizedQuantity)
+  const dates: string[] = []
+  for (let i = 0; i < count; i += 1) {
+    const next = addIsoDays(firstShiftDate, i * step)
+    if (!next) return []
+    dates.push(next)
+  }
+  return dates
+}
+
+/** Versión histórica de rotación de un puesto (`position_rotation_versions`). */
+export interface RotationVersionEntry {
+  effective_from: string
+  effective_to?: string | null
+  authorized_quantity: number
+  shift_start_time: string
+  shift_end_time: string
+  initial_plaza: number
+}
+
+function diffIsoDays(targetIso: string, baseIso: string): number {
+  const targetMs = Date.UTC(
+    Number(targetIso.slice(0, 4)),
+    Number(targetIso.slice(5, 7)) - 1,
+    Number(targetIso.slice(8, 10))
+  )
+  const baseMs = Date.UTC(
+    Number(baseIso.slice(0, 4)),
+    Number(baseIso.slice(5, 7)) - 1,
+    Number(baseIso.slice(8, 10))
+  )
+  return Math.round((targetMs - baseMs) / 86_400_000)
+}
+
+/**
+ * Calcula la plaza teórica (1..N) que corresponde a `targetDate` según las versiones
+ * de rotación. Espejo de `public.compute_theoretical_plaza`:
+ * - Si `targetDate` cae dentro de una versión (`effective_from <= d <= effective_to|∞`), usa esa versión.
+ * - Si es anterior a la primera versión, extiende el ciclo hacia atrás con módulo positivo.
+ * - Si cae en un hueco tras una versión cerrada, devuelve `null`.
+ */
+export function computeTheoreticalPlazaForDate(
+  versions: RotationVersionEntry[],
+  targetDate: string | null | undefined
+): number | null {
+  if (!targetDate || versions.length === 0) return null
+  const dateStr = targetDate.trim().slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
+
+  const sortedAsc = [...versions].sort((a, b) =>
+    a.effective_from.slice(0, 10).localeCompare(b.effective_from.slice(0, 10))
+  )
+
+  const covering = [...sortedAsc]
+    .reverse()
+    .find((v) => {
+      const from = v.effective_from.slice(0, 10)
+      const to = v.effective_to ? v.effective_to.slice(0, 10) : null
+      return from <= dateStr && (to === null || to >= dateStr)
+    })
+
+  const chosen =
+    covering ??
+    (dateStr < sortedAsc[0].effective_from.slice(0, 10) ? sortedAsc[0] : null)
+
+  if (!chosen) return null
+
+  const qty = Math.floor(chosen.authorized_quantity)
+  if (qty < 1) return null
+
+  const diffDays = diffIsoDays(dateStr, chosen.effective_from.slice(0, 10))
+  return ((((chosen.initial_plaza - 1 + diffDays) % qty) + qty) % qty) + 1
+}
+
+/**
+ * Propone la plaza para el día de primer turno indicado:
+ * - Si no hay versión vigente para esa fecha: plaza 1 (o la libre más baja si la 1 está ocupada).
+ * - Si hay versión vigente: la plaza teórica de ese día; si está ocupada, la libre más baja con aviso.
+ */
+export function proposePlazaForFirstShiftDate(input: {
+  authorizedQuantity: number
+  versions: RotationVersionEntry[]
+  firstShiftDate: string | null | undefined
+  occupiedPlazas: Iterable<number | null | undefined>
+}): { plaza: number | null; theoreticalPlaza: number | null; fallbackWarning: string | null } {
+  const used = new Set<number>()
+  for (const plaza of input.occupiedPlazas) {
+    if (typeof plaza === "number" && Number.isInteger(plaza) && plaza >= 1) {
+      used.add(plaza)
+    }
+  }
+
+  const theoretical = computeTheoreticalPlazaForDate(input.versions, input.firstShiftDate)
+  if (theoretical === null) {
+    if (!used.has(1) && input.authorizedQuantity >= 1) {
+      return { plaza: 1, theoreticalPlaza: null, fallbackWarning: null }
+    }
+    const fallback = proposeFirstFreePlaza(input.authorizedQuantity, used)
+    return {
+      plaza: fallback,
+      theoreticalPlaza: null,
+      fallbackWarning:
+        fallback !== null
+          ? `La plaza 1 ya está ocupada; se propone la plaza libre más baja (${fallback}).`
+          : "No quedan plazas libres disponibles en este puesto.",
+    }
+  }
+
+  if (!used.has(theoretical)) {
+    return { plaza: theoretical, theoreticalPlaza: theoretical, fallbackWarning: null }
+  }
+
+  const fallback = proposeFirstFreePlaza(input.authorizedQuantity, used)
+  return {
+    plaza: fallback,
+    theoreticalPlaza: theoretical,
+    fallbackWarning:
+      fallback !== null
+        ? `La plaza teórica del día (${theoretical}) ya está ocupada; se propone la plaza libre más baja (${fallback}).`
+        : `La plaza teórica del día (${theoretical}) ya está ocupada y no quedan plazas libres.`,
+  }
+}
+
+/**
+ * Si el turno cruza la medianoche (`shiftEnd < shiftStart`) y la hora elegida es anterior
+ * a `shiftStart` (p. ej. 03:00 en turno 19:00–07:00), devuelve la fecha calendario real
+ * del día siguiente (madrugada posterior).
+ */
+export function resolveOvernightShiftRealDate(
+  shiftDate: string | null | undefined,
+  time: string | null | undefined,
+  shiftStart: string | null | undefined,
+  shiftEnd: string | null | undefined
+): string | null {
+  if (!shiftDate || !time || !shiftStart || !shiftEnd) return null
+  const s = timeToMinutes(shiftStart)
+  const e = timeToMinutes(shiftEnd)
+  const t = timeToMinutes(time)
+  if (s === null || e === null || t === null) return null
+  if (e < s && t < s) {
+    return addIsoDays(shiftDate, 1)
+  }
+  return null
+}
+
 export interface PositionFormValidation {
   error: string | null
   quantity: number
@@ -115,12 +335,13 @@ export interface PositionFormValidation {
   weeklyHours: number | null
   monthlyHours: number | null
   breakMinutes: number | null
+  scheduleMode: PositionScheduleMode
+  excessPercent: number
 }
 
 /**
  * Valida el formulario del puesto y devuelve el primer error junto con los valores ya
- * convertidos. El orden de las comprobaciones es el de la interfaz: cargo, nombre, cantidad,
- * lugar de trabajo, jornada, descanso y horario.
+ * convertidos. En `ROTATIVO`, las horas diarias/semanales/mensuales se guardan como `null`.
  */
 export function validatePositionInput(input: {
   jobId: string
@@ -134,12 +355,23 @@ export function validatePositionInput(input: {
   breakMinutes: string
   segmentsCount: number
   scheduleNotes: string
+  scheduleMode?: PositionScheduleMode
+  shiftStartTime?: string
+  shiftEndTime?: string
+  excessPercent?: string
+  /** Override exclusivo para pruebas automatizadas del interruptor único (Regla 10). */
+  rotativoEnabled?: boolean
 }): PositionFormValidation {
+  const scheduleMode: PositionScheduleMode = input.scheduleMode ?? "REGULAR"
+  const rotativoEnabled = input.rotativoEnabled ?? ROTATIVO_SCHEDULE_ENABLED
   const quantity = parseInt(input.authorizedQuantity, 10)
-  const daily = parseNullableNumber(input.dailyHours)
-  const weekly = parseNullableNumber(input.weeklyHours)
-  const monthly = parseNullableNumber(input.monthlyHours)
+  const isRotativo = scheduleMode === "ROTATIVO"
+  const daily = isRotativo ? null : parseNullableNumber(input.dailyHours)
+  const weekly = isRotativo ? null : parseNullableNumber(input.weeklyHours)
+  const monthly = isRotativo ? null : parseNullableNumber(input.monthlyHours)
   const breakValue = parseNullableNumber(input.breakMinutes)
+  const rawExcess = parseNullableNumber(input.excessPercent ?? String(DEFAULT_EXCESS_PERCENT))
+  const excessPercent = isRotativo ? (rawExcess ?? DEFAULT_EXCESS_PERCENT) : DEFAULT_EXCESS_PERCENT
 
   const invalid = (error: string): PositionFormValidation => ({
     error,
@@ -148,6 +380,8 @@ export function validatePositionInput(input: {
     weeklyHours: weekly,
     monthlyHours: monthly,
     breakMinutes: breakValue,
+    scheduleMode,
+    excessPercent: Number.isFinite(excessPercent) ? excessPercent : DEFAULT_EXCESS_PERCENT,
   })
 
   if (!input.jobId) return invalid("El cargo es obligatorio")
@@ -161,34 +395,50 @@ export function validatePositionInput(input: {
     return invalid(`La cantidad de puestos no puede superar ${MAX_AUTHORIZED_QUANTITY}`)
   }
 
-  // Integridad contractual: el lugar de trabajo, la jornada y el horario viven en el PUESTO
-  // y son indispensables para formalizar el contrato.
-  if (!input.workLocation.trim()) return invalid("El lugar de trabajo es obligatorio")
-  if (
-    daily === null || daily <= 0 ||
-    weekly === null || weekly <= 0 ||
-    monthly === null || monthly <= 0
-  ) {
-    return invalid(
-      "La jornada es obligatoria: indica horas diarias, semanales y mensuales mayores que 0"
-    )
+  if (scheduleMode !== "REGULAR" && scheduleMode !== "ROTATIVO") {
+    return invalid("La modalidad de horario no es válida")
   }
-  if (breakValue === null) return invalid("El descanso (minutos) es obligatorio")
-  if (input.segmentsCount === 0 && !input.scheduleNotes.trim()) {
-    return invalid("El horario es obligatorio: añade segmentos de horario o una descripción")
+  if (isRotativo && !rotativoEnabled) {
+    return invalid("La modalidad de turnos ROTATIVO aún no está habilitada")
   }
 
-  // Los valores deben ser >= 0; no se imponen límites legales no definidos.
-  const hourFields: [string, number | null][] = [
-    ["Horas diarias", daily],
-    ["Horas semanales", weekly],
-    ["Horas mensuales", monthly],
-  ]
-  for (const [label, value] of hourFields) {
-    if (value !== null && (Number.isNaN(value) || value < 0)) {
-      return invalid(`${label} debe ser un número mayor o igual a 0`)
+  if (!input.workLocation.trim()) return invalid("El lugar de trabajo es obligatorio")
+  if (!isRotativo) {
+    if (
+      daily === null || daily <= 0 ||
+      weekly === null || weekly <= 0 ||
+      monthly === null || monthly <= 0
+    ) {
+      return invalid(
+        "La jornada es obligatoria: indica horas diarias, semanales y mensuales mayores que 0"
+      )
     }
   }
+  if (breakValue === null) return invalid("El descanso (minutos) es obligatorio")
+
+  if (!isRotativo) {
+    if (input.segmentsCount === 0 && !input.scheduleNotes.trim()) {
+      return invalid("El horario es obligatorio: añade segmentos de horario o una descripción")
+    }
+    const hourFields: [string, number | null][] = [
+      ["Horas diarias", daily],
+      ["Horas semanales", weekly],
+      ["Horas mensuales", monthly],
+    ]
+    for (const [label, value] of hourFields) {
+      if (value !== null && (Number.isNaN(value) || value < 0)) {
+        return invalid(`${label} debe ser un número mayor o igual a 0`)
+      }
+    }
+  } else {
+    if (!(input.shiftStartTime ?? "").trim() || !(input.shiftEndTime ?? "").trim()) {
+      return invalid("La hora de inicio y la hora de fin del turno son obligatorias")
+    }
+    if (Number.isNaN(excessPercent) || excessPercent < 0) {
+      return invalid("El porcentaje por exceso de horas debe ser mayor o igual a 0")
+    }
+  }
+
   if (breakValue !== null) {
     if (Number.isNaN(breakValue) || breakValue < 0) {
       return invalid("El descanso debe ser un número de minutos mayor o igual a 0")
@@ -205,6 +455,8 @@ export function validatePositionInput(input: {
     weeklyHours: weekly,
     monthlyHours: monthly,
     breakMinutes: breakValue,
+    scheduleMode,
+    excessPercent: Math.round(excessPercent * 100) / 100,
   }
 }
 
@@ -263,7 +515,11 @@ export function getScheduleWeeklyHoursWarning(input: {
   segments: Pick<PositionScheduleSegment, "start_time" | "end_time">[]
   weeklyHours: number | null
   breakMinutes: number | null
+  scheduleMode?: PositionScheduleMode | null
 }): string | null {
+  if (input.scheduleMode && input.scheduleMode !== "REGULAR") {
+    return null
+  }
   if (
     input.segments.length === 0 ||
     input.weeklyHours === null ||

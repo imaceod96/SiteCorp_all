@@ -39,6 +39,8 @@ const isResolutionData = (data: DocumentData): data is ResolutionDocumentData =>
 const isPayrollMovementData = (data: DocumentData): data is PayrollMovementDocumentData =>
   data.document_type === "PAYROLL_MOVEMENT"
 
+const ROTATIVO_HOURS_LABEL = "Según calendario de turnos"
+
 const textOrNull = (value: unknown): string | null => {
   if (value === null || value === undefined) return null
   const text = typeof value === "string" ? value.trim() : String(value)
@@ -81,9 +83,12 @@ const rawValueFor = (
       case "position.code": return textOrNull(data.position.code)
       case "position.work_location": return textOrNull(data.position.work_location)
 
-      case "schedule.daily_hours": return data.schedule.daily_hours
-      case "schedule.weekly_hours": return data.schedule.weekly_hours
-      case "schedule.monthly_hours": return data.schedule.monthly_hours
+      case "schedule.daily_hours":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.daily_hours
+      case "schedule.weekly_hours":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.weekly_hours
+      case "schedule.monthly_hours":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.monthly_hours
       case "schedule.text": return textOrNull(data.schedule.text)
       case "schedule.break": return data.schedule.break_minutes
 
@@ -134,9 +139,12 @@ const rawValueFor = (
       case "c.cod_puesto": return textOrNull(data.position.code)
       case "c.lug_trab": return textOrNull(data.position.work_location)
       case "c.fun": return textOrNull(data.position.work_content)
-      case "c.horas_dia": return data.schedule.daily_hours
-      case "c.horas_sem": return data.schedule.weekly_hours
-      case "c.horas_mes": return data.schedule.monthly_hours
+      case "c.horas_dia":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.daily_hours
+      case "c.horas_sem":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.weekly_hours
+      case "c.horas_mes":
+        return data.schedule.mode === "ROTATIVO" ? ROTATIVO_HOURS_LABEL : data.schedule.monthly_hours
       case "c.horario": return textOrNull(data.schedule.text)
       case "c.descanso": return data.schedule.break_minutes
       case "c.tipo": return textOrNull(data.contract.type_name)
@@ -415,7 +423,9 @@ const formatByDataType = (
     case "amount":
       if (typeof raw === "string" && raw === "No aplica") return "No aplica"
       return formatDocumentAmount(raw)
-    case "hours": return formatDocumentHours(raw)
+    case "hours":
+      if (typeof raw === "string" && raw === ROTATIVO_HOURS_LABEL) return raw
+      return formatDocumentHours(raw)
     case "integer":
     case "text":
     default:

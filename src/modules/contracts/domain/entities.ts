@@ -131,6 +131,7 @@ export interface FormalizedConditions {
   occupational_category: string | null
   work_location: string | null
   work_schedule: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
   daily_hours: number | null
   weekly_hours: number | null
   monthly_hours: number | null

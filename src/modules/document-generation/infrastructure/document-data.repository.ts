@@ -284,10 +284,20 @@ async function computeNextWorkingDay(
 ): Promise<string | null> {
   if (!positionId || !endDateIso) return null
 
-  const segments = await fetchPositionScheduleSegments(positionId)
-  const workingDays = new Set(
-    segments.map((segment) => segment.day_of_week)
-  )
+  const { data: posRow } = await supabase
+    .from("organization_positions")
+    .select("schedule_mode")
+    .eq("id", positionId)
+    .maybeSingle()
+
+  let workingDays: Set<number>
+  if ((posRow as { schedule_mode?: string | null } | null)?.schedule_mode === "ROTATIVO") {
+    // Fase D (D1): puestos ROTATIVO laboran de lunes a sábado (domingo no laborable).
+    workingDays = new Set([1, 2, 3, 4, 5, 6])
+  } else {
+    const segments = await fetchPositionScheduleSegments(positionId)
+    workingDays = new Set(segments.map((segment) => segment.day_of_week))
+  }
   if (workingDays.size === 0) return null
 
   const cursor = new Date(`${String(endDateIso).slice(0, 10)}T00:00:00Z`)

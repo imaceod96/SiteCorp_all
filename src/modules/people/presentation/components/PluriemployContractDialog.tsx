@@ -26,6 +26,12 @@ import {
   type SalaryValue,
 } from "@/modules/organization-structure"
 import { PositionWorkInfoReadOnly } from "@/modules/organization-structure/presentation/components/PositionWorkInfoReadOnly"
+import { RotationFirstShiftFields } from "@/modules/people/presentation/components/RotationFirstShiftFields"
+import {
+  EMPTY_ROTATION_FIRST_SHIFT,
+  validateRotationFirstShiftDraft,
+  type RotationFirstShiftValue,
+} from "@/modules/people/presentation/components/rotation-first-shift.utils"
 import {
   createWorkerPluriemploy,
   loadContractChangeWorkspace,
@@ -107,6 +113,9 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
 
   const [positionId, setPositionId] = React.useState("")
   const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
+  const [rotationFirstShift, setRotationFirstShift] = React.useState<RotationFirstShiftValue>(
+    EMPTY_ROTATION_FIRST_SHIFT
+  )
   const [hireDate, setHireDate] = React.useState("")
   const [contractTypeId, setContractTypeId] = React.useState("")
   const [contractStartDate, setContractStartDate] = React.useState("")
@@ -233,6 +242,12 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
       return
     }
 
+    const rotationCheck = validateRotationFirstShiftDraft(selected, hireDate, rotationFirstShift)
+    if (rotationCheck.error) {
+      setError(rotationCheck.error)
+      return
+    }
+
     setSubmitting(true)
     try {
       // Caso de uso: segundo contrato (nueva asignación + contrato + snapshots +
@@ -253,6 +268,9 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
         paymentScheduleText: paymentSchedule,
         compensationComponents: buildComponentsPayload(components),
         positionWorkContentId: positionWorkContentId || null,
+        plazaNumber: rotationCheck.plazaNumber,
+        firstShiftDate: rotationCheck.firstShiftDate,
+        firstShiftTime: rotationCheck.firstShiftTime,
       })
 
       invalidateContractAlertData(queryClient)
@@ -394,8 +412,22 @@ const PluriemployContractDialog: React.FC<PluriemployContractDialogProps> = ({
                 monthlyHours={selected.monthly_hours}
                 breakMinutes={selected.break_minutes}
                 scheduleNotes={selected.schedule_notes}
+                scheduleMode={selected.schedule_mode}
+                shiftStartTime={selected.shift_start_time}
+                shiftEndTime={selected.shift_end_time}
+                excessPercent={selected.excess_percent}
                 segments={segmentsByPosition[selected.id] || []}
               />
+
+              <div className="mt-3">
+                <RotationFirstShiftFields
+                  position={selected}
+                  assignmentStartDate={hireDate}
+                  value={rotationFirstShift}
+                  onChange={setRotationFirstShift}
+                  disabled={submitting}
+                />
+              </div>
             </div>
           )}
 

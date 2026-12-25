@@ -1,12 +1,16 @@
 import {
   rpcPrenominaClaConfig,
+  selectAssignmentScheduleModes,
   selectEntityAnnualHolidays,
+  selectEntityHasRotativoPositions,
   selectPrenominaEntries,
   selectPrenominaHolidayEntries,
   selectPrenominaNights,
   selectPrenominaPeriod,
   selectPrenominaPeriodTotals,
   selectPrenominaPeriods,
+  selectPrenominaRotationSeats,
+  selectRotationExportContext,
 } from "../infrastructure/payroll-preparation.repository"
 import { claConfigFromEntry } from "../domain/rules"
 import type {
@@ -15,8 +19,11 @@ import type {
   PrenominaHolidayEntry,
   PrenominaNightEntry,
   PrenominaPeriod,
+  PrenominaRotationSeat,
   PrenominaStatus,
   PrenominaWorkerEntry,
+  RotationExportDayRow,
+  RotationExportPositionMeta,
 } from "../domain/entities"
 
 /**
@@ -76,3 +83,30 @@ export const resolveEntryClaConfig = async (
     return claConfigFromEntry(entry)
   }
 }
+
+/** Resumen por plaza (incluye vacantes) de una prenómina de turnos rotativos. */
+export const fetchPrenominaRotationSeats = (
+  periodId: string
+): Promise<PrenominaRotationSeat[]> => selectPrenominaRotationSeats(periodId)
+
+/** Indica si la entidad tiene puestos configurados en modo ROTATIVO. */
+export const fetchEntityHasRotativoPositions = (entityId: string): Promise<boolean> =>
+  selectEntityHasRotativoPositions(entityId)
+
+/** Modalidad (REGULAR/ROTATIVO) del puesto asociado a cada asignación. */
+export const fetchAssignmentScheduleModes = (
+  assignmentIds: string[]
+): Promise<Record<string, "REGULAR" | "ROTATIVO">> => selectAssignmentScheduleModes(assignmentIds)
+
+/** Metadatos de puestos ROTATIVO y calendario diario («Rotación») para el Excel de Fase E. */
+export const fetchRotationExportContext = (
+  entityId: string,
+  year: number,
+  month: number,
+  positionIds: string[],
+  holidayDates: string[]
+): Promise<{
+  positions: RotationExportPositionMeta[]
+  days: RotationExportDayRow[]
+}> => selectRotationExportContext(entityId, year, month, positionIds, holidayDates)
+

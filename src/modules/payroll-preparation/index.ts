@@ -44,10 +44,20 @@ export {
   isEntryExcludedByExpiredContract,
   getHolidaysInMonth,
   canCreateHolidayPrenominaInMonth,
+  countUncoveredHolidaysInMonth,
+  formatMissingHolidayPrenominaWarning,
   isHolidayEntryPayable,
   isWorkerIncludedInHolidayExcel,
   computeHolidayConfigPreview,
   buildStandardCubaHolidaysForYear,
+  computeRotationEntryPreview,
+  splitRotationShiftSegments,
+  computeRotationNightsFromShifts,
+  validateRotationOverrides,
+  computeWeightedScaleSalary,
+  formatMissingRotationPrenominaWarning,
+  ROTATION_HOLIDAY_DAYS_LABEL,
+  formatRotationMissingHolidayWarning,
 } from "./domain/rules"
 
 export {
@@ -71,6 +81,9 @@ export type {
   EntryPreview,
   ExpiredContractAlertRef,
   HolidayConfigPreview,
+  RotationEntryPreviewInput,
+  RotationEntryPreview,
+  RotationShiftSegment,
 } from "./domain/rules"
 
 export type {
@@ -82,11 +95,15 @@ export type {
   PrenominaHolidayEntry,
   PrenominaHolidayConfigInput,
   PrenominaWorkerEntry,
+  PrenominaRotationSeat,
   PrenominaNightEntry,
   PrenominaClaConfig,
   PrenominaExportMeta,
   PrenominaNightInput,
   PrenominaClaInput,
+  RotationExportPositionMeta,
+  RotationExportVersionSegment,
+  RotationExportDayRow,
 } from "./domain/entities"
 
 // ---------------------------------------------------------------------------
@@ -103,6 +120,10 @@ export {
   fetchPrenominaHolidayEntries,
   fetchPrenominaClaConfig,
   resolveEntryClaConfig,
+  fetchPrenominaRotationSeats,
+  fetchEntityHasRotativoPositions,
+  fetchAssignmentScheduleModes,
+  fetchRotationExportContext,
 } from "./application/payroll-preparation.queries"
 
 export {
@@ -119,6 +140,8 @@ export {
   closePrenominaPeriod,
   reopenPrenominaPeriod,
   deletePrenominaPeriod,
+  savePrenominaRotationOverrides,
+  resetPrenominaRotationNights,
 } from "./application/payroll-preparation.commands"
 
 // ---------------------------------------------------------------------------
@@ -128,6 +151,8 @@ export {
 export {
   PRENOMINA_EXPORT_HEADERS,
   HOLIDAY_PRENOMINA_EXPORT_HEADERS,
+  ROTATION_PRENOMINA_EXPORT_HEADERS,
+  ROTATION_SHEET_HEADERS,
   buildPrenominaFileName,
   buildPrenominaWorkbookBlob,
   savePrenominaExcelBlob,

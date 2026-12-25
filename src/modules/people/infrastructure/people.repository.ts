@@ -179,6 +179,8 @@ export interface WorkerLinkageInfo {
   linkedToday: boolean
   /** Fecha de inicio más próxima de una asignación futura (`start_date > today`). */
   scheduledStartDate: string | null
+  /** Puesto ROTATIVO sin primer turno registrado (ej. importación masiva). */
+  missingFirstShift?: boolean
 }
 
 /**
@@ -186,6 +188,7 @@ export interface WorkerLinkageInfo {
  *   · `linkedToday`: Assignment vigente hoy.
  *   · `scheduledStartDate`: asignación futura programada (p. ej. trabajador con
  *     incorporación futura contratado en un puesto cuya vigencia empieza después de hoy).
+ *   · `missingFirstShift`: sólo se establece en `true` si la asignación vigente es ROTATIVO sin `first_shift_date`.
  */
 export async function fetchWorkersLinkageDetails(
   workerIds: string[]
@@ -196,7 +199,9 @@ export async function fetchWorkersLinkageDetails(
   const today = todayIsoInCuba()
   const { data, error } = await supabase
     .from("worker_position_assignments")
-    .select("worker_id, is_current, start_date, end_date")
+    .select(
+      "worker_id, is_current, start_date, end_date, first_shift_date, position:organization_positions(schedule_mode)"
+    )
     .in("worker_id", workerIds)
     .order("start_date", { ascending: true })
   if (error) {
@@ -209,6 +214,8 @@ export async function fetchWorkersLinkageDetails(
     is_current: boolean
     start_date?: string | null
     end_date?: string | null
+    first_shift_date?: string | null
+    position?: { schedule_mode?: string | null } | { schedule_mode?: string | null }[] | null
   }[] | null) || []) {
     const prev = details[row.worker_id] ?? { linkedToday: false, scheduledStartDate: null }
     const start = row.start_date?.slice(0, 10) ?? null
@@ -216,6 +223,10 @@ export async function fetchWorkersLinkageDetails(
 
     if (row.is_current && (!start || start <= today) && (!end || end >= today)) {
       prev.linkedToday = true
+      const pos = Array.isArray(row.position) ? row.position[0] : row.position
+      if (pos?.schedule_mode === "ROTATIVO" && !row.first_shift_date) {
+        prev.missingFirstShift = true
+      }
     } else if (start && start > today && (!end || end >= start)) {
       if (!prev.scheduledStartDate || start < prev.scheduledStartDate) {
         prev.scheduledStartDate = start

@@ -43,6 +43,7 @@ import EntitySettingsAnnualCalendar from "@/modules/payroll-preparation/presenta
 import CandidateDetail from "@/modules/people/presentation/pages/CandidateDetail"
 import CandidateEdit from "@/modules/people/presentation/pages/CandidateEdit"
 import EntityStaffing from "@/modules/organization-structure/presentation/pages/EntityStaffing"
+import PositionShiftCalendar from "@/modules/organization-structure/presentation/pages/PositionShiftCalendar"
 import EntityWorkers from "@/modules/people/presentation/pages/EntityWorkers"
 import EntityReentries from "@/modules/people/presentation/pages/EntityReentries"
 import EntityHiring from "@/modules/people/presentation/pages/EntityHiring"
@@ -365,6 +366,7 @@ const AppRoutes = () => {
           <Route path="/workers/:workerId" element={<WorkerDetail />} />
           <Route path="/reentries" element={<EntityReentries />} />
           <Route path="/staffing" element={<EntityStaffing />} />
+          <Route path="/staffing/positions/:positionId/shifts" element={<PositionShiftCalendar />} />
           <Route path="/staffing/workers/:workerId" element={<LegacyStaffingWorkerRedirect />} />
           <Route path="/hiring" element={<EntityHiring />} />
           <Route path="/training" element={<EntityTraining />} />

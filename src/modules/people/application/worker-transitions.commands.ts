@@ -90,6 +90,9 @@ export async function reincorporateWorkerWithContract(
     compensationComponents: isSpecial ? null : input.compensationComponents,
     paymentScheduleText: isSpecial ? null : input.paymentScheduleText,
     positionWorkContentId: input.positionWorkContentId ?? null,
+    plazaNumber: input.plazaNumber ?? null,
+    firstShiftDate: input.firstShiftDate ?? null,
+    firstShiftTime: input.firstShiftTime ?? null,
   })
 
   return { workerId: result.workerId, documentWarning: null }
@@ -115,6 +118,9 @@ export async function reincorporateWorkerWithResolution(
     paymentScheduleText: null,
     resolutionDate: input.resolution.resolutionDate,
     positionWorkContentId: input.positionWorkContentId ?? null,
+    plazaNumber: input.plazaNumber ?? null,
+    firstShiftDate: input.firstShiftDate ?? null,
+    firstShiftTime: input.firstShiftTime ?? null,
   })
 
   return { workerId: result.workerId, documentWarning: null }
@@ -152,6 +158,9 @@ export async function changeWorkerPosition(
     resolutionDate: input.resolutionDate ?? null,
     targetAssignmentId: input.targetAssignmentId ?? null,
     positionWorkContentId: input.positionWorkContentId ?? null,
+    plazaNumber: input.plazaNumber ?? null,
+    firstShiftDate: input.firstShiftDate ?? null,
+    firstShiftTime: input.firstShiftTime ?? null,
   })
 
   return { ...result, documentWarning: null }

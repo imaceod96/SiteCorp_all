@@ -53,6 +53,9 @@ export interface HireCandidateRpcPayload {
   /** Sólo en la vía de Resolución (Cargo Especialista Principal). */
   resolutionDate?: string | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 export interface ReincorporateWorkerRpcPayload {
@@ -72,6 +75,9 @@ export interface ReincorporateWorkerRpcPayload {
   /** Sólo en la vía de Resolución (Cargo Especialista Principal). */
   resolutionDate?: string | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 export interface RegisterSeparationRpcPayload {
@@ -116,6 +122,9 @@ export interface ChangeWorkerPositionRpcPayload {
   /** Asignación afectada (pluriempleo). `null` = comportamiento actual. */
   targetAssignmentId?: string | null
   positionWorkContentId?: string | null
+  plazaNumber?: number | null
+  firstShiftDate?: string | null
+  firstShiftTime?: string | null
 }
 
 const toNullableText = (value: string | null | undefined): string | null => {
@@ -166,6 +175,15 @@ export async function hireCandidateRpc(
   if (toNullableText(payload.positionWorkContentId)) {
     params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
   }
+  if (payload.plazaNumber != null) {
+    params.p_plaza_number = payload.plazaNumber
+  }
+  if (toNullableText(payload.firstShiftDate)) {
+    params.p_first_shift_date = toNullableText(payload.firstShiftDate)
+  }
+  if (toNullableText(payload.firstShiftTime)) {
+    params.p_first_shift_time = toNullableText(payload.firstShiftTime)
+  }
 
   const { data, error } = await supabase.rpc("hire_candidate", params)
   if (error) throw error
@@ -207,6 +225,15 @@ export async function reincorporateWorkerRpc(
   }
   if (toNullableText(payload.positionWorkContentId)) {
     params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
+  }
+  if (payload.plazaNumber != null) {
+    params.p_plaza_number = payload.plazaNumber
+  }
+  if (toNullableText(payload.firstShiftDate)) {
+    params.p_first_shift_date = toNullableText(payload.firstShiftDate)
+  }
+  if (toNullableText(payload.firstShiftTime)) {
+    params.p_first_shift_time = toNullableText(payload.firstShiftTime)
   }
 
   const { data, error } = await supabase.rpc("reincorporate_worker", params)
@@ -333,6 +360,15 @@ export async function changeWorkerPositionRpc(
   if (toNullableText(payload.positionWorkContentId)) {
     params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
   }
+  if (payload.plazaNumber != null) {
+    params.p_plaza_number = payload.plazaNumber
+  }
+  if (toNullableText(payload.firstShiftDate)) {
+    params.p_first_shift_date = toNullableText(payload.firstShiftDate)
+  }
+  if (toNullableText(payload.firstShiftTime)) {
+    params.p_first_shift_time = toNullableText(payload.firstShiftTime)
+  }
 
   const { data, error } = await supabase.rpc("change_worker_position", params)
   if (error) throw error
@@ -367,6 +403,15 @@ export async function createWorkerPluriemployRpc(
   }
   if (toNullableText(payload.positionWorkContentId)) {
     params.p_position_work_content_id = toNullableText(payload.positionWorkContentId)
+  }
+  if (payload.plazaNumber != null) {
+    params.p_plaza_number = payload.plazaNumber
+  }
+  if (toNullableText(payload.firstShiftDate)) {
+    params.p_first_shift_date = toNullableText(payload.firstShiftDate)
+  }
+  if (toNullableText(payload.firstShiftTime)) {
+    params.p_first_shift_time = toNullableText(payload.firstShiftTime)
   }
 
   const { data, error } = await supabase.rpc("create_worker_pluriemploy", params)

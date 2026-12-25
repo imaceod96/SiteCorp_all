@@ -6,6 +6,12 @@ import {
   PositionWorkContentSelect,
 } from "@/modules/organization-structure"
 import type { WorkerPositionOption } from "@/modules/people/presentation/components/WorkerForm"
+import { RotationFirstShiftFields } from "@/modules/people/presentation/components/RotationFirstShiftFields"
+import {
+  EMPTY_ROTATION_FIRST_SHIFT,
+  validateRotationFirstShiftDraft,
+  type RotationFirstShiftValue,
+} from "@/modules/people/presentation/components/rotation-first-shift.utils"
 import { SiteCorpAlert } from "@/shared/components/ui/sitecorp-alert"
 import { Button } from "@/shared/components/ui/sitecorp-button"
 import { SiteCorpSelect } from "@/shared/components/ui/sitecorp-select"
@@ -34,6 +40,9 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
   const entityId = useActiveEntityId()
   const [positionId, setPositionId] = React.useState("")
   const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
+  const [rotationFirstShift, setRotationFirstShift] = React.useState<RotationFirstShiftValue>(
+    EMPTY_ROTATION_FIRST_SHIFT
+  )
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState("")
   const [hierarchy, setHierarchy] = React.useState<Record<string, { area: string; job: string }>>({})
@@ -89,6 +98,7 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
     // Reset states when switching modes
     setPositionId("")
     setPositionWorkContentId("")
+    setRotationFirstShift(EMPTY_ROTATION_FIRST_SHIFT)
     setSuggestedPositions([])
     setError("")
   }
@@ -114,11 +124,29 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
       }
     }
     
+    const rotationCheck = validateRotationFirstShiftDraft(selected, null, rotationFirstShift)
+    if (rotationCheck.error) {
+      setError(rotationCheck.error)
+      return
+    }
+
     setBusy(true)
     setError("")
     
     try {
-      await linkMigratedWorker(workerId, positionId, null, positionWorkContentId || null)
+      await linkMigratedWorker(
+        workerId,
+        positionId,
+        null,
+        positionWorkContentId || null,
+        selected?.schedule_mode === "ROTATIVO"
+          ? {
+              plazaNumber: rotationCheck.plazaNumber,
+              firstShiftDate: rotationCheck.firstShiftDate,
+              firstShiftTime: rotationCheck.firstShiftTime,
+            }
+          : null
+      )
       onSuccess()
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : typeof cause === "object" && cause !== null && "message" in cause ? String((cause as { message?: unknown }).message) : "No se pudo vincular al puesto."
@@ -239,6 +267,14 @@ export function LinkWorkerToPositionDialog({ workerId, positions, onSuccess, onC
       positionId={positionId}
       value={positionWorkContentId}
       onChange={(id) => setPositionWorkContentId(id)}
+      disabled={busy}
+    />
+
+    <RotationFirstShiftFields
+      position={selected}
+      assignmentStartDate={null}
+      value={rotationFirstShift}
+      onChange={setRotationFirstShift}
       disabled={busy}
     />
 

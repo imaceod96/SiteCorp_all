@@ -83,15 +83,21 @@ import ReincorporateWorkerDialog from "@/modules/people/presentation/components/
 import { RepresentativeSelect } from "@/modules/representatives/presentation/components/RepresentativeSelect"
 import {
   NO_WORK_INFO_LABEL,
+  ROTATIVO_SCHEDULE_ENABLED,
+  SCHEDULE_MODE_LABELS,
+  computeShiftDurationHours,
   fetchPositionScheduleSegments,
   formatBreak,
+  formatHoursValue,
   formatJornada,
   formatScheduleByDay,
-  formatScheduleSummary,
+  formatShiftScheduleText,
+  resolveOvernightShiftRealDate,
   type PositionScheduleSegment,
 } from "@/modules/organization-structure"
 import ChangeContractDialog from "@/modules/people/presentation/components/ChangeContractDialog"
 import PluriemployContractDialog from "@/modules/people/presentation/components/PluriemployContractDialog"
+import EditAssignmentFirstShiftDialog from "@/modules/people/presentation/components/EditAssignmentFirstShiftDialog"
 import { ContractFormalizationAlerts } from "@/modules/contracts/presentation/components/ContractFormalizationAlerts"
 import {
   ContractRetributionFields,
@@ -196,6 +202,7 @@ const WorkerDetail = () => {
   const [separateOpen, setSeparateOpen] = React.useState(false)
   const [reincorporateOpen, setReincorporateOpen] = React.useState(false)
   const [changeContractOpen, setChangeContractOpen] = React.useState(false)
+  const [editFirstShiftOpen, setEditFirstShiftOpen] = React.useState(false)
   // Pluriempleo: alta del segundo contrato y contrato seleccionado en la ficha.
   const [pluriempleoOpen, setPluriempleoOpen] = React.useState(false)
   const [selectedContractId, setSelectedContractId] = React.useState<string | null>(null)
@@ -776,8 +783,11 @@ const WorkerDetail = () => {
   )
 
   // Fase 11A.3: jornada, descanso y horario resueltos desde el puesto
+  const positionScheduleMode = position?.schedule_mode ?? "REGULAR"
+  const isPositionRotativo = positionScheduleMode === "ROTATIVO"
   const jornadaPuesto = position
     ? formatJornada({
+        schedule_mode: positionScheduleMode,
         daily_hours: position.daily_hours,
         weekly_hours: position.weekly_hours,
         monthly_hours: position.monthly_hours,
@@ -787,6 +797,17 @@ const WorkerDetail = () => {
   const positionScheduleByDay = React.useMemo(
     () => formatScheduleByDay(positionSegments),
     [positionSegments]
+  )
+  const positionComputedShiftHours = React.useMemo(
+    () =>
+      position && isPositionRotativo
+        ? computeShiftDurationHours(position.shift_start_time, position.shift_end_time)
+        : null,
+    [position, isPositionRotativo]
+  )
+  const positionShiftSummary = React.useMemo(
+    () => (position && isPositionRotativo ? formatShiftScheduleText(position) : null),
+    [position, isPositionRotativo]
   )
 
   const currentContractInfo: CurrentContractInfo | null = React.useMemo(() => {
@@ -1332,10 +1353,89 @@ const WorkerDetail = () => {
                     <dt className="text-xs text-muted-foreground">Descanso</dt>
                     <dd className="text-sm text-ink">{descansoPuesto || NO_WORK_INFO_LABEL}</dd>
                   </div>
+                  {isPositionRotativo && (
+                    <>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Modalidad</dt>
+                        <dd className="text-sm font-medium text-ink">
+                          {SCHEDULE_MODE_LABELS[positionScheduleMode]}
+                          {positionComputedShiftHours !== null
+                            ? ` (${formatHoursValue(positionComputedShiftHours)} h/turno)`
+                            : ""}
+                        </dd>
+                      </div>
+                      {position.excess_percent != null && (
+                        <div>
+                          <dt className="text-xs text-muted-foreground">% por exceso</dt>
+                          <dd className="text-sm text-ink">{formatHoursValue(position.excess_percent)}%</dd>
+                        </div>
+                      )}
+                      {currentAssignment?.plaza_number != null && (
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Plaza asignada</dt>
+                          <dd className="text-sm text-ink">Plaza {currentAssignment.plaza_number}</dd>
+                        </div>
+                      )}
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs text-muted-foreground">Primer turno</dt>
+                        <dd className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                          {currentAssignment?.first_shift_date ? (
+                            <>
+                              <span>
+                                {formatIsoDateToDisplay(currentAssignment.first_shift_date)}
+                                {currentAssignment.first_shift_time
+                                  ? ` · ${currentAssignment.first_shift_time.slice(0, 5)}`
+                                  : ""}
+                              </span>
+                              {(() => {
+                                const overnightDate = resolveOvernightShiftRealDate(
+                                  currentAssignment.first_shift_date,
+                                  currentAssignment.first_shift_time,
+                                  position.shift_start_time,
+                                  position.shift_end_time
+                                )
+                                return overnightDate ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    (madrugada del {formatIsoDateToDisplay(overnightDate)})
+                                  </span>
+                                ) : null
+                              })()}
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center rounded border border-sitecorp-warning/40 bg-sitecorp-warning/10 px-2 py-0.5 text-xs font-medium text-sitecorp-warning">
+                              Falta el primer turno
+                            </span>
+                          )}
+                          {canManage && currentAssignment?.id && !isInactive && (
+                            <SiteCorpButton
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={!ROTATIVO_SCHEDULE_ENABLED}
+                              title={
+                                !ROTATIVO_SCHEDULE_ENABLED
+                                  ? "La modalidad ROTATIVO está deshabilitada temporalmente"
+                                  : undefined
+                              }
+                              onClick={() => setEditFirstShiftOpen(true)}
+                            >
+                              {currentAssignment.first_shift_date
+                                ? "Corregir primer turno"
+                                : "Asignar primer turno"}
+                            </SiteCorpButton>
+                          )}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div className="sm:col-span-3">
-                    <dt className="text-xs text-muted-foreground">Horario habitual</dt>
+                    <dt className="text-xs text-muted-foreground">
+                      {isPositionRotativo ? "Horario del turno" : "Horario habitual"}
+                    </dt>
                     <dd className="text-sm text-ink">
-                      {positionScheduleByDay.length === 0 ? (
+                      {isPositionRotativo ? (
+                        positionShiftSummary || position.schedule_notes || NO_WORK_INFO_LABEL
+                      ) : positionScheduleByDay.length === 0 ? (
                         NO_WORK_INFO_LABEL
                       ) : (
                         <ul className="space-y-0.5">
@@ -2431,6 +2531,35 @@ const WorkerDetail = () => {
         currentPositionId={currentAssignment?.position_id ?? null}
         onSuccess={loadWorker}
       />
+
+      {/* Diálogo para asignar o corregir el primer turno en puestos ROTATIVO (A9) */}
+      {isPositionRotativo && currentAssignment?.id && (
+        <EditAssignmentFirstShiftDialog
+          open={editFirstShiftOpen}
+          onOpenChange={setEditFirstShiftOpen}
+          assignmentId={currentAssignment.id}
+          assignmentStartDate={currentAssignment.start_date}
+          workerName={fullName(worker)}
+          position={{
+            id: position.id,
+            schedule_mode: position.schedule_mode,
+            authorized_quantity: position.authorized_quantity,
+            shift_start_time: position.shift_start_time,
+            shift_end_time: position.shift_end_time,
+          }}
+          initialValue={{
+            plazaNumber:
+              currentAssignment.plaza_number != null ? String(currentAssignment.plaza_number) : "",
+            firstShiftDate: currentAssignment.first_shift_date
+              ? currentAssignment.first_shift_date.slice(0, 10)
+              : "",
+            firstShiftTime: currentAssignment.first_shift_time
+              ? currentAssignment.first_shift_time.slice(0, 5)
+              : "",
+          }}
+          onSuccess={loadWorker}
+        />
+      )}
 
       {/* Detalle del anexo abierto desde el histórico contractual */}
       <AddendumDetailDialog

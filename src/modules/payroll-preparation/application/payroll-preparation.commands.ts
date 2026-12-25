@@ -7,10 +7,12 @@ import {
   rpcDeletePrenominaPeriod,
   rpcRefreshPrenominaWorkers,
   rpcReopenPrenominaPeriod,
+  rpcResetPrenominaRotationNights,
   rpcSavePrenominaCla,
   rpcSavePrenominaHolidayEntries,
   rpcSavePrenominaInputs,
   rpcSavePrenominaNight,
+  rpcSavePrenominaRotationOverrides,
   updateEntityAnnualHoliday,
 } from "../infrastructure/payroll-preparation.repository"
 import type {
@@ -123,3 +125,14 @@ export const reopenPrenominaPeriod = (periodId: string): Promise<void> =>
 export const deletePrenominaPeriod = (periodId: string): Promise<void> =>
   rpcDeletePrenominaPeriod(periodId)
 
+/** Guarda ajustes manuales (% exceso y/o horas reales netas) de una fila ROTATION. */
+export const savePrenominaRotationOverrides = (
+  entryId: string,
+  excessPercentOverride: number | null,
+  realNetHoursOverride: number | null
+): Promise<void> =>
+  rpcSavePrenominaRotationOverrides(entryId, excessPercentOverride, realNetHoursOverride)
+
+/** Restaura la nocturnidad automática calculada desde los turnos reales del mes (ROTATION). */
+export const resetPrenominaRotationNights = (entryId: string): Promise<void> =>
+  rpcResetPrenominaRotationNights(entryId)

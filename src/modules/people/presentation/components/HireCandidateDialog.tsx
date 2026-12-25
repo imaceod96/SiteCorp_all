@@ -54,6 +54,12 @@ import type {
 } from "@/modules/people/domain/entities"
 import { AlertTriangle, UserPlus, RefreshCw, Search } from "lucide-react"
 import { PositionWorkInfoReadOnly } from "@/modules/organization-structure/presentation/components/PositionWorkInfoReadOnly"
+import { RotationFirstShiftFields } from "@/modules/people/presentation/components/RotationFirstShiftFields"
+import {
+  EMPTY_ROTATION_FIRST_SHIFT,
+  validateRotationFirstShiftDraft,
+  type RotationFirstShiftValue,
+} from "@/modules/people/presentation/components/rotation-first-shift.utils"
 import { ContractReadinessChecklist } from "@/modules/people/presentation/components/ContractReadinessChecklist"
 import {
   missingContractTemplateMessage,
@@ -142,6 +148,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
 
   const [positionId, setPositionId] = React.useState("")
   const [positionWorkContentId, setPositionWorkContentId] = React.useState("")
+  const [rotationFirstShift, setRotationFirstShift] = React.useState<RotationFirstShiftValue>(
+    EMPTY_ROTATION_FIRST_SHIFT
+  )
   const [selectedCandidateId, setSelectedCandidateId] = React.useState("")
   const [candidateSearch, setCandidateSearch] = React.useState("")
   const [hireDate, setHireDate] = React.useState("")
@@ -456,6 +465,12 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
       return
     }
 
+    const rotationCheck = validateRotationFirstShiftDraft(selected, hireDate, rotationFirstShift)
+    if (rotationCheck.error) {
+      setError(rotationCheck.error)
+      return
+    }
+
     const candidateId = selectedCandidate?.id as string
 
     // §44: Cargo Especialista Principal → formulario de RESOLUCIÓN (no contrato).
@@ -479,6 +494,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
             resolutionDate: resolutionValues.resolutionDate,
           },
           positionWorkContentId: positionWorkContentId || null,
+          plazaNumber: rotationCheck.plazaNumber,
+          firstShiftDate: rotationCheck.firstShiftDate,
+          firstShiftTime: rotationCheck.firstShiftTime,
         })
         const workerId = outcome.workerId || undefined
 
@@ -538,6 +556,9 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
         paymentScheduleText: isCuadroOrDirector ? null : paymentSchedule,
         compensationComponents: isCuadroOrDirector ? null : buildComponentsPayload(components),
         positionWorkContentId: positionWorkContentId || null,
+        plazaNumber: rotationCheck.plazaNumber,
+        firstShiftDate: rotationCheck.firstShiftDate,
+        firstShiftTime: rotationCheck.firstShiftTime,
       })
       const workerId = outcome.workerId || undefined
 
@@ -903,8 +924,22 @@ const HireCandidateDialog: React.FC<HireCandidateDialogProps> = ({
                   monthlyHours={selected.monthly_hours}
                   breakMinutes={selected.break_minutes}
                   scheduleNotes={selected.schedule_notes}
+                  scheduleMode={selected.schedule_mode}
+                  shiftStartTime={selected.shift_start_time}
+                  shiftEndTime={selected.shift_end_time}
+                  excessPercent={selected.excess_percent}
                   segments={segmentsByPosition[selected.id] || []}
                 />
+
+                <div className="mt-3">
+                  <RotationFirstShiftFields
+                    position={selected}
+                    assignmentStartDate={hireDate}
+                    value={rotationFirstShift}
+                    onChange={setRotationFirstShift}
+                    disabled={submitting}
+                  />
+                </div>
               </div>
             )}
           </div>

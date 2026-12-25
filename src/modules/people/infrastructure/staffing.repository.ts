@@ -66,6 +66,10 @@ interface RawPositionRow {
   monthly_hours?: number | null
   break_minutes?: number | null
   schedule_notes?: string | null
+  schedule_mode?: "REGULAR" | "ROTATIVO" | null
+  shift_start_time?: string | null
+  shift_end_time?: string | null
+  excess_percent?: number | null
   job: RawJobRow | RawJobRow[] | null
 }
 
@@ -89,6 +93,10 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
     monthly_hours: row.monthly_hours ?? null,
     break_minutes: row.break_minutes ?? null,
     schedule_notes: row.schedule_notes ?? null,
+    schedule_mode: row.schedule_mode ?? "REGULAR",
+    shift_start_time: row.shift_start_time ?? null,
+    shift_end_time: row.shift_end_time ?? null,
+    excess_percent: row.excess_percent ?? null,
     job: job
       ? {
           id: job.id,
@@ -107,6 +115,7 @@ const toStaffingPosition = (row: RawPositionRow): StaffingPosition => {
 
 const POSITION_COLUMNS = `id, name, position_order, is_active, authorized_quantity,
    work_location, daily_hours, weekly_hours, monthly_hours, break_minutes, schedule_notes,
+   schedule_mode, shift_start_time, shift_end_time, excess_percent,
    job:organization_jobs(
      id, name, hierarchy_order, is_active, area_id, is_cuadro, is_principal_specialist,
      area:organization_areas(id, name, hierarchy_order),
@@ -159,6 +168,9 @@ interface RawStaffingAssignmentRow {
   start_date: string
   end_date: string | null
   is_current: boolean
+  plaza_number?: number | null
+  first_shift_date?: string | null
+  first_shift_time?: string | null
   position: RawPositionRow | RawPositionRow[] | null
 }
 
@@ -201,8 +213,9 @@ const STAFFING_WORKER_COLUMNS = `id, code, first_name, first_surname, second_sur
    address, province, municipality, phone, email,
    assignments:worker_position_assignments(
      id, position_id, start_date, end_date, is_current,
+     plaza_number, first_shift_date, first_shift_time,
      position:organization_positions(
-       id, name, is_active, job_id,
+       id, name, is_active, job_id, schedule_mode, shift_start_time, shift_end_time, excess_percent,
        job:organization_jobs(
          id, name, is_active, area_id,
          area:organization_areas(id, name),
@@ -244,6 +257,9 @@ const toStaffingWorker = (row: RawStaffingWorkerRow): StaffingWorkerRow => ({
       start_date: assignment.start_date,
       end_date: assignment.end_date,
       is_current: assignment.is_current,
+      plaza_number: assignment.plaza_number ?? null,
+      first_shift_date: assignment.first_shift_date ?? null,
+      first_shift_time: assignment.first_shift_time ?? null,
       position: position ? toStaffingPosition(position) : null,
     }
   }),
@@ -461,3 +477,105 @@ export async function fetchSeparationReasons(): Promise<SeparationReason[]> {
   if (error) throw error
   return (data as SeparationReason[] | null) || []
 }
+
+export interface PositionRotationOccupiedWorker {
+  assignmentId: string
+  plazaNumber: number
+  workerName: string
+}
+
+export interface PositionRotationOccupancy {
+  occupiedPlazas: number[]
+  takenFirstShiftDates: string[]
+  occupiedWorkers: PositionRotationOccupiedWorker[]
+  versions: {
+    effective_from: string
+    effective_to: string | null
+    authorized_quantity: number
+    shift_start_time: string
+    shift_end_time: string
+    initial_plaza: number
+  }[]
+}
+
+/**
+ * Plazas, trabajadores ocupantes, fechas de primer turno y versiones de rotación de un puesto ROTATIVO.
+ * Sirve para proponer la plaza según la fecha del primer turno y advertir conflictos (A6 / A7 / A9).
+ */
+export async function fetchPositionRotationOccupancy(
+  positionId: string,
+  excludeAssignmentId?: string | null
+): Promise<PositionRotationOccupancy> {
+  const [assignRes, verRes] = await Promise.all([
+    supabase
+      .from("worker_position_assignments")
+      .select("id, plaza_number, first_shift_date, worker:workers(first_name, first_surname, second_surname, employment_status)")
+      .eq("position_id", positionId)
+      .eq("is_current", true)
+      .is("end_date", null),
+    supabase
+      .from("position_rotation_versions")
+      .select("effective_from, effective_to, authorized_quantity, shift_start_time, shift_end_time, initial_plaza")
+      .eq("position_id", positionId)
+      .order("effective_from", { ascending: true }),
+  ])
+  if (assignRes.error) throw assignRes.error
+  if (verRes.error) throw verRes.error
+
+  type Row = {
+    id: string
+    plaza_number: number | null
+    first_shift_date: string | null
+    worker:
+      | { first_name: string | null; first_surname: string | null; second_surname: string | null; employment_status?: string | null }
+      | { first_name: string | null; first_surname: string | null; second_surname: string | null; employment_status?: string | null }[]
+      | null
+  }
+  const rows = (assignRes.data as unknown as Row[] | null) || []
+  const occupiedPlazas: number[] = []
+  const takenFirstShiftDates: string[] = []
+  const occupiedWorkers: PositionRotationOccupiedWorker[] = []
+
+  for (const row of rows) {
+    if (excludeAssignmentId && row.id === excludeAssignmentId) continue
+    const w = Array.isArray(row.worker) ? row.worker[0] : row.worker
+    if (w?.employment_status && w.employment_status !== "active") continue
+    const workerName = [w?.first_name, w?.first_surname, w?.second_surname].filter(Boolean).join(" ") || "Trabajador"
+
+    if (typeof row.plaza_number === "number" && row.plaza_number > 0) {
+      occupiedPlazas.push(row.plaza_number)
+      occupiedWorkers.push({
+        assignmentId: row.id,
+        plazaNumber: row.plaza_number,
+        workerName,
+      })
+    }
+    if (typeof row.first_shift_date === "string" && row.first_shift_date) {
+      takenFirstShiftDates.push(row.first_shift_date.slice(0, 10))
+    }
+  }
+
+  return {
+    occupiedPlazas,
+    takenFirstShiftDates,
+    occupiedWorkers,
+    versions: (verRes.data || []) as PositionRotationOccupancy["versions"],
+  }
+}
+
+/** Corrige o completa la plaza y primer turno de una asignación en un puesto ROTATIVO (A9). */
+export async function updateAssignmentFirstShift(input: {
+  assignmentId: string
+  plazaNumber: number
+  firstShiftDate: string
+  firstShiftTime: string
+}): Promise<void> {
+  const { error } = await supabase.rpc("update_assignment_first_shift", {
+    p_assignment_id: input.assignmentId,
+    p_plaza_number: input.plazaNumber,
+    p_first_shift_date: input.firstShiftDate,
+    p_first_shift_time: input.firstShiftTime,
+  })
+  if (error) throw error
+}
+
