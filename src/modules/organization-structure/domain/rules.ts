@@ -18,7 +18,7 @@ export const NO_WORK_INFO_LABEL = "Sin configurar"
  * Interruptor único (Regla 10): mientras sea `false`, la modalidad ROTATIVO permanece
  * oculta en la interfaz y rechazada en `save_position_with_schedule`.
  */
-export const ROTATIVO_SCHEDULE_ENABLED = false
+export const ROTATIVO_SCHEDULE_ENABLED = true
 
 /** Texto contractual / de visualización para jornada en puestos ROTATIVO. */
 export const ROTATIVO_HOURS_LABEL = "Según calendario de turnos"

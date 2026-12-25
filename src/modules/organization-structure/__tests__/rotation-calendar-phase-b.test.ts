@@ -47,8 +47,8 @@ function janDayWorkers(shifts: ReturnType<typeof simulatePositionRotation>["shif
 }
 
 describe("Fase B — Calendarios de turnos rotativos (P2, P3, P5, P6, P7, P8, P9, P11, P12, P14, P18, P19)", () => {
-  it("mantiene el interruptor ROTATIVO_SCHEDULE_ENABLED en false", () => {
-    expect(ROTATIVO_SCHEDULE_ENABLED).toBe(false)
+  it("mantiene el interruptor ROTATIVO_SCHEDULE_ENABLED en true", () => {
+    expect(ROTATIVO_SCHEDULE_ENABLED).toBe(true)
   })
 
   it("P2: 4/4 plazas 07:00–07:00 en enero 2027", () => {

@@ -50,9 +50,12 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       expect(modeValues).toEqual(["REGULAR", "ROTATIVO"])
     })
 
-    it("mantiene el interruptor global ROTATIVO_SCHEDULE_ENABLED apagado por defecto", () => {
-      expect(ROTATIVO_SCHEDULE_ENABLED).toBe(false)
-      expect(getAvailableScheduleModes().map((m) => m.value)).toEqual(["REGULAR"])
+    it("mantiene el interruptor global ROTATIVO_SCHEDULE_ENABLED encendido", () => {
+      expect(ROTATIVO_SCHEDULE_ENABLED).toBe(true)
+      expect(getAvailableScheduleModes().map((m) => m.value)).toEqual([
+        "REGULAR",
+        "ROTATIVO",
+      ])
       expect(getAvailableScheduleModes(false).map((m) => m.value)).toEqual(["REGULAR"])
       expect(getAvailableScheduleModes(true).map((m) => m.value)).toEqual([
         "REGULAR",
@@ -66,6 +69,7 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
         scheduleMode: "ROTATIVO",
         shiftStartTime: "07:00",
         shiftEndTime: "07:00",
+        rotativoEnabled: false,
       })
       expect(disabledResult.error).not.toBeNull()
 
