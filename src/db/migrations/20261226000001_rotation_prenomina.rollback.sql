@@ -1540,7 +1540,7 @@ BEGIN
       AND (e.salary_scale_amount IS NULL OR e.salary_scale_amount <= 0)
       AND EXISTS (
         SELECT 1 FROM public.prenomina_holiday_entries he
-        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked)
+        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked) AND he.daily_hours > 0
       );
     IF v_missing_salary > 0 THEN
       RAISE EXCEPTION 'No se puede cerrar: % trabajador(es) con pago feriado sin salario escala configurado', v_missing_salary;
@@ -1552,7 +1552,7 @@ BEGIN
       AND (e.workday_hours IS NULL OR e.workday_hours <= 0)
       AND EXISTS (
         SELECT 1 FROM public.prenomina_holiday_entries he
-        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked)
+        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked) AND he.day_weight > 0
       );
     IF v_missing_hours > 0 THEN
       RAISE EXCEPTION 'No se puede cerrar: % trabajador(es) con pago feriado sin jornada configurada en su Puesto', v_missing_hours;
@@ -1564,7 +1564,7 @@ BEGIN
       AND e.tenure_status <> 'OK'
       AND EXISTS (
         SELECT 1 FROM public.prenomina_holiday_entries he
-        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked) AND he.pay_tenure = true
+        WHERE he.worker_entry_id = e.id AND (he.worked OR he.pay_if_not_worked) AND he.pay_tenure = true AND he.daily_hours > 0
       );
     IF v_missing_tenure > 0 THEN
       RAISE EXCEPTION 'No se puede cerrar: % trabajador(es) con pago de antigüedad en feriado sin antigüedad resoluble', v_missing_tenure;
