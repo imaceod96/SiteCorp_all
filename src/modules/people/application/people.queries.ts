@@ -3,7 +3,6 @@ import { isPendingCandidate, isReentryWorker } from "../domain/rules"
 import { fetchPersonIdentificationStatus } from "../infrastructure/candidate-registration.repository"
 import { rpcMigrationTemplateData } from "../infrastructure/worker-migration.repository"
 import {
-  fetchActiveEmploymentSummariesByCi,
   fetchCandidatesWithLicense,
   fetchClientEmploymentIndex,
   fetchEducationLevels,
@@ -19,7 +18,6 @@ import {
   fetchWorkersLinkageDetails,
   fetchDeduplicatedGlobalAreas,
   fetchEntityActiveAreas,
-  type ActiveEmploymentSummary,
   type WorkerLinkageInfo,
 } from "../infrastructure/people.repository"
 import type {
@@ -65,8 +63,6 @@ export interface EntityCandidatesView {
   candidates: PersonCandidate[]
   /** Candidatos con al menos una categoría de licencia registrada. */
   candidatesWithLicense: Set<string>
-  /** Entidades donde cada carnet tiene un contrato activo actualmente. */
-  activeEmploymentsByCi: Map<string, ActiveEmploymentSummary[]>
 }
 
 /** Vista Candidatos: personas de la entidad sin ninguna relación laboral en el cliente. */
@@ -79,22 +75,20 @@ export async function loadEntityCandidatesView(input: {
     return {
       candidates: [],
       candidatesWithLicense: new Set(),
-      activeEmploymentsByCi: new Map(),
     }
   }
 
   const identifications = rows.map((row) => row.identification)
 
-  // Ejecutamos en paralelo el índice de empleo del cliente, las licencias y contrataciones activas
-  const [employmentIndex, candidatesWithLicense, activeEmploymentsByCi] = await Promise.all([
+  // Ejecutamos en paralelo el índice de empleo del cliente y las licencias
+  const [employmentIndex, candidatesWithLicense] = await Promise.all([
     fetchClientEmploymentIndex(input.companyClientId, identifications),
     fetchCandidatesWithLicense(rows.map((row) => row.id)),
-    fetchActiveEmploymentSummariesByCi(input.entityId, identifications),
   ])
 
   const candidates = rows.filter((row) => isPendingCandidate(row, employmentIndex))
 
-  return { candidates, candidatesWithLicense, activeEmploymentsByCi }
+  return { candidates, candidatesWithLicense }
 }
 
 export interface EntityWorkersDirectoryView {

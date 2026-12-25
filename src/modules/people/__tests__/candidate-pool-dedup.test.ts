@@ -119,4 +119,43 @@ describe("Prevención de duplicados de candidatos por Carnet de Identidad dentro
     expect(supaSql).toContain("workers_entity_ci_unique")
     expect(supaSql).toContain("trg_sanitize_candidate_pool_metadata")
   })
+
+  it("el aviso de 'Contratado en ...' solo se muestra en la Bolsa de Candidatos Global y no en el cliente", () => {
+    const entityCandidatesSrc = read("src/modules/people/presentation/pages/EntityCandidates.tsx")
+    const adminCandidatesSrc = read("src/modules/people/presentation/pages/AdminCandidates.tsx")
+    const queriesSrc = read("src/modules/people/application/people.queries.ts")
+    const repoSrc = read("src/modules/people/infrastructure/people.repository.ts")
+
+    expect(entityCandidatesSrc).not.toContain("Contratado en")
+    expect(entityCandidatesSrc).not.toContain("activeEmploymentsByCi")
+    expect(queriesSrc).not.toContain("activeEmploymentsByCi")
+    expect(queriesSrc).not.toContain("fetchActiveEmploymentSummariesByCi")
+    expect(repoSrc).not.toContain("get_active_employment_summaries_by_ci")
+    expect(repoSrc).not.toContain("fetchActiveEmploymentSummariesByCi")
+
+    expect(adminCandidatesSrc).toContain("Contratado en")
+    expect(adminCandidatesSrc).toContain("activeEmployments")
+  })
+
+  it("la migración 20261229000001 restringe get_active_employment_summaries_by_ci al superadmin y coincide byte a byte", () => {
+    const supaSql = read(
+      "supabase/migrations/20261229000001_restrict_active_employment_summaries_to_pool.sql"
+    )
+    const mirrorSql = read(
+      "src/db/migrations/20261229000001_restrict_active_employment_summaries_to_pool.sql"
+    )
+    const supaRollback = read(
+      "supabase/migrations/20261229000001_restrict_active_employment_summaries_to_pool.rollback.sql"
+    )
+    const mirrorRollback = read(
+      "src/db/migrations/20261229000001_restrict_active_employment_summaries_to_pool.rollback.sql"
+    )
+
+    expect(supaSql).toBe(mirrorSql)
+    expect(supaRollback).toBe(mirrorRollback)
+    expect(supaSql).toContain("public.is_platform_superadmin()")
+    expect(supaSql).not.toContain("can_access_entity")
+    expect(supaSql).toContain("REVOKE ALL ON FUNCTION public.get_active_employment_summaries_by_ci(uuid, text[]) FROM PUBLIC, anon;")
+  })
 })
+
