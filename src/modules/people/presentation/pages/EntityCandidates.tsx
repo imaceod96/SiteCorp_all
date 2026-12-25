@@ -20,8 +20,7 @@ import { Button as SiteCorpButton } from "@/shared/components/ui/sitecorp-button
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/shared/components/ui/table"
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationPrevious, PaginationNext, PaginationEllipsis } from "@/shared/components/ui/pagination"
 import { SiteCorpLoading } from "@/shared/components/ui/sitecorp-loading"
-import { Users, Edit3, Plus, Eye, QrCode, Briefcase } from "lucide-react"
-import type { ActiveEmploymentSummary } from "@/modules/people/infrastructure/people.repository"
+import { Users, Edit3, Plus, Eye, QrCode } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -76,9 +75,6 @@ const EntityCandidates = () => {
 
   const [searchTerm, setSearchTerm] = React.useState("")
   const [candidatesWithLicense, setCandidatesWithLicense] = React.useState<Set<string>>(new Set())
-  const [activeEmploymentsByCi, setActiveEmploymentsByCi] = React.useState<
-    Map<string, ActiveEmploymentSummary[]>
-  >(new Map())
 
   const [page, setPage] = React.useState(1)
   const [rowsPerPage, setRowsPerPage] = React.useState(10)
@@ -145,7 +141,6 @@ const EntityCandidates = () => {
       if (!entityId) {
         setCandidates([])
         setCandidatesWithLicense(new Set())
-        setActiveEmploymentsByCi(new Map())
         return
       }
 
@@ -163,14 +158,12 @@ const EntityCandidates = () => {
         })
         setCandidates(view.candidates)
         setCandidatesWithLicense(view.candidatesWithLicense)
-        setActiveEmploymentsByCi(view.activeEmploymentsByCi)
       } catch (err) {
         console.error("Error fetching candidates:", err)
         if (!options?.silent) {
           setError("Error al cargar los candidatos")
           setCandidates([])
           setCandidatesWithLicense(new Set())
-          setActiveEmploymentsByCi(new Map())
         }
       } finally {
         if (!options?.silent) {
@@ -451,11 +444,7 @@ const EntityCandidates = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pagedCandidates.map((candidate) => {
-                    const ci = (candidate.identification ?? "").trim()
-                    const activeEmployments = ci ? (activeEmploymentsByCi.get(ci) ?? []) : []
-
-                    return (
+                  {pagedCandidates.map((candidate) => (
                     <TableRow key={candidate.id}>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -474,15 +463,6 @@ const EntityCandidates = () => {
                                 {candidate.first_surname} {candidate.second_surname || ""}
                               </p>
                             </button>
-                            {activeEmployments.length > 0 && (
-                              <div className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-sitecorp-warning/30 bg-sitecorp-warning/10 px-2 py-0.5 text-xs font-semibold text-sitecorp-warning">
-                                <Briefcase className="h-3 w-3 shrink-0" />
-                                <span>
-                                  Contratado en{" "}
-                                  {activeEmployments.map((w) => w.entityName).join(", ")}
-                                </span>
-                              </div>
-                            )}
                           </div>
                         </div>
                       </TableCell>
@@ -551,8 +531,7 @@ const EntityCandidates = () => {
                         </div>
                       </TableCell>
                     </TableRow>
-                    )
-                  })}
+                  ))}
                 </TableBody>
               </Table>
             </div>

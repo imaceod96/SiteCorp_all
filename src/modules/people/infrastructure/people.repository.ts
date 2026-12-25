@@ -345,58 +345,6 @@ export async function fetchClientEmploymentIndex(
   )
 }
 
-export interface ActiveEmploymentSummary {
-  entityId: string
-  entityName: string
-}
-
-/**
- * Consulta segura de contratación activa en cualquier empresa/entidad por carnet de identidad.
- * Devuelve únicamente `(entityId, entityName)` sin exponer datos confidenciales.
- */
-export async function fetchActiveEmploymentSummariesByCi(
-  entityId: string,
-  identifications: string[]
-): Promise<Map<string, ActiveEmploymentSummary[]>> {
-  const result = new Map<string, ActiveEmploymentSummary[]>()
-  const wanted = Array.from(
-    new Set(identifications.map((ci) => (ci ?? "").trim()).filter(Boolean))
-  )
-  if (!entityId || wanted.length === 0) return result
-
-  const { data, error } = await supabase.rpc(
-    "get_active_employment_summaries_by_ci",
-    {
-      p_entity_id: entityId,
-      p_identifications: wanted,
-    }
-  )
-
-  if (error) {
-    console.warn("[people] no se pudo consultar contratación activa por CI", error)
-    return result
-  }
-
-  for (const row of ((data || []) as {
-    identification?: string | null
-    organization_entity_id?: string | null
-    entity_name?: string | null
-  }[])) {
-    const ci = (row.identification ?? "").trim()
-    const entId = row.organization_entity_id ?? ""
-    const entName = (row.entity_name ?? "").trim()
-    if (!ci || !entId || !entName) continue
-
-    const list = result.get(ci) || []
-    if (!list.some((item) => item.entityId === entId)) {
-      list.push({ entityId: entId, entityName: entName })
-      result.set(ci, list)
-    }
-  }
-
-  return result
-}
-
 // ---------------------------------------------------------------------------
 // Catálogos de persona (cacheados en sesión para evitar consultas repetidas)
 // ---------------------------------------------------------------------------
