@@ -435,7 +435,7 @@ describe("Fase B — Contrato SQL de 20261225000001_rotation_shift_calendars", (
     "utf8"
   )
   const supaRb = readFileSync(
-    resolve("supabase/migrations/20261225000001_rotation_shift_calendars.rollback.sql"),
+    resolve("supabase/rollbacks/20261225000001_rotation_shift_calendars.rollback.sql"),
     "utf8"
   )
   const dbRb = readFileSync(

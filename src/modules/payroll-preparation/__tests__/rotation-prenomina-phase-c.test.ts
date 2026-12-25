@@ -511,7 +511,7 @@ describe("Fase C — Prenómina de turnos rotativos (cálculos puros)", () => {
 describe("Fase C — Contrato SQL y paridad de migración 20261226000001", () => {
   const migrationPath = "supabase/migrations/20261226000001_rotation_prenomina.sql"
   const migrationCopyPath = "src/db/migrations/20261226000001_rotation_prenomina.sql"
-  const rollbackPath = "supabase/migrations/20261226000001_rotation_prenomina.rollback.sql"
+  const rollbackPath = "supabase/rollbacks/20261226000001_rotation_prenomina.rollback.sql"
   const rollbackCopyPath = "src/db/migrations/20261226000001_rotation_prenomina.rollback.sql"
 
   it("mantiene paridad exacta entre supabase/migrations y src/db/migrations", () => {
