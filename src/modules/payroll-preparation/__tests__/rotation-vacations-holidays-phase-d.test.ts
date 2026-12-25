@@ -341,7 +341,7 @@ describe("Fase D — Vacaciones y prenómina de feriados (cálculos puros)", () 
 describe("Fase D — Contrato SQL y paridad de migración 20261227000001", () => {
   const mig = "supabase/migrations/20261227000001_rotation_vacations_and_holidays.sql"
   const migCopy = "src/db/migrations/20261227000001_rotation_vacations_and_holidays.sql"
-  const rb = "supabase/migrations/20261227000001_rotation_vacations_and_holidays.rollback.sql"
+  const rb = "supabase/rollbacks/20261227000001_rotation_vacations_and_holidays.rollback.sql"
   const rbCopy = "src/db/migrations/20261227000001_rotation_vacations_and_holidays.rollback.sql"
 
   it("mantiene paridad exacta entre supabase/migrations y src/db/migrations", () => {
@@ -388,13 +388,13 @@ describe("Fase D — Contrato SQL y paridad de migración 20261227000001", () =>
   it("Corrección 1: ningún UPDATE ... FROM ... LATERAL de migraciones de turnos referencia el alias actualizado dentro del LATERAL", () => {
     const rotationFiles = [
       "supabase/migrations/20261224000001_position_schedule_modes_v2.sql",
-      "supabase/migrations/20261224000001_position_schedule_modes_v2.rollback.sql",
+      "supabase/rollbacks/20261224000001_position_schedule_modes_v2.rollback.sql",
       "supabase/migrations/20261225000001_rotation_shift_calendars.sql",
-      "supabase/migrations/20261225000001_rotation_shift_calendars.rollback.sql",
+      "supabase/rollbacks/20261225000001_rotation_shift_calendars.rollback.sql",
       "supabase/migrations/20261226000001_rotation_prenomina.sql",
-      "supabase/migrations/20261226000001_rotation_prenomina.rollback.sql",
+      "supabase/rollbacks/20261226000001_rotation_prenomina.rollback.sql",
       "supabase/migrations/20261227000001_rotation_vacations_and_holidays.sql",
-      "supabase/migrations/20261227000001_rotation_vacations_and_holidays.rollback.sql",
+      "supabase/rollbacks/20261227000001_rotation_vacations_and_holidays.rollback.sql",
     ]
 
     for (const file of rotationFiles) {
@@ -477,13 +477,13 @@ describe("Fase D — Contrato SQL y paridad de migración 20261227000001", () =>
   it("Corrección 2: ningún archivo SQL ni rollback de turnos tiene un $ suelto en DO $$ / END $$;", () => {
     const rotationFiles = [
       "supabase/migrations/20261224000001_position_schedule_modes_v2.sql",
-      "supabase/migrations/20261224000001_position_schedule_modes_v2.rollback.sql",
+      "supabase/rollbacks/20261224000001_position_schedule_modes_v2.rollback.sql",
       "supabase/migrations/20261225000001_rotation_shift_calendars.sql",
-      "supabase/migrations/20261225000001_rotation_shift_calendars.rollback.sql",
+      "supabase/rollbacks/20261225000001_rotation_shift_calendars.rollback.sql",
       "supabase/migrations/20261226000001_rotation_prenomina.sql",
-      "supabase/migrations/20261226000001_rotation_prenomina.rollback.sql",
+      "supabase/rollbacks/20261226000001_rotation_prenomina.rollback.sql",
       "supabase/migrations/20261227000001_rotation_vacations_and_holidays.sql",
-      "supabase/migrations/20261227000001_rotation_vacations_and_holidays.rollback.sql",
+      "supabase/rollbacks/20261227000001_rotation_vacations_and_holidays.rollback.sql",
     ]
     for (const file of rotationFiles) {
       const sql = readText(file)
@@ -491,7 +491,7 @@ describe("Fase D — Contrato SQL y paridad de migración 20261227000001", () =>
       expect(sql, `${file} tiene END $ suelto`).not.toMatch(/\bEND\s+\$(?!\$|[A-Za-z_])/i)
     }
 
-    const rbC = readText("supabase/migrations/20261226000001_rotation_prenomina.rollback.sql")
+    const rbC = readText("supabase/rollbacks/20261226000001_rotation_prenomina.rollback.sql")
     const rbCCopy = readText("src/db/migrations/20261226000001_rotation_prenomina.rollback.sql")
     expect(rbC).toBe(rbCCopy)
     expect(rbC).toContain("DO $$")

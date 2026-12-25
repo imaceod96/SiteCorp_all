@@ -145,7 +145,7 @@ describe("Prevención de duplicados de candidatos por Carnet de Identidad dentro
       "src/db/migrations/20261229000001_restrict_active_employment_summaries_to_pool.sql"
     )
     const supaRollback = read(
-      "supabase/migrations/20261229000001_restrict_active_employment_summaries_to_pool.rollback.sql"
+      "supabase/rollbacks/20261229000001_restrict_active_employment_summaries_to_pool.rollback.sql"
     )
     const mirrorRollback = read(
       "src/db/migrations/20261229000001_restrict_active_employment_summaries_to_pool.rollback.sql"

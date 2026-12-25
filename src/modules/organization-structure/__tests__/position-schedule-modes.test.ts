@@ -555,7 +555,7 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       expect(writeBlock).not.toContain("'prenomina.manage'")
 
       const supaRollback = readFileSync(
-        resolve(root, "supabase/migrations/20261224000001_position_schedule_modes_v2.rollback.sql"),
+        resolve(root, "supabase/rollbacks/20261224000001_position_schedule_modes_v2.rollback.sql"),
         "utf8"
       )
       const srcRollback = readFileSync(
@@ -590,7 +590,7 @@ describe("Fase A — Modalidades REGULAR y ROTATIVO (A1–A9 + Regla 10)", () =>
       )
       expect(supaOld).toBe(srcOld)
       expect(
-        existsSync(resolve(root, "supabase/migrations/20261223000002_position_schedule_modes.rollback.sql"))
+        existsSync(resolve(root, "supabase/rollbacks/20261223000002_position_schedule_modes.rollback.sql"))
       ).toBe(false)
       expect(
         existsSync(resolve(root, "src/db/migrations/20261223000002_position_schedule_modes.rollback.sql"))
